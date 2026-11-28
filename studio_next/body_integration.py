@@ -1319,6 +1319,17 @@ def _require_authentic_generated_media_lineage(film_ir):
                 node_by_id[refs[0]].get("tool_id") not in trusted_producers or
                 inputs["source_witness"]!={"$node_output":refs[0]}):
             raise ValueError("LLM cannot invent license/source claims; vault requires exact trusted renderer dependency")
+        producer=node_by_id[refs[0]]
+        if producer["tool_id"] in ("body.blender3d","body.exr_passes"):
+            # The raw-path adapters can render imported textures/geometry,
+            # but cannot attest the consumed source grant. Do not let their
+            # decoded bytes become an independent generated-original grant.
+            # A missing/empty root cannot authorize external scene assets;
+            # dynamic root references must not bypass this boundary either.
+            producer_inputs=producer.get("inputs",{})
+            if (not isinstance(producer_inputs,dict) or
+                    producer_inputs.get("assets_root") not in (None,"")):
+                raise ValueError("Raw 3D asset roots lack exact source grants; use an attested source producer for custody")
 
 
 def run_body_project(film_ir,workspace,*,db_name="production.sqlite3",boundary_control=None):

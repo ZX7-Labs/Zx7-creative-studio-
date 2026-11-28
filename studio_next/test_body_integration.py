@@ -263,6 +263,27 @@ class TrustedCreativeBodyToolTests(unittest.TestCase):
                     _require_authentic_generated_media_lineage(
                         {"tool_graph":[original,valid]})
 
+    def test_raw_3d_asset_root_cannot_mint_independent_generated_rights(self):
+        for tool in ("body.blender3d", "body.exr_passes"):
+            for raw_root in ("textures", {"$node_output":"other"}):
+                with self.subTest(tool=tool, raw_root=raw_root):
+                    producer={"id":"render","tool_id":tool,"depends_on":[],
+                        "inputs":{"scene_json":"scene.json","out":"result",
+                                  "assets_root":raw_root}}
+                    custody={"id":"custody","tool_id":"body.asset_vault",
+                        "depends_on":["render"],
+                        "inputs":{"source_witness":{"$node_output":"render"}}}
+                    # Rendering remains allowed; only false independent rights
+                    # certification is rejected before any graph execution.
+                    _require_authentic_generated_media_lineage({"tool_graph":[producer]})
+                    with self.assertRaisesRegex(ValueError,"exact source grants"):
+                        _require_authentic_generated_media_lineage(
+                            {"tool_graph":[producer,custody]})
+                    for no_root in (None, ""):
+                        producer["inputs"]["assets_root"]=no_root
+                        _require_authentic_generated_media_lineage(
+                            {"tool_graph":[producer,custody]})
+
     def test_actual_png_witness_cannot_mint_generated_rights_by_direct_catalog_call(self):
         if importlib.util.find_spec("PIL") is None and not shutil.which("ffmpeg"):
             self.skipTest("Actual PNG decoder required to prove a genuine source witness")
