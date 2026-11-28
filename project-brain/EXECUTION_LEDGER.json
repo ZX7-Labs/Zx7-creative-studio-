@@ -1398,5 +1398,16 @@
   "technical": "Exact prior source 30/30 PR workflows successful; installed ZIP 15269894159 sha256 71d8ff9b9fcbf77c6fa93f9de636b138fc43c8585195f53c2aef5d8ae87a963d",
   "independent_acceptance": "NOT_ACCEPTED",
   "evidence": "EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md"
+ },
+ "g1_bounded_source_matched_pair_history_candidate_20261129": {
+  "kind": "SOURCE_CANDIDATE_NOT_REAL_MODEL_ACCEPTANCE",
+  "code_commit": "65717b704014d533544c60a313c294b6739a3b80",
+  "ci_wiring_commit": "60fad760ae05101ff88106f0fe86608136462335",
+  "source_blob": "1a878490a284594bbfa7d953792e28f7194d7bf0",
+  "test_blob": "e3db26bcbdd5f5db488c17d11fa1214392c8a06e",
+  "offline": "3 red then green exact archived-journal tests; 2 transient source-bound A/V pairs, both revoked; malformed/budget no false positive",
+  "ci": "queued at checkpoint; exact-head hosted regression pending, credential-free PR only",
+  "result": "Adds bounded read-only history to native-evaluation.json; unchanged acceptance/host grants; no paid inference",
+  "evidence": "EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md"
  }
 }
