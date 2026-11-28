@@ -99,6 +99,62 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
                   wav(8, "unobserved")]
         self.assertEqual(exports_with_wav_decisions(events), {"first"})
 
+    def test_bounded_history_exposes_revoked_audiovisual_pair_without_reaccepting_it(self):
+        """Current technical readiness may be lost; only final proof can pass."""
+        from scripts.run_nvidia_native_trial import native_trial_pair_history
+
+        def write(tool, **fields):
+            return dict(kind="native_tool_result", tool=tool,
+                        host_application_write_acknowledged=True, **fields)
+
+        def render(destination, digest, images):
+            scope = {"native_export_destination_sha256": destination}
+            def read(tool, **fields):
+                return dict(kind="native_tool_result", tool=tool, **scope, **fields)
+            return [
+                write("export_timeline", native_export_timeline_sha256="same-timeline", **scope),
+                read("zx7_verify_native_export", independently_verified_export_sha256=digest,
+                     native_av_review=[6]),
+                read("zx7_observe_verified_export_samples", observed_export_sha256=digest,
+                     image_sha256=images, native_av_review=[1, 4]),
+                read("zx7_observe_verified_export_audio_timeline", observed_export_sha256=digest,
+                     native_av_review=[0, 6], native_av_pcm_sha256="c" * 64),
+            ]
+
+        before = render("first", "a" * 64, ["1" * 64, "2" * 64])
+        revised = render("revised", "b" * 64, ["3" * 64, "2" * 64])
+        sequence = before + [write("update_text_clip")] + revised + [write("add_track")]
+        for number, event in enumerate(sequence, 1):
+            event.update(sequence=number, turn=number)
+            event["untrusted_raw_media_path"] = "/private/owner/never-in-diagnostic"
+        result = native_trial_pair_history(sequence, audiovisual=True)
+        self.assertEqual(result["status"], "replayed_existing_contract")
+        self.assertEqual(result["qualified_count"], 1)
+        self.assertFalse(result["current_pair"])
+        self.assertEqual(result["transitions"], [{
+            "qualified_sequence": 9, "qualified_turn": 9,
+            "invalidating_sequence": 10, "invalidating_turn": 10,
+            "invalidating_tool": "add_track",
+        }])
+        self.assertNotIn("/private/owner", json.dumps(result))
+        self.assertTrue(native_trial_pair_history(sequence[:-1], audiovisual=True)["current_pair"])
+
+        # Container-only or disjoint native scope is no audiovisual revision.
+        duplicate = before + [write("update_text_clip")] + render(
+            "revised", "b" * 64, ["1" * 64, "2" * 64])
+        self.assertEqual(native_trial_pair_history(
+            duplicate, audiovisual=True)["qualified_count"], 0)
+        incompatible = before + [write("update_text_clip")] + render(
+            "revised", "b" * 64, ["3" * 64, "2" * 64])
+        incompatible[-4]["native_export_timeline_sha256"] = "different-timeline"
+        self.assertEqual(native_trial_pair_history(
+            incompatible, audiovisual=True)["qualified_count"], 0)
+        bounded = native_trial_pair_history([{"kind": "noop"}] * 513, audiovisual=True)
+        self.assertEqual(bounded["status"], "event_budget_exceeded")
+        self.assertEqual(bounded["qualified_count"], 0)
+        with self.assertRaisesRegex(ValueError, "Malformed"):
+            native_trial_pair_history([None], audiovisual=True)
+
     def test_host_only_grants_and_real_owned_media_are_created(self):
         with tempfile.TemporaryDirectory() as scratch:
             workspace = Path(scratch) / "fresh"
@@ -1111,6 +1167,7 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             evaluation = json.loads(
                 (workspace / "native-evaluation.json").read_text(encoding="utf-8"))
             self.assertTrue(evaluation["native_saved_project_verified"])
+            self.assertEqual(evaluation["historical_reviewed_pair_state"]["status"], "unavailable")
             self.assertEqual(evaluation["decoded_audio_errors"], 1)
             self.assertFalse(evaluation["reviewed_pair_audible_audio_acceptable"])
             self.assertEqual(

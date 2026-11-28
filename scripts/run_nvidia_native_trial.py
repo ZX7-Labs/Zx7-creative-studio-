@@ -18,7 +18,9 @@ import sys
 from typing import NamedTuple
 
 from studio_next.nvidia_native_tool_model import NVIDIA_OMNI_AUDIO_MODEL_ID
-from studio_next.native_render_evidence import destination_digest, timeline_scope_digest
+from studio_next.native_render_evidence import (
+    destination_digest, timeline_scope_digest, reviewed_render_pair,
+)
 from studio_next.body_editor_export import native_export_file_identity
 from studio_next.native_editor_source_pin import PINNED_VELORN_LOSS_AWARE_EXTRACT_REVISION
 
@@ -84,6 +86,62 @@ def _sha256(path):
         for part in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(part)
     return digest.hexdigest()
+
+
+def native_trial_pair_history(events, *, audiovisual):
+    """Replay bounded historical host receipts for FAILURE DIAGNOSIS only.
+
+    This never changes terminal acceptance, emits no raw paths or provider
+    content, and cannot certify semantic listening or artistic quality.
+    """
+    if type(events) is not list or type(audiovisual) is not bool:
+        raise ValueError("Diagnostic requires a list of journal events and a modality")
+    if len(events) > 512:
+        return {"status": "event_budget_exceeded", "qualified_count": 0,
+                "current_pair": False, "transitions": [], "truncated": True}
+    transitions = []
+    qualified_count = 0
+    previous = None
+    for stop, event in enumerate(events, 1):
+        if type(event) is not dict:
+            raise ValueError("Malformed diagnostic journal event")
+        if event.get("kind") not in ("native_tool_result", "native_read_tool_reported_error"):
+            continue
+        current = reviewed_render_pair(
+            events[:stop], AV_TRIAL_REVISION_TOOLS, audiovisual=audiovisual)
+        if current is not None and previous is None:
+            qualified_count += 1
+            if len(transitions) < 8:
+                transitions.append({
+                    "qualified_sequence": (event.get("sequence")
+                                           if type(event.get("sequence")) is int else None),
+                    "qualified_turn": (event.get("turn")
+                                       if type(event.get("turn")) is int else None),
+                    "invalidating_sequence": None,
+                    "invalidating_turn": None,
+                    "invalidating_tool": None,
+                })
+        elif (current is None and previous is not None and transitions and
+              transitions[-1]["invalidating_sequence"] is None):
+            tool = event.get("tool")
+            transitions[-1].update({
+                "invalidating_sequence": (event.get("sequence")
+                                         if type(event.get("sequence")) is int else None),
+                "invalidating_turn": (event.get("turn")
+                                     if type(event.get("turn")) is int else None),
+                "invalidating_tool": (
+                    tool if tool in AV_TRIAL_REVISION_TOOLS else
+                    "other_host_write" if event.get("host_application_write_acknowledged") is True
+                    else "failed_read_or_other_invalidation"),
+            })
+        previous = current
+    return {
+        "status": "replayed_existing_contract",
+        "qualified_count": qualified_count,
+        "current_pair": previous is not None,
+        "transitions": transitions,
+        "truncated": qualified_count > len(transitions),
+    }
 
 
 def prepare_trial(workspace: Path, *, source: Path, audiovisual=False, integrated_native=False):
@@ -797,7 +855,23 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
             observed = exports_with_wav_decisions(json.loads(line) for line in journal)
         wav_pair_verified = bool(pair and len(pair) == 2 and
                                  all(item["export_sha256"] in observed for item in pair))
+    # The final result alone cannot distinguish never-qualified output from
+    # a real briefly qualified pair later invalidated by model-selected edits.
+    # Replay exactly the same source-bound gate, but record only bounded,
+    # non-authoritative diagnostic transitions. A missing/corrupt journal
+    # must never manufacture a positive receipt or weaken acceptance.
+    historical_pair_state = {
+        "status": "unavailable", "qualified_count": 0, "current_pair": False,
+        "transitions": [], "truncated": False,
+    }
+    try:
+        with receipt.open(encoding="utf-8") as journal:
+            events = [json.loads(line) for line in journal if line.strip()]
+        historical_pair_state = native_trial_pair_history(events, audiovisual=audiovisual)
+    except (OSError, ValueError, TypeError, KeyError, IndexError):
+        pass
     evaluated = {
+        "historical_reviewed_pair_state": historical_pair_state,
         "both_reviewed_exports_returned_wav_conditioned_decisions": wav_pair_verified,
         **saved_native,
         **original_picture_visibility,
