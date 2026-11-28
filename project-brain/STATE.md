@@ -39,4 +39,4 @@ G1 autonomy, semantic observe/revise, genuine human coedit, matched G2 fabric co
 
 [Ledger](EXECUTION_LEDGER.json) and STATE change together; [evidence index](EVIDENCE/INDEX.md) retains exact receipts and negative history. [Document map](../docs/DOCUMENT_MAP.md), [decisions](DECISIONS.md), [risks](RISKS.md) keep distinct roles. Full prior state/ledger at immutable parent above; no loss or third status. Refresh live refs.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=5d5d6d60dc0082e67e38c7405cf8e03ea51addc0` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=e16c1d28c4b3a5b2d6b3bfb313530ab56137e3d0` (Git content ID, not security attestation).

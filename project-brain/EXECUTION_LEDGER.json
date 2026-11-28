@@ -1388,57 +1388,15 @@
  },
  "g1_super_vl_audible_revision_transient_pair_20261129": {
   "source_head": "ebcc974e8e73adf116c3291ada05264e826d393b",
-  "one_use_request_commit": "f3a3fb41676d6b8bc78dc601fc2bc68c2196c23a",
-  "trial": {
-   "run": 46162564227,
-   "job": 141032933300,
-   "status": "FAILED_TERMINAL",
-   "turns": 48,
-   "artifact_id": 15271041225,
-   "artifact_zip_sha256": "f97eda7473c096361937acc3765bdd45fef6f14b9c596ae6dd3ea76f59869ccf",
-   "zip_entries": 27,
-   "crc": "PASS"
-  },
-  "host": {
-   "native_saved_project_verified": true,
-   "source_backed_video_clips": 4,
-   "source_backed_audio_clips": 1,
-   "independently_verified_exports": 4,
-   "distinct_decoded_picture_sequences": 2,
-   "all_decoded_audios_identical": true,
-   "audible_audio_present": true,
-   "terminal_reviewed_native_audiovisual_pair": false,
-   "terminal_evidence_satisfied": false
-  },
-  "independently_replayed_transient_pair": {
-   "review_events": [
-    {
-     "journal_sequence": 103,
-     "turn": 29,
-     "revoked_by_native_write_sequence": 105,
-     "write_turn": 30,
-     "write_tool": "add_track"
-    },
-    {
-     "journal_sequence": 144,
-     "turn": 42,
-     "revoked_by_native_write_sequence": 146,
-     "write_turn": 43,
-     "write_tool": "add_asset_to_timeline"
-    }
-   ],
-   "controller_source_blob": "b24058c46bb8a4e1d64cd9aebbab9147a32c646c",
-   "note": "Exact installed-source reviewed_render_pair replay over real journal prefixes; temporary current technical A/V proof only, not independently accepted semantic hearing, art or a terminal finish."
-  },
-  "exact_head_technical": {
-   "source": "ebcc974e8e73adf116c3291ada05264e826d393b",
-   "pr_checks_success": 30,
-   "pr_checks_total": 30,
-   "installed_zip_id": 15269894159,
-   "installed_zip_sha256": "71d8ff9b9fcbf77c6fa93f9de636b138fc43c8585195f53c2aef5d8ae87a963d",
-   "note": "Technical PR workflows successful; ordinary neural trial checks do not prove a real model ran."
-  },
-  "limitations": "One genuine run establishes recovery from the earlier silent-export failure and recurrent terminal invalidation, not causal attribution, semantic audio review, intent/quality approval, or complete G1/A-L. No additional cloud inference authorized by this spent one-use trial.",
-  "evidence": "project-brain/EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md"
+  "oneuse_run": 46162564227,
+  "oneuse_job": 141032933300,
+  "outcome": "FAILED_TERMINAL_48_TURNS",
+  "artifact_id": 15271041225,
+  "artifact_sha256": "f97eda7473c096361937acc3765bdd45fef6f14b9c596ae6dd3ea76f59869ccf",
+  "physical": "4 verified H264/AAC 144-frame audible exports; 2 distinct RGB sequences; identical decoded PCM; 4 native video plus 1 native audio clips",
+  "source_matched_replay": "Current technical AV pairs at journal events 103/144, invalidated by model-selected native writes 105/146; no terminal pair",
+  "technical": "Exact prior source 30/30 PR workflows successful; installed ZIP 15269894159 sha256 71d8ff9b9fcbf77c6fa93f9de636b138fc43c8585195f53c2aef5d8ae87a963d",
+  "independent_acceptance": "NOT_ACCEPTED",
+  "evidence": "EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md"
  }
 }
