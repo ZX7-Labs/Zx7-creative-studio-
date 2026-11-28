@@ -4,7 +4,7 @@
  "snapshot": {
   "observed_utc": "2026-11-29",
   "github_main_at_audit": "716c226ab7cb24e5a662229d951bf7f8bc17a28f",
-  "notes": "Prior exact ebcc974e technical 30/30; separate one-use model FAILED. aa3601c integrity, research and NVIDIA offline gate passed; new raw-root custody guard scoped local tests pass; full candidate CI pending. All professional acceptance gates remain open."
+  "notes": "ebcc974e 30/30; 87e34f9b 28/30 success, two running. 4923dab6 attested textured EXR 31/31 local tests; physical gate pending. Genuine model trial failed; all professional acceptance open."
  },
  "claims_policy": {
   "fixed_requirements_source": "docs/BUILD_BLUEPRINT.md",
@@ -1402,14 +1402,17 @@
   "evidence": "EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md"
  },
  "field_a_raw_3d_custody_boundary_20261129": {
-  "source": "81606d35fc823c14c2e8359d1e2c63008b2015cd",
-  "baseline": "aa3601c138d0204be0d3f0e9ce7fe28cea7952fe",
-  "scope": "Graph preflight: raw Blender/EXR external asset root cannot mint independent generated-original custody, including dynamic root; raw rendering and source-free original custody remain admitted. Existing attested CGI route unchanged.",
-  "local": "Exact installed source blobs; four RED subtests; 19/19 GREEN integration, derivative rights and custody graph tests.",
-  "limits": "No new Blender/EXR physical render; historical grants, attested textured EXR producer integration, motion/history/backup remain open. Hosted exact-head CI pending.",
-  "blobs": {
-   "studio_next/body_integration.py": "85ce931c87fcc1a57af19e23d11ba0d9166f1463",
-   "studio_next/test_body_integration.py": "65111a0727ed3bcd73c1570047a3f90b2fd1bcbf"
-  }
+  "exact_prior_ledger": "87e34f9bc463aba2b3280c2fb63ac4a8ce64fe79",
+  "blob": "cac2e07a455bc56311615d268aee6d96ba9b7813",
+  "key": "field_a_raw_3d_custody_boundary_20261129",
+  "note": "Raw-root guard preserved; 28/30 parent workflows successful, two running. Original full record remains immutable."
+ },
+ "field_a_attested_textured_exr_20261129": {
+  "source": "4923dab6fc9881f686abdafdfab07041250ebe70",
+  "baseline": "87e34f9bc463aba2b3280c2fb63ac4a8ce64fe79",
+  "scope": "Existing body.cgi_shot plan and exact rights boundary now supports .zip native EXR through the existing renderer and source seal. MP4 unchanged. Runtime revision includes EXR; description discloses OpenEXR and no imported GLB. Bind native proof to digest; recheck grants before publication.",
+  "local": "RED original adapter refused ZIP; GREEN 31/31 CGI, EXR, custody integration and derivative tests. New adapter test stubs Blender only, uses real PNG/CAS seal and mid-render rights withdrawal. Four Git blobs match.",
+  "native": "Added real Blender/OpenEXR two textured frames, physical decode, custody, reopen, withdrawal and independent same-byte grant regression. Not executed locally: Blender/OpenEXR unavailable. Hosted CI pending.",
+  "remaining": "Physical textured EXR, GLB restriction, historical grants, motion/history/backup, downstream textured EXR-to-ACES2 end-to-end, G1/G2/A-L."
  }
 }
