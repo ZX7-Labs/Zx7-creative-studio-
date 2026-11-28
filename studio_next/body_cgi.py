@@ -4,20 +4,22 @@ This adapter freezes every image/GLB before Blender runs. The artist chooses
 the complete scene; there is no product, lighting or advertising template.
 """
 from __future__ import annotations
-import json,os,tempfile
+import hashlib,json,os,tempfile
 from pathlib import Path
 from .blender_scene import validate_blender_shot,referenced_scene_assets
 from .composite_mix import _exact_media,sealed_attested_original
 from .media_vault import MediaVault,sha256_file,verify_media_container,canonical_source_attestations
 from .native_body_engines import render_original_blender
+from .body_exr_passes import render_original_exr_passes
 from .production_qc import full_decode_inspection
 
 
 def render_cgi_plan(plan_file,workspace,vault_root,output):
     root=Path(workspace).resolve();plan_file=Path(plan_file).resolve();output=Path(output).resolve()
-    if not plan_file.is_relative_to(root) or not plan_file.is_file() or not output.is_relative_to(root) or output.exists() or output.suffix.lower()!='.mp4':
-        raise ValueError('CGI requires an original plan and a new workspace MP4')
-    plan_hash=sha256_file(plan_file);plan=json.loads(plan_file.read_text())
+    suffix=output.suffix.lower()
+    if not plan_file.is_relative_to(root) or not plan_file.is_file() or not output.is_relative_to(root) or output.exists() or suffix not in ('.mp4','.zip'):
+        raise ValueError('CGI requires an original plan and a new workspace MP4 or EXR ZIP')
+    plan_bytes=plan_file.read_bytes();plan_hash=hashlib.sha256(plan_bytes).hexdigest();plan=json.loads(plan_bytes)
     if set(plan)!={'scene','assets'} or not isinstance(plan['scene'],dict) or not isinstance(plan['assets'],list):
         raise ValueError('CGI plan requires a scene and exact named asset custody')
     scene=plan['scene'];assets=plan['assets'];named={};vault=MediaVault(vault_root)
@@ -41,18 +43,28 @@ def render_cgi_plan(plan_file,workspace,vault_root,output):
         for name,(media,path,record) in named.items():
             frozen=sealed_attested_original(vault,media['asset_id'],media['attestation_id'],private,snapshots)
             target=asset_root/name;target.parent.mkdir(parents=True,exist_ok=True);os.link(frozen,target)
-        validate_blender_shot(scene,verified_assets_root=asset_root)
+        validate_blender_shot(scene,verified_assets_root=asset_root,require_vector_passes=(suffix=='.zip'))
         for obj in scene['objects']:
             if obj['type']=='licensed_glb':
                 record=named[obj['asset']][2]
                 if obj['rights']!=record['rights_attestations'][0]['rights']:
                     raise ValueError('GLB scene label differs from the authenticated source rights')
         frozen_scene=private/'scene.json';frozen_scene.write_text(json.dumps(scene))
-        encoded=private/'cgi.mp4'
-        native=render_original_blender(frozen_scene,encoded,trusted_asset_root=asset_root)
-        check=full_decode_inspection(encoded,expected={'width':scene['width'],'height':scene['height'],
-            'duration_seconds':scene['frames']/scene['fps'],'require_audio':False})
-        if not check['technical_delivery_verified']:raise RuntimeError('CGI output failed actual decoder')
+        encoded=private/('cgi'+suffix)
+        if suffix=='.zip':
+            # Reuse the native EXR renderer and its independent complete
+            # pass-bundle decoder. The same sealed assets and scene drive
+            # both movie and EXR routes; no duplicate artist plan or engine.
+            native=render_original_exr_passes(frozen_scene,private,encoded,assets_root=asset_root)
+            if not native.get('actual_32bit_float_VFX_passes') or native.get('sha256')!=sha256_file(encoded):
+                raise RuntimeError('CGI EXR output failed native pass-bundle proof')
+            format_evidence={'actual_32bit_float_VFX_passes':True}
+        else:
+            native=render_original_blender(frozen_scene,encoded,trusted_asset_root=asset_root)
+            check=full_decode_inspection(encoded,expected={'width':scene['width'],'height':scene['height'],
+                'duration_seconds':scene['frames']/scene['fps'],'require_audio':False})
+            if not check['technical_delivery_verified']:raise RuntimeError('CGI output failed actual decoder')
+            format_evidence={'native_controls':native['native_controls']}
         if sha256_file(plan_file)!=plan_hash:raise ValueError('CGI direction changed during rendering')
         for name,(media,path,record) in named.items():
             if sha256_file(path)!=media['asset_id'] or sha256_file(asset_root/name)!=media['asset_id']:
@@ -67,5 +79,5 @@ def render_cgi_plan(plan_file,workspace,vault_root,output):
             {key:media[key] for key in ('asset_id','attestation_id')}
             for media,_,_ in named.values()]),
         'actual_native_cgi_rendered':True,'complete_decoder_verified':True,
-        'native_controls':native['native_controls'],
+        **format_evidence,
         'aesthetic_quality_approved':False}

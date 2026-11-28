@@ -18,6 +18,53 @@ def scene():
 
 
 class CGIControlsContracts(unittest.TestCase):
+    def test_attested_exr_dispatch_uses_sealed_texture_and_rechecks_withdrawal(self):
+        from PIL import Image
+        from studio_next.body_cgi import render_cgi_plan
+        from studio_next.media_vault import MediaVault, MediaRightsWithdrawn, sha256_file
+        from studio_next.test_blender_scene import sample
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            texture=root/"texture.png"
+            Image.new("RGB",(8,8),(180,40,10)).save(texture)
+            vault=MediaVault(root/"vault")
+            ref=vault.ingest(texture,mime="image/png",rights="owner_supplied",
+                source_type="owner_upload",source_id="test-texture",
+                evidence="Synthetic texture for adapter boundary test",owner_or_generator="owner")
+            original=sample()
+            original["materials"][2]["base_color_texture"]=texture.name
+            plan=root/"plan.json"
+            plan.write_text(json.dumps({"scene":original,"assets":[{"name":texture.name,
+                "media":{"source":texture.name,"asset_id":ref["asset_id"],
+                         "attestation_id":ref["attestation_id"]}}]}))
+            # Deliberately stub only the native render boundary; these bytes
+            # are NOT physical EXR evidence or admitted to the MediaVault.
+            def native(source, workspace, output, *, assets_root):
+                sealed=assets_root/texture.name
+                self.assertNotEqual(sealed,texture)
+                self.assertEqual(sha256_file(sealed),ref["asset_id"])
+                self.assertEqual(sealed.stat().st_mode & 0o777,0o400)
+                self.assertEqual(json.loads(source.read_text()),original)
+                output.write_bytes(b"native-boundary-test-only")
+                return {"path":str(output),"sha256":sha256_file(output),
+                        "actual_32bit_float_VFX_passes":True}
+            with patch("studio_next.body_cgi.render_original_exr_passes",create=True,side_effect=native) as render:
+                result=render_cgi_plan(plan,root,vault.root,root/"passes.zip")
+                render.assert_called_once()
+                self.assertEqual(result["source_attestations"],
+                    [{k:ref[k] for k in ("asset_id","attestation_id")}])
+                self.assertEqual(result["sha256"],sha256_file(root/"passes.zip"))
+                self.assertTrue(result["actual_32bit_float_VFX_passes"])
+                self.assertNotIn("native_controls",result)
+            def revoked(*args,**kwargs):
+                result=native(*args,**kwargs)
+                vault.withdraw_attestation(ref["asset_id"],ref["attestation_id"],reason="Source withdrawn during render")
+                return result
+            with patch("studio_next.body_cgi.render_original_exr_passes",create=True,side_effect=revoked):
+                with self.assertRaises(MediaRightsWithdrawn):
+                    render_cgi_plan(plan,root,vault.root,root/"withdrawn.zip")
+            self.assertFalse((root/"withdrawn.zip").exists())
+
     def test_agent_can_query_all_render_material_camera_and_physics_controls(self):
         s=scene()
         self.assertIs(validate_blender_shot(s),s)
@@ -124,6 +171,13 @@ class NativeCGIControlsAcceptance(unittest.TestCase):
             self.assertGreater(proof['motion_blur_support_gain_pixels'],2)
 
     def test_real_textured_cgi_derivative_retains_exact_grant_after_graph_reopen(self):
+        self._assert_textured_derivative(".mp4")
+
+    @unittest.skipUnless(importlib.util.find_spec("OpenEXR"),"Actual OpenEXR decoder required")
+    def test_real_textured_exr_derivative_retains_exact_grant_after_graph_reopen(self):
+        self._assert_textured_derivative(".zip")
+
+    def _assert_textured_derivative(self, suffix):
         from PIL import Image
         from studio_next.body_integration import run_body_project
         from studio_next.media_vault import MediaVault, MediaRightsWithdrawn, sha256_file
@@ -154,12 +208,15 @@ class NativeCGIControlsAcceptance(unittest.TestCase):
                                        "duration_seconds":2/scene["fps"]}],
                 "tool_graph":[
                     {"id":"shot","tool_id":"body.cgi_shot","purpose":"Render owned native scene",
-                     "inputs":{"plan":"plan.json","out":"shot.mp4"},"depends_on":[]},
+                     "inputs":{"plan":"plan.json","out":"shot"+suffix},"depends_on":[]},
                     {"id":"custody","tool_id":"body.asset_vault","purpose":"Exact derived rights",
                      "inputs":{"source_witness":{"$node_output":"shot"}},"depends_on":["shot"]}]}
             first=run_body_project(graph,root)
             self.assertEqual(first["status"],"all_tool_results_verified",first)
-            digest=sha256_file(root/"shot.mp4")
+            if suffix==".zip":
+                from studio_next.body_exr_passes import verify_exr_bundle
+                self.assertEqual(verify_exr_bundle(root/("shot"+suffix))["original_frame_count"],2)
+            digest=sha256_file(root/("shot"+suffix))
             generated=vault.inspect(digest)["rights_attestations"][0]
             self.assertEqual(generated["source_attestations"],[
                 {key:original[key] for key in ("asset_id","attestation_id")}])
@@ -173,10 +230,10 @@ class NativeCGIControlsAcceptance(unittest.TestCase):
             with self.assertRaises(MediaRightsWithdrawn):
                 vault.inspect(digest,attestation_id=derivative)
             with self.assertRaises(MediaRightsWithdrawn):
-                vault.checkout(digest,derivative,root/"revoked.mp4")
-            self.assertFalse((root/"revoked.mp4").exists())
+                vault.checkout(digest,derivative,root/("revoked"+suffix))
+            self.assertFalse((root/("revoked"+suffix)).exists())
             self.assertNotEqual(run_body_project(graph,root)["status"],"all_tool_results_verified")
-            self.assertEqual(sha256_file(root/"shot.mp4"),digest)
+            self.assertEqual(sha256_file(root/("shot"+suffix)),digest)
 
 
 if __name__=='__main__':unittest.main()

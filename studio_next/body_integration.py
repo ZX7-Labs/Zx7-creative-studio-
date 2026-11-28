@@ -269,7 +269,7 @@ def _trusted_body_revision(tool_id, *, revision_inputs=None):
         "body.review_compare":["body_review_compare.py","body_review_access.py","body_observation.py"],
         "body.generate_video":["comfy_video_runtime.py","generative_video_providers.py","composite_mix.py","media_vault.py"],
         "body.blender3d":["native_body_engines.py","blender_scene.py"],
-        "body.cgi_shot":["body_cgi.py","native_body_engines.py","blender_scene.py","media_vault.py","composite_mix.py","production_qc.py"],
+        "body.cgi_shot":["body_cgi.py","native_body_engines.py","blender_scene.py","body_exr_passes.py","media_vault.py","composite_mix.py","production_qc.py"],
         "body.planar_insert":["body_planar.py","media_vault.py","composite_mix.py","precision_retime.py","body_color_pipeline.py","production_qc.py"],
         "body.exr_passes":["body_exr_passes.py","blender_scene.py","media_vault.py"],
         "body.aces2_preview":["body_aces2_preview.py","body_exr_passes.py","media_vault.py"],
@@ -346,7 +346,8 @@ def _trusted_body_revision(tool_id, *, revision_inputs=None):
         h.update(revision_inputs.source_bytes(p))
     for cmd in commands[tool_id]:
         h.update(revision_inputs.command_identity(cmd))
-    runtime_libraries={"body.planar_insert":("opencv-python-headless","numpy"),
+    runtime_libraries={"body.cgi_shot":("OpenEXR",),
+                       "body.planar_insert":("opencv-python-headless","numpy"),
                        "body.visual_graph":("numpy","Pillow","OpenEXR"),
                        "body.motion2d":("numpy","Pillow","fonttools","supertonic"),
                        "body.otio":("opentimelineio",),
@@ -914,14 +915,14 @@ def body_catalog(workspace,*,vault_root=None,editor_client=None,research_client=
 
     def cgi_shot(inputs):
         plan=_path_within(root,inputs["plan"],exists=True)
-        dest=_body_output(root,inputs["out"],allowed=(".mp4",))
+        dest=_body_output(root,inputs["out"],allowed=(".mp4",".zip"))
         measured={}
         def produce(stage):
             measured.update(render_cgi_plan(plan,root,vault.root,stage))
             return measured
         receipt=_commit_actual_body_output(dest,produce,retain_source_attestations=True)
         return {**receipt,**{k:v for k,v in measured.items() if k not in ("path","sha256")},
-                "native_controls_observed_in_this_invocation":bool(measured)}
+                "native_controls_observed_in_this_invocation":"native_controls" in measured}
 
     def planar_insert(inputs):
         plan=_path_within(root,inputs["plan"],exists=True)
@@ -1093,7 +1094,7 @@ def body_catalog(workspace,*,vault_root=None,editor_client=None,research_client=
         "Decode-verified PNG or H264 MP4 from the authored native PNG frame order and explicit integer delivery fps; picture-only export",
         "write",video_io,["bundle","out","fps"],native_motion_export)
     add("body.cgi_shot","source-attested original CGI and native simulation",
-        "Sealed texture/GLB assets; PBR, optics, authored shutter, rigid bodies, cloth/pins/collisions, topology-preserving shape keys and native liquid mesh baking (Blender 4.5+); original-clock simulation; Cycles CPU",
+        "Sealed texture/GLB assets; PBR, optics, authored shutter, rigid bodies, cloth/pins/collisions, topology-preserving shape keys and native liquid mesh baking (Blender 4.5+); original-clock simulation; Cycles CPU. Choose .mp4 for a movie or .zip for decoded 32-bit linear EXR passes (requires OpenEXR, no imported GLB or unsupported vector-pass settings).",
         "write",bool(shutil.which("blender") and video_io),["plan","out"],cgi_shot)
     add("body.planar_insert","measured planar tracking and corner-pin VFX",
         "SIFT/RANSAC original reference-to-frame motion; premultiplied-alpha perspective insertion, owned foreground mattes and bitstream-preserved sound; fails on track loss, not 3D camera solve",

@@ -58,6 +58,8 @@ def real_operation_schema(tool_id,required):
                      if name=="gap_color" else
                      {"type":"string","pattern":"^(?:summary|all|picture:[0-7]|sound:[0-3])$"}
                      if name=="focus" else {"type":_ARG_TYPES[name]})
+    if tool_id=="body.cgi_shot":
+        props["out"]["description"]="New .mp4 movie or .zip 32-bit linear EXR passes (OpenEXR required; no imported GLB)."
     return {"type":"object",
             "additionalProperties":False,
             "required":list(required),
