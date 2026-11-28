@@ -4,7 +4,7 @@
  "snapshot": {
   "observed_utc": "2026-11-29",
   "github_main_at_audit": "716c226ab7cb24e5a662229d951bf7f8bc17a28f",
-  "notes": "Exact draft 30/30 technical checks; separate one-use real-model trial FAILED terminally despite temporary reviewed A/V pairs and audible media. All original acceptance gates remain open."
+  "notes": "Prior exact ebcc974e technical 30/30; separate one-use model FAILED. aa3601c integrity, research and NVIDIA offline gate passed; new raw-root custody guard scoped local tests pass; full candidate CI pending. All professional acceptance gates remain open."
  },
  "claims_policy": {
   "fixed_requirements_source": "docs/BUILD_BLUEPRINT.md",
@@ -1299,19 +1299,10 @@
   "remaining": "Run exact-head physical regression and full matrix, inspect actual native artifact. Existing legacy zero-duration masters remain refused; support only with explicit owner-intent and exact independent native evidence. All A-L/G gates stay open."
  },
  "field_a_cgi_aces2_lineage_20261128": {
-  "baseline": "048bd83b9f1a4d14523e81d01e47fed7bef6c30a",
-  "source_gap": "Existing trusted CGI and ACES2 MOV graph producers consumed exact attested source bytes but did not return source_attestations or persist them at native publication. Existing vault ingestion used proof.get, permitting derivative grant without parent lineage. Source-confirmed; actual native RED not run on this host.",
-  "correction": "Return canonical exact grant pairs from sealed native inputs, bind output digest and durable publication to those grants, and require lineage in resumed witnesses. No new producer grants or changes to independent art acceptance.",
-  "tests": "Extend actual Blender→EXR→ACES2 graph test with persisted source grant, independent withdrawal, checkout refusal, cached graph refusal; add actual Blender textured CGI graph with independent same-byte grant, exact derived rights, reopen and withdrawal.",
-  "limits": "Local Blender, OpenEXR and OCIO unavailable and DNS blocked; native exact-source regressions not executed at publication. Historical already-issued lineage-free derivative grants and other producers remain open; no deletion, no retroactive claim.",
-  "candidate_blobs": {
-   "studio_next/body_cgi.py": "5311f25b3ff1cb5622542dec73666b74e5130584",
-   "studio_next/body_aces2_movie.py": "4bc0f1475a3e8ce31cc02885a839d30c85c7b49e",
-   "studio_next/body_integration.py": "834d026a99e322f8f9f5f2475e1e18a38159d83d",
-   "studio_next/test_body_aces2_movie.py": "3252a309398920d3c41a52bafa8ecd920bfd1491",
-   "studio_next/test_cgi_controls.py": "4cbf2190acd8d9bd8bd6093d8af8c78a07032232"
-  },
-  "integrated_ci": "NOT_RUN_AT_COMMIT"
+  "exact_prior_ledger": "aa3601c138d0204be0d3f0e9ce7fe28cea7952fe",
+  "blob": "10c24a258a93fdc2f8cef9aad16ee73a5de09046",
+  "key": "field_a_cgi_aces2_lineage_20261128",
+  "note": "Full prior source and negative evidence retained; exact CGI/ACES2 hosted results in STATE and 28 Nov audit; historical grants still open."
  },
  "research_failure_stage_20261128": {
   "baseline": "048bd83b9f1a4d14523e81d01e47fed7bef6c30a",
@@ -1406,8 +1397,19 @@
   "source_blob": "1a878490a284594bbfa7d953792e28f7194d7bf0",
   "test_blob": "e3db26bcbdd5f5db488c17d11fa1214392c8a06e",
   "offline": "3 red then green exact archived-journal tests; 2 transient source-bound A/V pairs, both revoked; malformed/budget no false positive",
-  "ci": "queued at checkpoint; exact-head hosted regression pending, credential-free PR only",
+  "ci": "Exact aa3601c PR workflow #46193369899 admission job 141129769771 SUCCESS; exact workflow includes targeted history regression; real model job skipped.",
   "result": "Adds bounded read-only history to native-evaluation.json; unchanged acceptance/host grants; no paid inference",
   "evidence": "EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md"
+ },
+ "field_a_raw_3d_custody_boundary_20261129": {
+  "source": "81606d35fc823c14c2e8359d1e2c63008b2015cd",
+  "baseline": "aa3601c138d0204be0d3f0e9ce7fe28cea7952fe",
+  "scope": "Graph preflight: raw Blender/EXR external asset root cannot mint independent generated-original custody, including dynamic root; raw rendering and source-free original custody remain admitted. Existing attested CGI route unchanged.",
+  "local": "Exact installed source blobs; four RED subtests; 19/19 GREEN integration, derivative rights and custody graph tests.",
+  "limits": "No new Blender/EXR physical render; historical grants, attested textured EXR producer integration, motion/history/backup remain open. Hosted exact-head CI pending.",
+  "blobs": {
+   "studio_next/body_integration.py": "85ce931c87fcc1a57af19e23d11ba0d9166f1463",
+   "studio_next/test_body_integration.py": "65111a0727ed3bcd73c1570047a3f90b2fd1bcbf"
+  }
  }
 }
