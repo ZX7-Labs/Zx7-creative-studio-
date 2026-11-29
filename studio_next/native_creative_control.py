@@ -1787,6 +1787,8 @@ class NativeCreativeControl:
                     preview_field.get("type") != "boolean"):
                 raise NativeCreativeControlError(
                     "Source-verified preview requires native boolean previewOnly field")
+        same_track_overwrite_tools = self._host_verified_top_level_previews & {
+            "add_text_clip", "add_shape_clip"}
         for name in self._host_verified_timeline_previews:
             if name not in validators:
                 raise NativeCreativeControlError(
@@ -2225,6 +2227,10 @@ class NativeCreativeControl:
                     **({"host_owner_delivery_feedback": delivery_feedback}
                        if delivery_feedback is not None else {}),
                     "host_observed_content_video_tracks": content_video_tracks,
+                    **({"native_insert_overlap_behavior": {
+                        name: "trims_or_replaces_overlapping_clips_on_target_track"
+                        for name in sorted(same_track_overwrite_tools)
+                    }} if same_track_overwrite_tools else {}),
                     "host_selected_native_input_hints": (
                         _selected_native_input_hints(visible_selectable, self.tools,
                             admission_schemas=turn_input_schemas)
@@ -2430,11 +2436,14 @@ class NativeCreativeControl:
                                 schema["properties"]["assetId"]["enum"] = [
                                     "", *[asset["id"] for asset in placement_assets["assets"]]]
                         description = _field(item, "description", "")
+                        description = " ".join(description.split()) if isinstance(description, str) else ""
+                        if candidate in same_track_overwrite_tools:
+                            description = ("This insert can trim or replace overlapping clips on the "
+                                           "target track. Use a separate track to overlay without "
+                                           "altering those clips. " + description)
                         specs.append({
                             "name": candidate,
-                            "description": " ".join(
-                                description.split())[:256] if isinstance(
-                                    description, str) else "",
+                            "description": description[:256],
                             "input_schema": copy.deepcopy(schema),
                         })
                     if (len(specs) > 48 or

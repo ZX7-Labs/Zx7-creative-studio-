@@ -1391,14 +1391,7 @@
   "evidence": "EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md"
  },
  "g1_bounded_source_matched_pair_history_candidate_20261129": {
-  "kind": "SOURCE_CANDIDATE_NOT_REAL_MODEL_ACCEPTANCE",
-  "code_commit": "65717b704014d533544c60a313c294b6739a3b80",
-  "ci_wiring_commit": "60fad760ae05101ff88106f0fe86608136462335",
-  "source_blob": "1a878490a284594bbfa7d953792e28f7194d7bf0",
-  "test_blob": "e3db26bcbdd5f5db488c17d11fa1214392c8a06e",
-  "offline": "3 red then green exact archived-journal tests; 2 transient source-bound A/V pairs, both revoked; malformed/budget no false positive",
-  "ci": "Exact aa3601c PR workflow #46193369899 admission job 141129769771 SUCCESS; exact workflow includes targeted history regression; real model job skipped.",
-  "result": "Adds bounded read-only history to native-evaluation.json; unchanged acceptance/host grants; no paid inference",
+  "details_prior": "6b78fd4a67fe79df58f8ed4f82447e39b1304612",
   "evidence": "EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md"
  },
  "field_a_raw_3d_custody_boundary_20261129": {
@@ -1417,8 +1410,13 @@
   "code_head": "6b78fd4a67fe79df58f8ed4f82447e39b1304612",
   "trial": {
    "run_id": 46289069035,
-   "status": "IN_PROGRESS"
-  }
+   "artifact": 15321778841,
+   "sha256": "b4ff209ccba8bc029cd9fc0b0f04d971326b08ec8b04a3e7b5fb635037471aa8",
+   "status": "FAILED_TERMINAL_48_TURNS",
+   "observed": "Three audible distinct RGB exports; identical PCM; technical A/V pair at turn 41 revoked by shape insertion at 42, restored at 47. No finish; final saved timeline lost original video via same-track shape overwrite.",
+   "retired_trigger_commit": "716cdb806ef9dfa97322b8c985a643b46c2ba49a"
+  },
+  "followup": "Source-pinned text/shape contracts expose same-track overwrite and separate-track overlay semantics. No forced finalization or acceptance change."
  },
  "installed_cgi_to_aces2_custody": {
   "scope": "Installed local Brain gateway issues exact derived source IDs from the existing durable CGI/ACES2 graph.",

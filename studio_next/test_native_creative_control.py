@@ -517,7 +517,8 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             journal = Path(root) / "native.jsonl"
             result = await NativeCreativeControl(
                 session, model, max_turns=5, catalog_mode="indexed",
-                receipt_path=journal, host_tool_access=grants).run(
+                receipt_path=journal, host_tool_access=grants,
+                host_verified_top_level_preview_tools=(tool,)).run(
                     "After seeing real picture, independently improve typography")
             self.assertEqual(result["status"], "model_finished_unverified")
             self.assertEqual([name for name, _ in session.calls].count(tool), 1)
@@ -528,6 +529,11 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(observed["active_timeline_id"], "timeline-real")
             self.assertEqual([track["id"] for track in observed["tracks"]], ["video-1"])
             self.assertIs(observed["read_only"], True)
+            self.assertEqual(model.observed[1]["native_insert_overlap_behavior"], {
+                tool: "trims_or_replaces_overlapping_clips_on_target_track"})
+            spec = next(item for item in model.observed[1]["host_native_tool_contracts"]
+                        if item["name"] == tool)
+            self.assertIn("Use a separate track", spec["description"])
             feedback = model.observed[2]["last_rejected_native_action_feedback"]
             self.assertEqual(feedback["validation_keyword"], "host_observed_video_track_id")
             self.assertEqual(feedback["verified_active_video_track_ids"], ["video-1"])
