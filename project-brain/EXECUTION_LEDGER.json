@@ -1407,12 +1407,22 @@
  "field_a_attested_textured_exr_20261129": {
   "details_prior": "c241d74d7c63f044445b40a3b4f9453271bfe6d8",
   "native": "Physical Blender/OpenEXR textured custody, reopen and withdrawal test passed locally on exact parent. The hosted installed suite skipped that EXR test.",
-  "remaining": "GLB, historical grants, motion/history/backup and textured EXR-to-ACES2."
+  "remaining": "GLB, historical grants, motion/history/backup."
  },
  "g1_delivery_decision_takeover_20261129": {
   "baseline": "c241d74d7c63f044445b40a3b4f9453271bfe6d8",
   "scope": "Current host proof makes finish selectable. After revocation the Brain sees fresh verification required, with creative edits still selectable.",
   "proof": "Offline controller RED/GREEN and credential-free provider request checks.",
-  "open": "Matched installed and genuine model qualification, semantic audio, coedit and A-L."
+  "open": "Matched installed and genuine model qualification, semantic audio, coedit and A-L.",
+  "code_head": "6b78fd4a67fe79df58f8ed4f82447e39b1304612",
+  "trial": {
+   "run_id": 46289069035,
+   "status": "IN_PROGRESS"
+  }
+ },
+ "installed_cgi_to_aces2_custody": {
+  "scope": "Installed local Brain gateway issues exact derived source IDs from the existing durable CGI/ACES2 graph.",
+  "proof": "Actual two textured EXR frames to 10-bit PQ ProRes; unchanged repeat, denied reuse after texture grant withdrawal, unchanged old bytes.",
+  "tests": "73 scoped source tests; same physical chain passed from a separately installed wheel."
  }
 }

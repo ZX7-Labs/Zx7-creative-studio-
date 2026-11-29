@@ -279,13 +279,17 @@ class NvidiaNativeToolCreativeModel(NvidiaToolCreativeModel):
                     "parameters": _meta_parameters("describe", inspectable),
                 }})
         if "finish" in allowed:
+            delivery = context.get("delivery_decision")
+            description = "End the session and summarize the work supported by current observations."
+            if isinstance(delivery, dict) and delivery.get("state") == "ready_to_finish":
+                description = (
+                    "Deliver the current verified revision and end the session if it fulfills "
+                    "the brief. You may keep editing, which can require fresh verification "
+                    "before delivery. This call does not certify artistic quality.")
             mapping[_META_FINISH] = ("finish", None)
             functions.append({"type": "function", "function": {
                 "name": _META_FINISH,
-                "description": (
-                    "Deliver the current verified revision and end the session if it fulfills "
-                    "the brief. You may keep editing, which can require fresh verification "
-                    "before delivery. This call does not certify artistic quality."),
+                "description": description,
                 "parameters": _meta_parameters("finish"),
             }})
         try:

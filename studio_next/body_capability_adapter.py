@@ -45,19 +45,21 @@ _EDITOR_ASSET_ID_PATHS = {
 _DURABLE_NATIVE_PRODUCERS = frozenset({
     "body.motion_project", "body.motion_export",
 })
+_CUSTODIED_MEDIA_PRODUCERS = frozenset({"body.cgi_shot", "body.aces2_movie"})
 
 
 def _invoke_existing_durable_producer(workspace, operation, inputs):
     import hashlib
-    from .body_integration import run_body_project, _witness
+    from .body_integration import run_body_project, validate_witness, _witness
     from .body_publication import require_published_source
     from .body_motion_project import verify_motion_bundle
     from .edit_timeline import _path_within
 
-    if (operation not in _DURABLE_NATIVE_PRODUCERS or
-            not isinstance(inputs, dict) or
-            set(inputs) != ({"plan", "out"} if operation == "body.motion_project"
-                           else {"bundle", "out", "fps"})):
+    keep_custody = operation in _CUSTODIED_MEDIA_PRODUCERS
+    if (operation not in _DURABLE_NATIVE_PRODUCERS | _CUSTODIED_MEDIA_PRODUCERS or
+            not isinstance(inputs, dict) or set(inputs) != (
+                {"bundle", "out", "fps"} if operation == "body.motion_export"
+                else {"plan", "out"})):
         raise ValueError("Invalid trusted original native media producer contract")
     # Per-input stable journal project key, not an AI-specified lease, fake
     # rights label or fresh random ID. Identical retries hit the same durable
@@ -77,11 +79,32 @@ def _invoke_existing_durable_producer(workspace, operation, inputs):
             "inputs": inputs, "depends_on": [],
         }],
     }
-    outcome = run_body_project(job, workspace)
+    if keep_custody:
+        # Match the source-producing operation with an actual graph dependency.
+        # The model never supplies a witness or rights class to the vault.
+        job["tool_graph"].append({
+            "id": "source_custody", "tool_id": "body.asset_vault",
+            "purpose": "Bind generated media to the native producer's exact source grants",
+            "inputs": {"source_witness": {"$node_output": "native_producer"}},
+            "depends_on": ["native_producer"],
+        })
+    outcome = (run_body_project(job, workspace, return_verified_outputs=True)
+               if keep_custody else run_body_project(job, workspace))
     if outcome["status"] != "all_tool_results_verified":
         raise ValueError("Native source requires the original durable BODY publication")
     target = _path_within(workspace, inputs["out"], exists=True)
     actual = require_published_source(target, operation)
+    if keep_custody:
+        outputs = outcome["verified_outputs"]
+        rendered, custody = outputs["native_producer"], outputs["source_custody"]
+        if (Path(rendered["path"]).resolve() != target or
+                rendered["sha256"] != actual or custody["asset_id"] != actual or
+                not validate_witness("body.asset_vault", custody)):
+            raise ValueError("Native media and its current derived custody do not match")
+        return {**rendered, "durable_native_source_published": True,
+                "attested_source": {"source": "zx7:sha256:" + actual,
+                                    "asset_id": actual,
+                                    "attestation_id": custody["attestation_id"]}}
     witness = _witness(target)
     if witness["sha256"] != actual:
         raise ValueError("Native source differs from committed original publication")
@@ -111,6 +134,13 @@ class InstalledBodyAdapter:
         enabled = catalog.executable_ids(self._allowed_access) - MODEL_UNATTESTED_TOOLS
         descriptors = {item["id"]: item for item in catalog.discover()
                        if item["id"] in enabled}
+        for name in _CUSTODIED_MEDIA_PRODUCERS & descriptors.keys():
+            detail = descriptors[name]
+            descriptors[name] = {
+                **detail,
+                "description": detail["description"] + (
+                    " The verified receipt includes attested_source for authorized downstream use."),
+            }
         # The source-bound picture sensor belongs to this local media transport,
         # not a second renderer or a model-authored catalog entry.
         if PICTURE_TOOL in {item["id"] for item in catalog.discover()}:
@@ -185,7 +215,7 @@ class InstalledBodyAdapter:
                                 data=base64.b64encode(picture).decode("ascii"))])
         # This is the SAME original trusted runner (including media rights,
         # output custody, durable publication and input validation).
-        if name in _DURABLE_NATIVE_PRODUCERS:
+        if name in _DURABLE_NATIVE_PRODUCERS | _CUSTODIED_MEDIA_PRODUCERS:
             # The Brain still calls the SAME tool; the original durable BODY
             # graph owns the provenance/lease needed for reusable native art.
             result = await asyncio.to_thread(

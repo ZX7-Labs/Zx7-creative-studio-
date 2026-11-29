@@ -1333,7 +1333,8 @@ def _require_authentic_generated_media_lineage(film_ir):
                 raise ValueError("Raw 3D asset roots lack exact source grants; use an attested source producer for custody")
 
 
-def run_body_project(film_ir,workspace,*,db_name="production.sqlite3",boundary_control=None):
+def run_body_project(film_ir,workspace,*,db_name="production.sqlite3",boundary_control=None,
+                     return_verified_outputs=False):
     _require_authentic_generated_media_lineage(film_ir)
     root=Path(workspace)
     catalog=body_catalog(root)
@@ -1347,7 +1348,7 @@ def run_body_project(film_ir,workspace,*,db_name="production.sqlite3",boundary_c
        tool_revisions=actual_versions,
        input_material_fingerprint=catalog.trusted_material_fingerprint,
        boundary_control=boundary_control,
-       allowed_access={"read","write"})
+       allowed_access={"read","write"},return_verified_outputs=return_verified_outputs)
 
 
 def main():

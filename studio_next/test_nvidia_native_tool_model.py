@@ -382,6 +382,9 @@ class NativeTypedNvidiaTransportTests(unittest.TestCase):
         self.assertIn("zx7_finish_verified_session", mapping)
         self.assertIn("zx7_finish_verified_session",
                       [x["function"]["name"] for x in functions])
+        finish = next(x["function"] for x in functions
+                      if x["function"]["name"] == "zx7_finish_verified_session")
+        self.assertNotIn("verified revision", finish["description"])
 
     def test_provider_receives_ready_and_revoked_delivery_choices(self):
         model = NvidiaNativeToolCreativeModel(system_prompt="Native proof")
@@ -403,10 +406,12 @@ class NativeTypedNvidiaTransportTests(unittest.TestCase):
                     decision = model.decide(context)
                 payload = request.call_args.args[0]
                 message = json.loads(payload["messages"][1]["content"])
-                functions = {item["function"]["name"] for item in payload["tools"]}
+                functions = {item["function"]["name"]: item["function"] for item in payload["tools"]}
                 self.assertEqual(message["delivery_decision"], context["delivery_decision"])
                 self.assertEqual(finish in functions, ready)
                 self.assertIn(edit, functions)
+                if ready:
+                    self.assertIn("current verified revision", functions[finish]["description"])
                 self.assertEqual(decision["action"], "finish" if ready else "invoke")
 
     def test_real_native_jpeg_is_sent_with_correct_provenance_and_no_export_claim(self):
