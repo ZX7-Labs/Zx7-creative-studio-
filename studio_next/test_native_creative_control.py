@@ -76,6 +76,53 @@ class FakeSession:
 
 
 class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
+    async def test_source_bound_graphics_refuse_overwrite_and_allow_overlay(self):
+        from studio_next.native_render_evidence import (
+            AUDIO_ENVELOPE, REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES,
+        )
+
+        session = FakeSession()
+        session.tools[0].input_schema["properties"]["limit"] = {"type": "integer"}
+        session.tools.extend(SimpleNamespace(name=name, description=name,
+            input_schema={"type": "object", "properties": {
+                "previewOnly": {"type": "boolean"}, "trackId": {"type": "string"},
+                "startSeconds": {"type": "number"}, "durationSeconds": {"type": "number"}}})
+            for name in ("add_shape_clip", "save_project", "export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE))
+        writes = {"update_text_clip", "add_shape_clip", "save_project", "export_timeline"}
+        grants = {tool.name: "write" if tool.name in writes else "read" for tool in session.tools}
+        timelines = iter((False, True, False))
+
+        async def invoke(name, args):
+            session.calls.append((name, args))
+            if name == "get_timeline":
+                payload = {"id": "actual-timeline", "fps": 24, "playheadPosition": 0,
+                    "tracks": [{"id": name, "type": "video", "locked": False}
+                               for name in ("source", "overlay")],
+                    "clips": [{"id": "original", "assetId": "media-1", "trackId": "source",
+                               "startTime": 0, "duration": 6}],
+                    "clipLimitApplied": next(timelines)}
+            else:
+                payload = {"success": True, "editable": True}
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(payload))])
+
+        session.call_tool = invoke
+        model = ScriptedModel([decision("invoke", tool="add_shape_clip", inputs=inputs)
+            for inputs in ({"durationSeconds": 6}, {"trackId": "overlay"}, {"trackId": "overlay"})])
+        await NativeCreativeControl(
+            session, model, max_turns=3, host_tool_access=grants,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("add_shape_clip",),
+            host_verified_top_level_preview_tools=("add_shape_clip",),
+            host_capture_render_project=lambda *_: ("1" * 64, "2" * 64, "3" * 64),
+        ).run("Add a graphic while retaining the original source")
+        self.assertEqual([args for tool, args in session.calls if tool == "add_shape_clip"],
+                         [{"trackId": "overlay"}])
+        self.assertEqual(model.observed[1]["last_rejected_native_action_feedback"]
+                         ["overlapping_source_clip_ids"], ["original"])
+        self.assertEqual(model.observed[2]["last_rejected_native_action_feedback"]
+                         ["validation_keyword"], "native_graphic_placement_unverified")
+
     @staticmethod
     def preview_failure_session(tool="add_asset_to_timeline"):
         session = FakeSession()

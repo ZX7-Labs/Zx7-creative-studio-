@@ -389,6 +389,41 @@ def _native_clip_style_targets(texts, timeline_id, inputs):
             "selection_unobservable": False}
 
 
+def _graphic_insert_source_overlap(texts, inputs):
+    """Find source-backed clips a pinned Velorn graphic insert could trim."""
+    def number(value):
+        return type(value) in (int, float) and abs(value) <= 1_000_000
+
+    timeline = _strict_receipt(texts, "native graphic placement")
+    tracks = _native_placement_tracks(texts, timeline.get("id"))
+    clips, fps = timeline.get("clips"), timeline.get("fps")
+    if (not timeline.get("id") or timeline.get("clipLimitApplied") is not False or
+            type(clips) is not list or len(clips) > 1000 or not number(fps) or not 1 <= fps <= 240):
+        raise NativeCreativeControlError("A complete native placement snapshot is required")
+    requested = inputs.get("trackId", "").strip()
+    video_tracks = [track["id"] for track in tracks if track["type"] == "video"
+                    and track.get("locked") is not True]
+    track = requested or next(iter(video_tracks), None)
+    start = inputs.get("startSeconds", inputs.get("startTime", timeline.get("playheadPosition")))
+    duration = inputs.get("durationSeconds", inputs.get("duration", 5))
+    if track not in video_tracks or not number(start) or not number(duration):
+        raise NativeCreativeControlError("Native graphic placement is not established")
+    start = math.floor(max(0, start) * fps + 0.5) / fps
+    duration = max(1, math.floor(min(3600, max(1 / fps, duration)) * fps + 0.5)) / fps
+    overlaps = []
+    for clip in clips:
+        if not isinstance(clip, dict) or type(clip.get("trackId")) is not str:
+            raise NativeCreativeControlError("Native clip placement is malformed")
+        if clip["trackId"] != track or not clip.get("assetId"):
+            continue
+        at, length, identity = clip.get("startTime"), clip.get("duration"), clip.get("id")
+        if not number(at) or not number(length) or length <= 0 or not isinstance(identity, str):
+            raise NativeCreativeControlError("Native source clip placement is malformed")
+        if at < start + duration and at + length > start:
+            overlaps.append(identity[:128])
+    return track, overlaps[:16]
+
+
 def _pinned_source_clip_edit_plan_matches(name, plan):
     """Exact source-pinned no-write clip edit plan, not a successful edit.
 
@@ -2799,6 +2834,37 @@ class NativeCreativeControl:
                 # The editor's createTrack/newTrack/newTopTrack path remains
                 # unrestricted: it is a distinct genuine creative operation.
                 content_inputs = args["inputs"]
+                if (self._capture_render_project is not None and
+                        native_name in same_track_overwrite_tools and
+                        content_inputs.get("previewOnly") is not True):
+                    checked_placement = None
+                    read_inputs = {"includeClips": True, "limit": 1000}
+                    try:
+                        if ("get_timeline" in validators and
+                                validators["get_timeline"].is_valid(read_inputs)):
+                            checked = await self._host_preflight_read("get_timeline", read_inputs)
+                            if not _native_mcp_error_status(checked):
+                                texts, images, audio = _native_content(checked)
+                                if not images and not audio:
+                                    checked_placement = _graphic_insert_source_overlap(texts, content_inputs)
+                    except (NativeCreativeControlError, ValueError, OSError):
+                        pass
+                    if checked_placement is None or checked_placement[1]:
+                        keyword = ("native_graphic_source_overlap" if checked_placement is not None
+                                   else "native_graphic_placement_unverified")
+                        self._last_preflight_feedback = {
+                            "tool": native_name, "validation_keyword": keyword,
+                            "target_track_id": checked_placement[0] if checked_placement else None,
+                            "overlapping_source_clip_ids": checked_placement[1] if checked_placement else [],
+                            "choose_nonoverlapping_range_or_separate_video_track": True,
+                            "no_native_dispatch": True,
+                        }
+                        self._append({"kind": "model_action_rejected", "turn": turn, **timing,
+                                      "tool": native_name, "validation_keyword": keyword,
+                                      "inputs_sha256": hashlib.sha256(_wire(content_inputs).encode()).hexdigest(),
+                                      "schema_location": "native/get_timeline/clips",
+                                      "no_native_dispatch": True})
+                        continue
                 # Before a model-selected clip style WRITE, perform one
                 # host-granted fresh READ of the exact current clip inventory.
                 # The pinned editor rejects an empty target before mutation.

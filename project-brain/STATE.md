@@ -36,6 +36,8 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **Installed cross-domain integration.** The live local Brain gateway previously returned a native textured EXR with an unknown MediaVault ID, although the durable graph route worked. CGI and ACES2 gateway calls now run their existing durable producer and source custody dependency together, returning the exact downstream attested source. Physical gateway verification rendered two textured EXR frames, passed them to ACES2, decoded two 10-bit PQ ProRes frames, and proved repeat and transitive withdrawal behavior without changing the saved master. 73 scoped local tests passed. The physical gateway chain also passed from a separately installed wheel.
 
+**Continuation, 30 November IST.** Exact prior draft [e620c259](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/e620c259273fc08ee4cd82b95f1b5cbe295f1605) passed all 30 technical workflows. Reviewed existing source history and verified the preserved failed-trial artifact hash. In pinned render-custody sessions, a fresh complete native timeline now preflights text/shape inserts before dispatch. The regression refuses default-track overlap and incomplete reads, then accepts a separate-track edit. 187 controller/audit tests pass. Existing native revision fencing remains the concurrency boundary.
+
 ## Next executable work
 
 G1 autonomy, semantic observe/revise, genuine human coedit, matched G2 fabric comparison, full A–L G3 and G4 release remain open; no independently accepted domain. Inspect remaining producer/history paths and verify the new gateway behavior on the installed candidate. Inspect live research and transport evidence on exact source. Resolve Europe PMC upstream connection/header timing without widening network authority or weakening live gate. Qualify a native path that preserves required source material and reduces mechanical verification calls within the model decision budget; a new G1 synthetic trial must distinguish recovery, reviewed comparison and terminal finish; use exact-source scoped one-use authorization, no private media, no blind paid replay. Preserve full native editability, security, rights and professional judgment.
@@ -44,4 +46,4 @@ G1 autonomy, semantic observe/revise, genuine human coedit, matched G2 fabric co
 
 [Ledger](EXECUTION_LEDGER.json) and STATE change together; [evidence index](EVIDENCE/INDEX.md) retains exact receipts and negative history. [Document map](../docs/DOCUMENT_MAP.md), [decisions](DECISIONS.md), [risks](RISKS.md) keep distinct roles. Full prior state/ledger at immutable parent above; no loss or third status. Refresh live refs.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=fccaeb49a514431ee5b082ad910088627480ce29` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=378474658bf017c58a96f942f28ed1017208b605` (Git content ID, not security attestation).

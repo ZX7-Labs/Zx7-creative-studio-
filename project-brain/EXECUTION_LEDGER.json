@@ -1416,7 +1416,7 @@
    "observed": "Three audible distinct RGB exports; identical PCM; technical A/V pair at turn 41 revoked by shape insertion at 42, restored at 47. No finish; final saved timeline lost original video via same-track shape overwrite.",
    "retired_trigger_commit": "716cdb806ef9dfa97322b8c985a643b46c2ba49a"
   },
-  "followup": "Source-pinned text/shape contracts expose same-track overwrite and separate-track overlay semantics. No forced finalization or acceptance change."
+  "followup": "Pinned strict A/V sessions now preflight title/shape overlap against a fresh complete native timeline. Refuses source overlap and incomplete observations before write. 187 controller/audit tests pass. Live qualification open."
  },
  "installed_cgi_to_aces2_custody": {
   "scope": "Installed local Brain gateway issues exact derived source IDs from the existing durable CGI/ACES2 graph.",
