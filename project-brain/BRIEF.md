@@ -36,6 +36,10 @@ Owner accepts the independent [engineering assessment](EVIDENCE/2026-11-27-ENGIN
 
 Owner directs the independent audit's engineering correction to persist across chats and actual implementation. Preserve full A–L, quality and verified native foundations; no scratch rewrite. Priorities: efficient expressive Brain–BODY interaction, separate proof of model competence/perception/creative revision, and coherent evidence-backed integration. Blueprint §8 governs experiments; proposed interfaces are not proven superiority. Continue ZX7 authorizes resumption of routine work within existing consent, not new spend, private egress, destructive actions or launch.
 
+## Owner clarification — 29 November 2026: engineering takeover
+
+The founder delegates end-to-end design, architecture, integration, implementation and evidence-based completion of ZX7. Re-evaluate existing design independently and change it where a stronger solution earns its place against actual workload evidence. Retain the full creative outcome and independent acceptance standard. Existing consent limits for external transfers, paid infrastructure, destructive operations and public launch apply.
+
 ## Hard acceptance gates
 
 1. Genuine model independently chooses nontrivial original work from a natural-language brief without engineer-written creative action scripts; actual typed native tools and original-rights media are used.

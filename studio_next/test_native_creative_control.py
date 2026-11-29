@@ -858,6 +858,12 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual("finish" in context["available_actions"], i in (2, 4))
             self.assertTrue(context["completion_does_not_certify_artistic_quality"])
         self.assertEqual(model.observed[3]["missing_completion_evidence"], ["physical_export_verified"])
+        self.assertEqual([ctx.get("delivery_decision") for ctx in model.observed], [
+            None, None,
+            {"state": "ready_to_finish", "ready_since_turn": 2},
+            {"state": "verification_required_again", "ready_since_turn": 2},
+            {"state": "ready_to_finish", "ready_since_turn": 4},
+        ])
         self.assertFalse(result["native_editing_capability_complete"])
 
     async def test_stale_export_cannot_certify_a_later_native_edit(self):

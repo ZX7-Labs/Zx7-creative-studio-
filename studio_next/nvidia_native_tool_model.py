@@ -282,7 +282,10 @@ class NvidiaNativeToolCreativeModel(NvidiaToolCreativeModel):
             mapping[_META_FINISH] = ("finish", None)
             functions.append({"type": "function", "function": {
                 "name": _META_FINISH,
-                "description": "Finish only after host-certified required evidence exists.",
+                "description": (
+                    "Deliver the current verified revision and end the session if it fulfills "
+                    "the brief. You may keep editing, which can require fresh verification "
+                    "before delivery. This call does not certify artistic quality."),
                 "parameters": _meta_parameters("finish"),
             }})
         try:

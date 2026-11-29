@@ -383,6 +383,32 @@ class NativeTypedNvidiaTransportTests(unittest.TestCase):
         self.assertIn("zx7_finish_verified_session",
                       [x["function"]["name"] for x in functions])
 
+    def test_provider_receives_ready_and_revoked_delivery_choices(self):
+        model = NvidiaNativeToolCreativeModel(system_prompt="Native proof")
+        context = _context(compact=True)
+        edit = _provider_function("add_asset_to_timeline")
+        finish = "zx7_finish_verified_session"
+        for state, ready in (("ready_to_finish", True),
+                             ("verification_required_again", False)):
+            with self.subTest(state=state):
+                context["delivery_decision"] = {"state": state, "ready_since_turn": 30}
+                if ready:
+                    context["available_actions"].append("finish")
+                else:
+                    context["available_actions"].remove("finish")
+                response = (_reply(finish, '{"summary":"Current cut","reason":"Fulfills brief"}')
+                            if ready else _reply(edit, '{"inputs":{"assetId":"source"},'
+                                                 '"reason":"Improve current composition"}'))
+                with patch.object(model, "_open_request", return_value=response) as request:
+                    decision = model.decide(context)
+                payload = request.call_args.args[0]
+                message = json.loads(payload["messages"][1]["content"])
+                functions = {item["function"]["name"] for item in payload["tools"]}
+                self.assertEqual(message["delivery_decision"], context["delivery_decision"])
+                self.assertEqual(finish in functions, ready)
+                self.assertIn(edit, functions)
+                self.assertEqual(decision["action"], "finish" if ready else "invoke")
+
     def test_real_native_jpeg_is_sent_with_correct_provenance_and_no_export_claim(self):
         """Source-pinned editable-timeline JPEG is visually reviewable by
         NVIDIA but must never impersonate a verified decoded export frame.
