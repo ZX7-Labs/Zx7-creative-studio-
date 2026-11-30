@@ -1385,15 +1385,19 @@
   "artifact": {
    "id": 15344812888,
    "upload_log_zip_sha256": "d741d49238180b4d8b5be68d5aa6551ddd2639e4b364b87b2ba39aad5aec38b1",
-   "independent_zip_audit": "NOT_DONE"
+   "independent_zip_audit": "SHA256_AND_CRC_PASS"
   },
-  "observed": "One physical H.264/AAC first export; evaluator rejects final saved project for missing source-backed audible audio clip and original video visibility.",
+  "observed": "Original video/WAV copied byte-identically into native project. Saved timeline: 2 original video clips, zero audio. Physical first cut: H264 VIDEO ONLY, no audio stream. Original-visible flag NOT_EVALUATED after audio failure, NOT proof of lost video. Two audio placements correctly rejected by stale model-observation fence; terminal NVIDIA HTTP 502 at turn 18.",
   "canonical_check_runs": {
    "success": 57,
    "skipped_real_model": 2,
    "failure": 1,
    "failure_cause": "Europe PMC connect_or_headers:timeout"
   },
+  "original_video_sha256": "ea0737ff253bdecd3d730701e6700b04ded8a024eed7715f561a76174f76084d",
+  "original_wav_sha256": "103b054933f3e960254398639014a8c69caeba950f2dc9c7ca4c4a99d86691c6",
+  "silent_export_sha256": "119f07cc35325ad11a9c6d7beac225c7a16345e36f0b7ab73c7559c9e0b162b6",
+  "offline_guard": {"source": "3ebe0632bba402e9e4158e36bc70e71afc274518", "workflow_run": 46482526524, "native_source_contract_tests": "362_OF_362_PASS", "mechanism": "Host-only current complete active timeline requires source audio on active native audio track before strict AV render; unknown/missing refuses write; no host-selected edits, no semantic hearing"},
   "scope": "No accepted reviewed pair, no independent semantic or professional acceptance. Trial child adds only one-use workflow and JSON; not integrated into PR code."
  }
 }
