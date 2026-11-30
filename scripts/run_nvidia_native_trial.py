@@ -745,21 +745,26 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         completed = subprocess.run(
             command, check=False, capture_output=True, text=True,
             cwd=ROOT, timeout=_TRIAL_PROCESS_TIMEOUT_SECONDS)
-    except subprocess.TimeoutExpired:
-        raise RuntimeError("Native creative evaluation exceeded bounded host wall time") from None
-    # Synthetic-only paths and redacted native events may be preserved
-    # for independent investigation. No raw provider Authorization headers.
-    (workspace / "native-client-stdout.txt").write_text(
-        completed.stdout, encoding="utf-8")
-    (workspace / "native-client-stderr.txt").write_text(
-        completed.stderr, encoding="utf-8")
+        returncode, stdout, stderr = completed.returncode, completed.stdout, completed.stderr
+    except subprocess.TimeoutExpired as exc:
+        returncode, stdout, stderr = None, exc.stdout, exc.stderr
+    timed_out = returncode is None
+    # TimeoutExpired can carry bytes even when subprocess.run uses text=True.
+    # Retain the same synthetic-only client streams for both exit paths.
+    for stream, value in (("stdout", stdout), ("stderr", stderr)):
+        if isinstance(value, bytes):
+            value = value.decode("utf-8", errors="replace")
+        (workspace / f"native-client-{stream}.txt").write_text(value or "", encoding="utf-8")
     events = []
     try:
         with receipt.open(encoding="utf-8") as journal:
             events = [json.loads(line) for line in journal if line.strip()]
     except (OSError, ValueError):
         pass
-    if completed.returncode:
+    if timed_out:
+        # Partial stdout and earlier reviewed states cannot certify a timeout.
+        summary = {"status": "host_wall_time_exhausted"}
+    elif returncode:
         terminal = events[-1] if events else {}
         if (not all(isinstance(event, dict) and type(event.get("sequence")) is int
                     and event["sequence"] == index for index, event in enumerate(events)) or
@@ -774,7 +779,7 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         summary = {"status": "model_decision_failed"}
     else:
         try:
-            summary = json.loads(completed.stdout.strip().splitlines()[-1])
+            summary = json.loads(stdout.strip().splitlines()[-1])
         except (ValueError, IndexError):
             raise RuntimeError("Real native client has no final structured status") from None
     mp4s = sorted(roots["outputs"].rglob("*.mp4"))
@@ -782,8 +787,17 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
     decoded_exports = {}
     audio_exports = {}
     audio_rejections = {}
+    undecodable_exports = []
     for path in mp4s:
-        decoded = decode_trial_export(path)
+        try:
+            decoded = decode_trial_export(path)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            if not timed_out:
+                raise
+            undecodable_exports.append({
+                "path": str(path), "decoded_video_rejection": "undecodable_at_host_timeout",
+            })
+            continue
         identity = decoded.identity
         pair_key = (destination_digest(str(path)), identity[-1])
         decoded_exports[pair_key] = decoded
@@ -894,8 +908,10 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         "different_decoded_export_count": export_variants,
         "different_decoded_picture_sequence_count": independently_different_picture_exports,
         "status": summary.get("status"),
-        **({"native_client_exit_code": completed.returncode,
-            "terminal_model_failure_turn": terminal["turn"]} if completed.returncode else {}),
+        **({"native_client_exit_code": returncode,
+            "terminal_model_failure_turn": terminal["turn"]} if returncode else {}),
+        **({"host_wall_time_limit_seconds": _TRIAL_PROCESS_TIMEOUT_SECONDS,
+            "undecodable_exports_at_timeout": undecodable_exports} if timed_out else {}),
         "host_evidence_satisfied": summary.get("evaluation_evidence_satisfied") is True,
         "reviewed_native_render_pair": None if audiovisual else pair,
         "reviewed_native_audiovisual_pair": pair if audiovisual else None,
@@ -918,7 +934,9 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
     (workspace / "native-evaluation.json").write_text(
         json.dumps(evaluated, indent=2), encoding="utf-8")
     print(json.dumps(evaluated, ensure_ascii=False))
-    if completed.returncode:
+    if timed_out:
+        raise RuntimeError("Native creative evaluation exceeded bounded host wall time; partial evidence saved")
+    if returncode:
         raise RuntimeError("Model decision failed; partial native evidence saved")
     if (summary.get("status") != "model_finished_unverified" or
             summary.get("evaluation_evidence_satisfied") is not True or

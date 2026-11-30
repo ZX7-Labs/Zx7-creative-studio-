@@ -181,6 +181,17 @@ class NvidiaNativeToolCreativeModel(NvidiaToolCreativeModel):
         compact = copy.deepcopy(context)
         compact.pop("host_native_tool_contracts", None)
         compact.pop("host_declared_tool_hints", None)
+        # A complete native read may already be present in the snapshot cache.
+        # Refer to that exact copy; retain uncached or ambiguous results verbatim.
+        latest_texts = compact.get("last_native_result_texts")
+        snapshots = compact.get("native_read_snapshot_cache")
+        if latest_texts and isinstance(snapshots, list):
+            matching = [snapshot["tool"] for snapshot in snapshots
+                        if isinstance(snapshot, dict) and isinstance(snapshot.get("tool"), str)
+                        and snapshot.get("result_texts") == latest_texts]
+            if len(matching) == 1:
+                del compact["last_native_result_texts"]
+                compact["last_native_result_texts_in_read_snapshot"] = matching[0]
         feedback = compact.get("last_rejected_model_output_feedback")
         if isinstance(feedback, dict) and feedback.pop("return_one_unambiguous_json_object", False):
             feedback["choose_one_offered_function_call"] = True

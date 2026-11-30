@@ -1417,12 +1417,25 @@
    "retired_trigger_commit": "3c57f630527341143b433c104e842419332194a5"
   },
   "report_fix": "30/30 trial-harness tests. Archived failure replay with relocated native references preserves physical evidence and still fails.",
-  "transport_fix": "On both truncation corrections HTTP serialization overwrote none with low. Credential-free serialized requests reproduced both failures and now preserve the exact Super VL override. 265 scoped tests pass. Matched live retest #46340085409 running."
+  "transport_fix": "On both truncation corrections HTTP serialization overwrote none with low. Credential-free serialized requests reproduced both failures and now preserve the exact Super VL override. 265 scoped tests pass. Matched live retest #46340085409 exhausted the host wall-time limit."
  },
  "installed_cgi_to_aces2_custody": {
   "scope": "Installed local Brain gateway issues exact derived source IDs from the existing durable CGI/ACES2 graph.",
   "proof": "Actual two textured EXR frames to 10-bit PQ ProRes; unchanged repeat, denied reuse after texture grant withdrawal, unchanged old bytes.",
   "tests": "73 scoped source tests; same physical chain passed from a separately installed wheel.",
   "glb": "Vault/Blender reject detached GLB textures. Physical embedded GLB MP4 passed. Exact attested GLB now passes two-frame Cycles EXR via CGI. Raw path and withdrawn grant refused."
+ },
+ "g1_wire_recovery_host_timeout_20261130": {
+  "run_id": 46340085409,
+  "source": "6b4e7eca25c5404f40e20cb88a5ab78dcfa5f209",
+  "terminal": "FAILED_HOST_WALL_TIME_LIMIT",
+  "last_recorded_turn": 28,
+  "artifact": {
+   "id": 15342806430,
+   "sha256": "810a9b6fceef646347a26f18e4e0e5a76717bb61c81e1cf1f17a7b6be6c5664c"
+  },
+  "physical": "Previously independently decoded one 6-second 640x360 H.264 export with 144 frames and an AAC stream. Original picture and audio custody hashes matched. No final reviewed revision pair.",
+  "candidate": "Keep the client streams and physical report after timeout, recording an incomplete export separately and preserving failure. Replace a duplicate provider context field only when one identical complete native-read cache entry is present.",
+  "verification": "Candidate-specific offline CI pending. Genuine creative acceptance remains open."
  }
 }

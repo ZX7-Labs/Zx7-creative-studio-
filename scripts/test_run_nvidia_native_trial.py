@@ -147,6 +147,41 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             self.assertFalse(evaluation["host_evidence_satisfied"])
             self.assertIsNone(evaluation["reviewed_native_render_pair"])
 
+    def test_host_timeout_retains_decoded_and_rejected_exports_without_acceptance(self):
+        from scripts.run_nvidia_native_trial import DecodedTrialExport
+
+        with tempfile.TemporaryDirectory() as scratch:
+            workspace = Path(scratch)
+            outputs = workspace / "outputs"
+            outputs.mkdir()
+            complete = outputs / "1-complete.mp4"
+            partial = outputs / "2-partial.mp4"
+            complete.touch()
+            partial.touch()
+            # A plausible final stdout alone cannot authenticate a timeout.
+            stdout = b'{"status":"model_finished_unverified","evaluation_evidence_satisfied":true}'
+            timeout = subprocess.TimeoutExpired([], 1, output=stdout)
+            decoded = DecodedTrialExport((str(complete), "", 0, "", "a" * 64),
+                                         (("0", "1/24", "b" * 64),),
+                                         {"width": 640, "height": 360, "codec_name": "h264"})
+            with patch("scripts.run_nvidia_native_trial.prepare_trial", return_value=(
+                    {"outputs": outputs, "state": workspace}, workspace / "host.json")), patch(
+                    "scripts.run_nvidia_native_trial.subprocess.run", side_effect=timeout), patch(
+                    "scripts.run_nvidia_native_trial.decode_trial_export",
+                    side_effect=[decoded, subprocess.CalledProcessError(1, "ffprobe")]), patch(
+                    "scripts.run_nvidia_native_trial.verify_saved_native_trial", return_value={}):
+                with self.assertRaisesRegex(RuntimeError, "host wall time; partial evidence saved"):
+                    run_trial(workspace, model_id=_ALLOWED_MODEL,
+                              xvfb_binary="/usr/bin/Xvfb", display="127.0.0.1:95")
+            result = json.loads((workspace / "native-evaluation.json").read_text())
+            self.assertEqual(result["status"], "host_wall_time_exhausted")
+            self.assertFalse(result["host_evidence_satisfied"])
+            self.assertIsNone(result["reviewed_native_render_pair"])
+            self.assertEqual(result["decoded_real_exports"][0]["sha256"], "a" * 64)
+            self.assertEqual(result["undecodable_exports_at_timeout"][0]["path"], str(partial))
+            self.assertEqual((workspace / "native-client-stdout.txt").read_bytes(), stdout)
+            self.assertEqual((workspace / "native-client-stderr.txt").read_bytes(), b"")
+
     def test_bounded_history_exposes_revoked_audiovisual_pair_without_reaccepting_it(self):
         """Current technical readiness may be lost; only final proof can pass."""
         from scripts.run_nvidia_native_trial import native_trial_pair_history

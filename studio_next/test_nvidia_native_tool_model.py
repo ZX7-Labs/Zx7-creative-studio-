@@ -151,6 +151,32 @@ class NativeTypedNvidiaTransportTests(unittest.TestCase):
             other.decide(dict(base, last_rejected_model_output_feedback=rejected))
         self.assertEqual(transport.call_args.args[0]["reasoning_effort"], "low")
 
+    def test_latest_native_read_reuses_only_one_exact_wire_snapshot(self):
+        model = NvidiaNativeToolCreativeModel(system_prompt="Native test")
+        latest = ["Native timeline with current clip identity"]
+        snapshot = {"tool": "get_timeline", "result_texts": latest.copy()}
+        for snapshots, linked in (
+                ([snapshot], True),
+                ([{"tool": "get_timeline", "result_texts": ["Partial timeline"]}], False),
+                ([snapshot, dict(snapshot, tool="get_project")], False)):
+            with self.subTest(snapshots=snapshots):
+                context = dict(_context(), last_native_result_texts=latest,
+                               native_read_snapshot_cache=snapshots)
+                reply = _reply(_provider_function("get_project"),
+                               '{"inputs":{},"reason":"Inspect project"}')
+                with patch.object(model, "_open_request", return_value=reply) as request:
+                    model.decide(context)
+                sent = json.loads(request.call_args.args[0]["messages"][1]["content"])
+                self.assertEqual(sent["native_read_snapshot_cache"], snapshots)
+                if linked:
+                    self.assertNotIn("last_native_result_texts", sent)
+                    self.assertEqual(sent["last_native_result_texts_in_read_snapshot"],
+                                     "get_timeline")
+                else:
+                    self.assertEqual(sent["last_native_result_texts"], latest)
+                    self.assertNotIn("last_native_result_texts_in_read_snapshot", sent)
+                self.assertEqual(context["last_native_result_texts"], latest)
+
     def test_native_recovery_requests_one_function_call_instead_of_plain_json(self):
         model = NvidiaNativeToolCreativeModel(system_prompt="Native test")
         feedback = {"return_one_unambiguous_json_object": True,
