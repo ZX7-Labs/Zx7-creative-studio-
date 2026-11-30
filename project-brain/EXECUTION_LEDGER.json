@@ -1422,6 +1422,7 @@
  "installed_cgi_to_aces2_custody": {
   "scope": "Installed local Brain gateway issues exact derived source IDs from the existing durable CGI/ACES2 graph.",
   "proof": "Actual two textured EXR frames to 10-bit PQ ProRes; unchanged repeat, denied reuse after texture grant withdrawal, unchanged old bytes.",
-  "tests": "73 scoped source tests; same physical chain passed from a separately installed wheel."
+  "tests": "73 scoped source tests; same physical chain passed from a separately installed wheel.",
+  "glb": "MediaVault and Blender MP4 reject unbound GLB image references. Embedded image GLB rendered two real frames; detached fixture rejected before Blender; 44 scoped tests pass. GLB to EXR remains open."
  }
 }

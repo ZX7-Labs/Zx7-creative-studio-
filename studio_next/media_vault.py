@@ -248,6 +248,20 @@ def verify_media_container(path,mime):
                 if first_json.get("meshes") and not buffers:
                     raise MediaCustodyError(
                         "Original GLB mesh has no complete geometry buffer")
+                images = first_json.get("images", [])
+                if not isinstance(images, list):
+                    raise MediaCustodyError("Original GLB has malformed image references")
+                for image in images:
+                    if not isinstance(image, dict):
+                        raise MediaCustodyError("Original GLB has malformed image references")
+                    if "uri" in image:
+                        uri = image["uri"]
+                        if ("bufferView" in image or not isinstance(uri, str) or
+                                not re.fullmatch(r"data:image/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/]+={0,2}", uri)):
+                            raise MediaCustodyError("Original GLB images must be embedded in the attested bytes")
+                    elif (type(image.get("bufferView")) is not int or not buffers or
+                            not 0 <= image["bufferView"] < len(first_json.get("bufferViews", []))):
+                        raise MediaCustodyError("Original GLB image has no embedded buffer view")
         except (OSError,struct.error,UnicodeDecodeError,
                 json.JSONDecodeError,TypeError,AttributeError) as exc:
             raise MediaCustodyError("Original GLB failed full binary scene verification") from exc

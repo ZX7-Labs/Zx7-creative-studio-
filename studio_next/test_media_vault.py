@@ -304,8 +304,12 @@ class MediaVaultProductionTests(unittest.TestCase):
                     verify_media_container(font,"font/otf")
 
     def test_real_mesh_glb_requires_physical_buffer_and_bounded_buffer_views(self):
+        import base64
+        import io
         import json
         import struct
+        from PIL import Image
+        from studio_next.media_vault import verify_media_container
         with tempfile.TemporaryDirectory() as home:
             root=Path(home)
             original=root/"artist-mesh.glb"
@@ -335,11 +339,17 @@ class MediaVaultProductionTests(unittest.TestCase):
                 owner_or_generator="owner")
             self.assertEqual(vault.inspect(verified["asset_id"])["mime"],
                              "model/gltf-binary")
+            bitmap = io.BytesIO()
+            Image.new("RGB", (2, 2), (255, 129, 0)).save(bitmap, format="PNG")
+            inline = "data:image/png;base64," + base64.b64encode(bitmap.getvalue()).decode("ascii")
+            original.write_bytes(encoded({**base,"images":[{"uri":inline}]}))
+            self.assertTrue(verify_media_container(original,"model/gltf-binary")["actual_file_bytes_checked"])
             forged={**base,"buffers":[{"byteLength":len(geometry)+16}]}
             escaped={**base,"bufferViews":[{"buffer":0,"byteOffset":12,
                                             "byteLength":16}]}
+            detached_texture={**base,"images":[{"uri":"material.png"}]}
             for fake in (encoded(base,embed=False),encoded(forged),
-                         encoded(escaped)):
+                         encoded(escaped),encoded(detached_texture)):
                 original.write_bytes(fake)
                 with self.assertRaises(MediaCustodyError):
                     vault.ingest(original,mime="model/gltf-binary",
