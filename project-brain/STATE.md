@@ -38,6 +38,8 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **30 November, IST.** [Overlap guard 9f87316c](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/9f87316c7d5fbf69b1a9e4092e651c9681f75b72): 187 focused tests and 30 workflows. [#46299877873](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46299877873) failed on turn-25 truncation; corrected Super VL recovery settings at HTTP egress. [#46340085409](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46340085409) timed out after turn 28. [Artifact #15342806430](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46340085409/artifacts/15342806430) retained exact original A/V and one decoded 6s 640×360 H.264/AAC export (144 frames), without a final reviewed revision. Candidate records physical diagnostics on timeout and removes one exact duplicate native-read context field. See ledger for the baseline, source SHA and receipt. Offline CI pending.
 
+**30 Nov subsequent negative trial:** one-use child `cb25e04c` [run #46347371820](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46347371820) FAILED at turn 18. One H.264/AAC export; final saved project lacked a source-backed audible clip and original video visibility. Canonical `e7df6c9` checks: 57 success, 2 genuine-model skips, 1 Europe PMC timeout. G1 remains OPEN; see ledger/index.
+
 ## Next executable work
 
 G1 autonomy, semantic observe/revise, genuine human coedit, matched G2 fabric comparison, full A–L G3 and G4 release remain open; no independently accepted domain. Inspect remaining producer/history paths. Qualify a native path that preserves required source material and reduces mechanical verification calls within the model decision budget; a new G1 synthetic trial must distinguish recovery, reviewed comparison and terminal finish; use exact-source scoped one-use authorization, no private media, no blind paid replay. Preserve full native editability, security, rights and professional judgment.
@@ -46,4 +48,4 @@ G1 autonomy, semantic observe/revise, genuine human coedit, matched G2 fabric co
 
 [Ledger](EXECUTION_LEDGER.json) and STATE change together; [evidence index](EVIDENCE/INDEX.md) retains exact receipts and negative history. [Document map](../docs/DOCUMENT_MAP.md), [decisions](DECISIONS.md), [risks](RISKS.md) keep distinct roles. Full prior state/ledger at immutable parent above; no loss or third status. Refresh live refs.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=6b39caff222f2dba221732a5d2b629b0181e0a61` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=bb9bf919c3fd3ba87ee0de229665226c519b906c` (Git content ID, not security attestation).

@@ -1376,5 +1376,24 @@
   "physical": "Previously independently decoded one 6-second 640x360 H.264 export with 144 frames and an AAC stream. Original picture and audio custody hashes matched. No final reviewed revision pair.",
   "candidate": "Keep the client streams and physical report after timeout, recording an incomplete export separately and preserving failure. Replace a duplicate provider context field only when one identical complete native-read cache entry is present.",
   "verification": "Candidate-specific offline CI pending. Genuine creative acceptance remains open."
+ },
+ "g1_compact_read_terminal_20261130": {
+  "run_id": 46347371820,
+  "source": "cb25e04c7aa270d579226c31b4328e83d36083ac",
+  "canonical_parent": "e7df6c9fe6334d118e15741c56fe4469015d747b",
+  "terminal": "FAILED_MODEL_DECISION_TURN_18",
+  "artifact": {
+   "id": 15344812888,
+   "upload_log_zip_sha256": "d741d49238180b4d8b5be68d5aa6551ddd2639e4b364b87b2ba39aad5aec38b1",
+   "independent_zip_audit": "NOT_DONE"
+  },
+  "observed": "One physical H.264/AAC first export; evaluator rejects final saved project for missing source-backed audible audio clip and original video visibility.",
+  "canonical_check_runs": {
+   "success": 57,
+   "skipped_real_model": 2,
+   "failure": 1,
+   "failure_cause": "Europe PMC connect_or_headers:timeout"
+  },
+  "scope": "No accepted reviewed pair, no independent semantic or professional acceptance. Trial child adds only one-use workflow and JSON; not integrated into PR code."
  }
 }
