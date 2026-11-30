@@ -1416,7 +1416,8 @@
    "observed": "Truncations at 21, 22 and 25. Saved original A/V and one conforming audible 144-frame export; no reviewed pair or finish.",
    "retired_trigger_commit": "3c57f630527341143b433c104e842419332194a5"
   },
-  "report_fix": "30/30 trial-harness tests. Archived failure replay with relocated native references preserves physical evidence and still fails."
+  "report_fix": "30/30 trial-harness tests. Archived failure replay with relocated native references preserves physical evidence and still fails.",
+  "transport_fix": "On both truncation corrections HTTP serialization overwrote none with low. Credential-free serialized requests reproduced both failures and now preserve the exact Super VL override. 265 scoped tests pass. Matched live retest required."
  },
  "installed_cgi_to_aces2_custody": {
   "scope": "Installed local Brain gateway issues exact derived source IDs from the existing durable CGI/ACES2 graph.",

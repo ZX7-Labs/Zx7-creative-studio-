@@ -14,7 +14,9 @@ import json
 import math
 import re
 
-from .nvidia_model import NvidiaConfigurationError, NvidiaTransportError, NvidiaModelSettings
+from .nvidia_model import (
+    NVIDIA_SUPER_VL_MODEL_ID, NvidiaConfigurationError, NvidiaTransportError, NvidiaModelSettings,
+)
 from .nvidia_tool_model import NvidiaToolCreativeModel
 from .providers import LocalModelOutputError, _model_json
 
@@ -345,16 +347,16 @@ class NvidiaNativeToolCreativeModel(NvidiaToolCreativeModel):
         # documented direct-response mode for that correction turn. Ordinary
         # creative turns remain on the selected low-reasoning configuration.
         feedback = context.get("last_rejected_model_output_feedback")
-        if (self.settings.model_id == "nvidia/nemotron-3.5-super-vl-120b-a12b"
-                and payload.get("reasoning_effort") in ("low", "high")
-                and isinstance(feedback, dict)
-                and feedback.get("reason_code") == "truncated_tool_decision"
-                and feedback.get("no_native_dispatch") is True
-                and type(feedback.get("remaining_model_output_corrections")) is int
-                and feedback["remaining_model_output_corrections"] in (0, 1)):
-            payload["reasoning_effort"] = "none"
+        direct_recovery = (
+            self.settings.model_id == NVIDIA_SUPER_VL_MODEL_ID
+            and payload.get("reasoning_effort") in ("low", "high")
+            and isinstance(feedback, dict)
+            and feedback.get("reason_code") == "truncated_tool_decision"
+            and feedback.get("no_native_dispatch") is True
+            and type(feedback.get("remaining_model_output_corrections")) is int
+            and feedback["remaining_model_output_corrections"] in (0, 1))
         try:
-            with self._open_request(payload) as response:
+            with self._open_request(payload, direct_native_recovery=direct_recovery) as response:
                 raw = response.read(self.settings.max_response_bytes + 1)
             if len(raw) > self.settings.max_response_bytes:
                 raise LocalModelOutputError("oversize_tool_envelope")

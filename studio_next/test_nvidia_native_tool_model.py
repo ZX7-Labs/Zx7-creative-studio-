@@ -119,15 +119,26 @@ class NativeTypedNvidiaTransportTests(unittest.TestCase):
             (dict(base, last_rejected_model_output_feedback={
                 **rejected, "reason_code": "native_function_inputs_shape"}), "low"),
         ]
+        wire = []
+
+        class Opener:
+            def open(self, request, timeout):
+                wire.append(json.loads(request.data))
+                return _reply(_provider_function("get_project"),
+                              '{"inputs":{},"reason":"Observe the real project"}')
+
         for context, expected in cases:
             with self.subTest(expected=expected, feedback=context.get(
-                    "last_rejected_model_output_feedback")), patch.object(
-                    model, "_open_request", return_value=_reply(
-                        _provider_function("get_project"),
-                        '{"inputs":{},"reason":"Observe the real project"}')) as transport:
+                    "last_rejected_model_output_feedback")), patch.dict(
+                    os.environ, {"NVIDIA_API_KEY": "nvapi-" + "A" * 32}), patch(
+                    "studio_next.nvidia_model.build_opener", return_value=Opener()):
+                previous = len(wire)
                 result = model.decide(context)
+                self.assertEqual(len(wire), previous + 1)
                 self.assertEqual(result["arguments"]["tool"], "get_project")
-                self.assertEqual(transport.call_args.args[0]["reasoning_effort"], expected)
+                self.assertEqual(wire[-1]["reasoning_effort"], expected)
+                self.assertEqual(wire[-1]["max_tokens"], 8192)
+                self.assertNotIn("chat_template_kwargs", wire[-1])
         self.assertEqual(model.settings.sampling["reasoning_effort"], "low")
 
         other = NvidiaNativeToolCreativeModel(
