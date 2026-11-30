@@ -66,8 +66,7 @@ class SourceAudioAdmissionIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         session = FakeSession()
         names = ("get_project", "save_project", "export_timeline",
-                 TIMED_FRAMES, AUDIO_ENVELOPE,
-                 "update_text_clip")
+                 TIMED_FRAMES, AUDIO_ENVELOPE)
         for name in names:
             session.tools.append(SimpleNamespace(
                 name=name, description=name,
