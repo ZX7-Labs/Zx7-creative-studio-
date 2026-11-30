@@ -583,7 +583,7 @@ _SUFFIX_BY_MIME={
 }
 
 
-def sealed_attested_original(vault,asset_id,attestation_id,private,cache):
+def sealed_attested_original(vault,asset_id,attestation_id,private,cache,*,allow_glb=False):
     """Shared real native compositor/cut CAS seal, never a model-owned source.
 
     Always inspect the *exact* owner's immutable attestation first, copy the
@@ -591,7 +591,8 @@ def sealed_attested_original(vault,asset_id,attestation_id,private,cache):
     chmod 0400, and pass only this frozen local file to the decoder.
     """
     receipt=vault.inspect(asset_id,attestation_id=attestation_id)
-    suffix=_SUFFIX_BY_MIME.get(receipt["mime"])
+    mime=receipt["mime"]
+    suffix=".glb" if allow_glb and mime=="model/gltf-binary" else _SUFFIX_BY_MIME.get(mime)
     if suffix is None:
         raise ValueError("No supported original decoder media format")
     key=(asset_id,suffix)
@@ -602,7 +603,7 @@ def sealed_attested_original(vault,asset_id,attestation_id,private,cache):
             stored.flush()
             os.fsync(stored.fileno())
         if sha256_file(frozen)!=asset_id:
-            raise ValueError("Original video/audio changed while sealing actual decoder input")
+            raise ValueError("Original media changed while sealing actual decoder input")
         os.chmod(frozen,0o400)
         cache[key]=frozen
     return cache[key]

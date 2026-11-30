@@ -39,7 +39,8 @@ class CGIControlsContracts(unittest.TestCase):
                          "attestation_id":ref["attestation_id"]}}]}))
             # Deliberately stub only the native render boundary; these bytes
             # are NOT physical EXR evidence or admitted to the MediaVault.
-            def native(source, workspace, output, *, assets_root):
+            def native(source, workspace, output, *, assets_root, sealed_glb_digests):
+                self.assertEqual(sealed_glb_digests,{})
                 sealed=assets_root/texture.name
                 self.assertNotEqual(sealed,texture)
                 self.assertEqual(sha256_file(sealed),ref["asset_id"])
@@ -176,6 +177,52 @@ class NativeCGIControlsAcceptance(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("OpenEXR"),"Actual OpenEXR decoder required")
     def test_real_textured_exr_derivative_retains_exact_grant_after_graph_reopen(self):
         self._assert_textured_derivative(".zip")
+
+    @unittest.skipUnless(importlib.util.find_spec("OpenEXR"), "Actual OpenEXR decoder required")
+    def test_attested_native_glb_renders_to_verified_exr(self):
+        import subprocess
+        from studio_next.body_cgi import render_cgi_plan
+        from studio_next.body_exr_passes import render_original_exr_passes, verify_exr_bundle
+        from studio_next.media_vault import MediaRightsWithdrawn, MediaVault
+        from studio_next.test_blender_scene import sample
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            geometry = root / "owner-model.glb"
+            subprocess.run([
+                "blender", "--background", "--factory-startup", "--python-exit-code", "1",
+                "--python-expr", "import bpy; bpy.ops.export_scene.gltf(filepath="
+                + repr(str(geometry)) + ", export_format='GLB')",
+            ], check=True, capture_output=True, timeout=60)
+            vault = MediaVault(root / "vault")
+            grant = vault.ingest(geometry, mime="model/gltf-binary", rights="owner_supplied",
+                source_type="owner_upload", source_id="native-glb-exr-custody",
+                evidence="Original generated mesh for native EXR test", owner_or_generator="owner")
+            shot = sample()
+            shot.update(width=96, height=64, frames=2, samples=2)
+            shot["camera"]["animate_location"][-1]["frame"] = 2
+            shot["objects"][1]["animate"]["rotation_degrees"][-1]["frame"] = 2
+            mesh = shot["objects"][0]
+            mesh.pop("vertices")
+            mesh.pop("faces")
+            mesh.update(type="licensed_glb", asset=geometry.name, rights="owner_supplied")
+            raw = root / "raw.json"
+            raw.write_text(json.dumps(shot))
+            with self.assertRaisesRegex(ValueError, "verified CAS material rights"):
+                render_original_exr_passes(raw, root, root / "raw.zip", assets_root=root)
+            source = {key: grant[key] for key in ("asset_id", "attestation_id")}
+            plan = root / "plan.json"
+            plan.write_text(json.dumps({"scene": shot, "assets": [
+                {"name": geometry.name, "media": {"source": geometry.name, **source}}]}))
+            bundle = root / "owned.zip"
+            result = render_cgi_plan(plan, root, vault.root, bundle)
+            self.assertEqual(result["source_attestations"], [source])
+            self.assertEqual(verify_exr_bundle(bundle)["original_frame_count"], 2)
+            vault.withdraw_attestation(source["asset_id"], source["attestation_id"],
+                                       reason="Owner withdrew GLB grant")
+            with self.assertRaises(MediaRightsWithdrawn):
+                render_cgi_plan(plan, root, vault.root, root / "withdrawn.zip")
+            self.assertFalse((root / "withdrawn.zip").exists())
 
     @staticmethod
     def _textured_scene(root):

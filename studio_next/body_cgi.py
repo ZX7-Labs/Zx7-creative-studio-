@@ -41,21 +41,26 @@ def render_cgi_plan(plan_file,workspace,vault_root,output):
     with tempfile.TemporaryDirectory(prefix='.zx7-cgi-owned-',dir=root) as temp:
         private=Path(temp);asset_root=private/'assets';asset_root.mkdir();snapshots={}
         for name,(media,path,record) in named.items():
-            frozen=sealed_attested_original(vault,media['asset_id'],media['attestation_id'],private,snapshots)
+            frozen=sealed_attested_original(
+                vault,media['asset_id'],media['attestation_id'],private,snapshots,allow_glb=True)
             target=asset_root/name;target.parent.mkdir(parents=True,exist_ok=True);os.link(frozen,target)
         validate_blender_shot(scene,verified_assets_root=asset_root,require_vector_passes=(suffix=='.zip'))
+        sealed_glb_digests = {}
         for obj in scene['objects']:
             if obj['type']=='licensed_glb':
-                record=named[obj['asset']][2]
+                media, _, record = named[obj['asset']]
                 if obj['rights']!=record['rights_attestations'][0]['rights']:
                     raise ValueError('GLB scene label differs from the authenticated source rights')
+                sealed_glb_digests[obj['asset']] = media['asset_id']
         frozen_scene=private/'scene.json';frozen_scene.write_text(json.dumps(scene))
         encoded=private/('cgi'+suffix)
         if suffix=='.zip':
             # Reuse the native EXR renderer and its independent complete
             # pass-bundle decoder. The same sealed assets and scene drive
             # both movie and EXR routes; no duplicate artist plan or engine.
-            native=render_original_exr_passes(frozen_scene,private,encoded,assets_root=asset_root)
+            native=render_original_exr_passes(
+                frozen_scene,private,encoded,assets_root=asset_root,
+                sealed_glb_digests=sealed_glb_digests)
             if not native.get('actual_32bit_float_VFX_passes') or native.get('sha256')!=sha256_file(encoded):
                 raise RuntimeError('CGI EXR output failed native pass-bundle proof')
             format_evidence={'actual_32bit_float_VFX_passes':True}
