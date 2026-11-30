@@ -867,6 +867,62 @@ def _model_read_native_source_clip_inventory(texts, *, project_id, active_timeli
             "video": source_video, "audio": source_audio}
 
 
+
+def _native_source_audio_preexport_state(texts, *, active_timeline_id):
+    """A bounded current native READ, never proof of decoded/audible sound.
+
+    Distinguish a missing active source audio clip from malformed/truncated
+    state. No staged WAV name, model assertion or import ACK can substitute
+    for a real clip on an active audio track.
+    """
+    if type(active_timeline_id) is not str or not active_timeline_id:
+        return "unconfirmed"
+    try:
+        timeline = _strict_receipt(texts, "pre-export source audio timeline")
+    except NativeCreativeControlError:
+        return "unconfirmed"
+    tracks, clips = timeline.get("tracks"), timeline.get("clips")
+    if (timeline.get("id") != active_timeline_id or
+            timeline.get("clipLimitApplied") is not False or
+            type(tracks) is not list or len(tracks) > 256 or
+            type(clips) is not list or len(clips) > 1000):
+        return "unconfirmed"
+    def identity(value):
+        return (type(value) is str and 1 <= len(value) <= 128 and
+                value == value.strip() and all(ord(c) >= 32 for c in value))
+    track_ids, active_audio = set(), set()
+    for track in tracks:
+        if (type(track) is not dict or not identity(track.get("id")) or
+                track["id"] in track_ids or track.get("type") not in ("video", "audio") or
+                type(track.get("muted", False)) is not bool):
+            return "unconfirmed"
+        track_ids.add(track["id"])
+        if track["type"] == "audio" and track.get("muted") is not True:
+            active_audio.add(track["id"])
+    found = False
+    clip_ids = set()
+    for clip in clips:
+        if (type(clip) is not dict or not identity(clip.get("id")) or
+                clip["id"] in clip_ids or
+                not identity(clip.get("trackId")) or
+                clip["trackId"] not in track_ids):
+            return "unconfirmed"
+        clip_ids.add(clip["id"])
+        if clip.get("type") != "audio":
+            continue
+        if (not identity(clip.get("assetId")) or
+                type(clip.get("enabled", True)) is not bool or
+                type(clip.get("startTime")) not in (int, float) or
+                type(clip.get("duration")) not in (int, float) or
+                not math.isfinite(clip["startTime"]) or
+                not math.isfinite(clip["duration"]) or
+                clip["startTime"] < 0 or clip["duration"] <= 0):
+            return "unconfirmed"
+        if clip["trackId"] in active_audio and clip.get("enabled") is not False:
+            found = True
+    return "present" if found else "missing"
+
+
 def _model_observed_native_source_change(before, after):
     """Bounded facts between two *model-selected* complete native reads.
 
@@ -3053,6 +3109,52 @@ class NativeCreativeControl:
                                       "validation_keyword":
                                           "native_export_needs_acknowledged_save",
                                       "schema_location": "native/reviewed_av_source_snapshot",
+                                      "no_native_dispatch": True})
+                        continue
+                # Real Super VL #46347371820 imported WAV but both subsequent
+                # audio placements were rejected by the native identity fence.
+                # Prevent a costly known-silent export in strict source-bound
+                # A/V trials. This is only an admitted READ of current state;
+                # the Brain must choose every missing audio edit and save.
+                if (native_name == RENDER_TOOL and
+                        self._capture_render_project is not None and
+                        self._requires_av_review and
+                        args["inputs"].get("previewOnly") is not True and
+                        self.host_tool_access.get("get_timeline") == "read" and
+                        "get_timeline" in validators and
+                        validators["get_timeline"].is_valid({
+                            "includeClips": True, "limit": 1000})):
+                    audio_state = "unconfirmed"
+                    try:
+                        inspected_audio = await self._host_preflight_read(
+                            "get_timeline", {"includeClips": True, "limit": 1000})
+                        if not _native_mcp_error_status(inspected_audio):
+                            audio_texts, audio_images, audio_binary = _native_content(inspected_audio)
+                            if not audio_images and not audio_binary:
+                                audio_state = _native_source_audio_preexport_state(
+                                    audio_texts,
+                                    active_timeline_id=self._trusted_project_active_timeline_id())
+                    except (NativeCreativeControlError, ValueError, OSError):
+                        pass
+                    if audio_state != "present":
+                        keyword = ("native_export_source_audio_missing"
+                                   if audio_state == "missing" else
+                                   "native_export_source_audio_unconfirmed")
+                        self._last_preflight_feedback = {
+                            "tool": native_name, "validation_keyword": keyword,
+                            "required_prior_native_tools": [
+                                "get_project", "get_timeline", "get_assets"],
+                            "native_source_audio_timeline_state": audio_state,
+                            "model_must_choose_audio_placement_and_save": (
+                                audio_state == "missing"),
+                            "no_automatic_source_insertion": True,
+                            "no_native_dispatch": True}
+                        self._append({"kind": "model_action_rejected", "turn": turn,
+                                      **timing, "tool": native_name,
+                                      "inputs_sha256": hashlib.sha256(
+                                          _wire(args["inputs"]).encode()).hexdigest(),
+                                      "validation_keyword": keyword,
+                                      "schema_location": "native/get_timeline/active_audio_clips",
                                       "no_native_dispatch": True})
                         continue
                 self._last_preflight_feedback = None
