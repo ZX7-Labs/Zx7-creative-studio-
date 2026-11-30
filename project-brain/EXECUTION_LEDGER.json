@@ -1403,20 +1403,20 @@
   "remaining": "GLB, historical grants, motion/history/backup."
  },
  "g1_delivery_decision_takeover_20261129": {
-  "baseline": "c241d74d7c63f044445b40a3b4f9453271bfe6d8",
-  "scope": "Current host proof makes finish selectable. After revocation the Brain sees fresh verification required, with creative edits still selectable.",
-  "proof": "Offline controller RED/GREEN and credential-free provider request checks.",
-  "open": "Matched installed and genuine model qualification, semantic audio, coedit and A-L.",
-  "code_head": "6b78fd4a67fe79df58f8ed4f82447e39b1304612",
-  "trial": {
-   "run_id": 46289069035,
-   "artifact": 15321778841,
-   "sha256": "b4ff209ccba8bc029cd9fc0b0f04d971326b08ec8b04a3e7b5fb635037471aa8",
-   "status": "FAILED_TERMINAL_48_TURNS",
-   "observed": "Three audible distinct RGB exports; identical PCM; technical A/V pair at turn 41 revoked by shape insertion at 42, restored at 47. No finish; final saved timeline lost original video via same-track shape overwrite.",
-   "retired_trigger_commit": "716cdb806ef9dfa97322b8c985a643b46c2ba49a"
+  "details_prior": "9f87316c7d5fbf69b1a9e4092e651c9681f75b72",
+  "source_guard": {
+   "source": "9f87316c7d5fbf69b1a9e4092e651c9681f75b72",
+   "proof": "30/30 technical workflows; offline overlap regression. Guard not exercised by the live trial."
   },
-  "followup": "Pinned strict A/V sessions now preflight title/shape overlap against a fresh complete native timeline. Refuses source overlap and incomplete observations before write. 187 controller/audit tests pass. Live qualification open."
+  "trial": {
+   "run_id": 46299877873,
+   "artifact": 15325199171,
+   "sha256": "aea924caebc11a6aa1a763e92220aac02f2e9fe94e5e6b58dab5af4dcf4248be",
+   "status": "FAILED_MODEL_DECISION_TURN_25",
+   "observed": "Truncations at 21, 22 and 25. Saved original A/V and one conforming audible 144-frame export; no reviewed pair or finish.",
+   "retired_trigger_commit": "3c57f630527341143b433c104e842419332194a5"
+  },
+  "report_fix": "30/30 trial-harness tests. Archived failure replay with relocated native references preserves physical evidence and still fails."
  },
  "installed_cgi_to_aces2_custody": {
   "scope": "Installed local Brain gateway issues exact derived source IDs from the existing durable CGI/ACES2 graph.",

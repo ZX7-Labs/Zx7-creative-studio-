@@ -99,6 +99,54 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
                   wav(8, "unobserved")]
         self.assertEqual(exports_with_wav_decisions(events), {"first"})
 
+    def test_terminal_model_error_keeps_physical_receipts_but_cannot_pass(self):
+        from scripts.run_nvidia_native_trial import DecodedTrialExport
+
+        with tempfile.TemporaryDirectory() as scratch:
+            workspace = Path(scratch)
+            outputs = workspace / "outputs"
+            outputs.mkdir()
+            export = outputs / "original.mp4"
+            export.touch()
+            journal = workspace / "native-journal.jsonl"
+            started = {"kind": "session_started", "sequence": 0}
+            failed = {"kind": "model_decision_failed", "sequence": 1, "turn": 25,
+                      "error_type": "LocalModelOutputError", "no_automatic_retry": True}
+            result = workspace / "native-evaluation.json"
+            completed = subprocess.CompletedProcess([], 1, json.dumps({
+                "status": "model_finished_unverified", "evaluation_evidence_satisfied": True,
+            }), "provider error")
+            decoded = DecodedTrialExport((str(export), "", 0, "", "a" * 64),
+                                         (("0", "1/24", "b" * 64),),
+                                         {"width": 640, "height": 360, "codec_name": "h264"})
+            with patch("scripts.run_nvidia_native_trial.prepare_trial", return_value=(
+                    {"outputs": outputs, "state": workspace}, workspace / "host.json")), patch(
+                    "scripts.run_nvidia_native_trial.subprocess.run", return_value=completed), patch(
+                    "scripts.run_nvidia_native_trial.decode_trial_export", return_value=decoded) as decode, patch(
+                    "scripts.run_nvidia_native_trial.verify_saved_native_trial", return_value={}) as saved:
+                for terminal in ({**failed, "sequence": 2}, {**failed, "turn": -1}, None):
+                    with self.subTest(terminal=terminal):
+                        journal.write_text("\n".join(map(json.dumps, [started, terminal])))
+                        with self.assertRaisesRegex(RuntimeError, "trial failed"):
+                            run_trial(workspace, model_id=_ALLOWED_MODEL,
+                                      xvfb_binary="/usr/bin/Xvfb", display="127.0.0.1:95")
+                        self.assertFalse(result.exists())
+                decode.assert_not_called()
+                journal.write_text("\n".join(map(json.dumps, [started, failed])))
+                with self.assertRaisesRegex(RuntimeError, "partial native evidence saved"):
+                    run_trial(workspace, model_id=_ALLOWED_MODEL,
+                              xvfb_binary="/usr/bin/Xvfb", display="127.0.0.1:95")
+            decode.assert_called_once_with(export)
+            saved.assert_called_once_with(workspace, require_audio=False)
+            evaluation = json.loads(result.read_text())
+            self.assertEqual(evaluation["status"], "model_decision_failed")
+            self.assertEqual(evaluation["native_client_exit_code"], 1)
+            self.assertEqual(evaluation["terminal_model_failure_turn"], 25)
+            self.assertTrue(evaluation["native_saved_project_verified"])
+            self.assertEqual(evaluation["decoded_real_exports"][0]["sha256"], "a" * 64)
+            self.assertFalse(evaluation["host_evidence_satisfied"])
+            self.assertIsNone(evaluation["reviewed_native_render_pair"])
+
     def test_bounded_history_exposes_revoked_audiovisual_pair_without_reaccepting_it(self):
         """Current technical readiness may be lost; only final proof can pass."""
         from scripts.run_nvidia_native_trial import native_trial_pair_history

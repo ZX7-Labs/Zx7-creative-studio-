@@ -753,12 +753,30 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         completed.stdout, encoding="utf-8")
     (workspace / "native-client-stderr.txt").write_text(
         completed.stderr, encoding="utf-8")
-    if completed.returncode:
-        raise RuntimeError("Real model/native editor trial failed; read private test artifacts")
+    events = []
     try:
-        summary = json.loads(completed.stdout.strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        raise RuntimeError("Real native client has no final structured status") from None
+        with receipt.open(encoding="utf-8") as journal:
+            events = [json.loads(line) for line in journal if line.strip()]
+    except (OSError, ValueError):
+        pass
+    if completed.returncode:
+        terminal = events[-1] if events else {}
+        if (not all(isinstance(event, dict) and type(event.get("sequence")) is int
+                    and event["sequence"] == index for index, event in enumerate(events)) or
+                not events or events[0].get("kind") != "session_started" or
+                terminal.get("kind") != "model_decision_failed" or
+                terminal.get("no_automatic_retry") is not True or
+                type(terminal.get("turn")) is not int or
+                not 0 <= terminal["turn"] < _TRIAL_MAX_TURNS):
+            raise RuntimeError("Real model/native editor trial failed; read private test artifacts")
+        # A failed model decision can follow a real saved project and export.
+        # Preserve physical evidence without accepting stdout or a prior pair.
+        summary = {"status": "model_decision_failed"}
+    else:
+        try:
+            summary = json.loads(completed.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            raise RuntimeError("Real native client has no final structured status") from None
     mp4s = sorted(roots["outputs"].rglob("*.mp4"))
     media = []
     decoded_exports = {}
@@ -851,8 +869,7 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
                 a.pcm_sha256 != b.pcm_sha256)
     wav_pair_verified = None
     if allow_cloud_synthetic_wav:
-        with receipt.open(encoding="utf-8") as journal:
-            observed = exports_with_wav_decisions(json.loads(line) for line in journal)
+        observed = exports_with_wav_decisions(events) if pair else set()
         wav_pair_verified = bool(pair and len(pair) == 2 and
                                  all(item["export_sha256"] in observed for item in pair))
     # The final result alone cannot distinguish never-qualified output from
@@ -865,9 +882,8 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         "transitions": [], "truncated": False,
     }
     try:
-        with receipt.open(encoding="utf-8") as journal:
-            events = [json.loads(line) for line in journal if line.strip()]
-        historical_pair_state = native_trial_pair_history(events, audiovisual=audiovisual)
+        if events:
+            historical_pair_state = native_trial_pair_history(events, audiovisual=audiovisual)
     except (OSError, ValueError, TypeError, KeyError, IndexError):
         pass
     evaluated = {
@@ -878,6 +894,8 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         "different_decoded_export_count": export_variants,
         "different_decoded_picture_sequence_count": independently_different_picture_exports,
         "status": summary.get("status"),
+        **({"native_client_exit_code": completed.returncode,
+            "terminal_model_failure_turn": terminal["turn"]} if completed.returncode else {}),
         "host_evidence_satisfied": summary.get("evaluation_evidence_satisfied") is True,
         "reviewed_native_render_pair": None if audiovisual else pair,
         "reviewed_native_audiovisual_pair": pair if audiovisual else None,
@@ -900,6 +918,8 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
     (workspace / "native-evaluation.json").write_text(
         json.dumps(evaluated, indent=2), encoding="utf-8")
     print(json.dumps(evaluated, ensure_ascii=False))
+    if completed.returncode:
+        raise RuntimeError("Model decision failed; partial native evidence saved")
     if (summary.get("status") != "model_finished_unverified" or
             summary.get("evaluation_evidence_satisfied") is not True or
             not (changed_reviewed_picture or
