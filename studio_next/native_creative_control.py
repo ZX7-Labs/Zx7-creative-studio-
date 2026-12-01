@@ -1958,7 +1958,6 @@ class NativeCreativeControl:
             # declared top-level interface strictly when it lists properties.
             # Nested artistic objects preserve their own unrestricted schema.
             # Official host grants and the original native schema are untouched.
-            import copy
             admission = copy.deepcopy(schema)
             if (isinstance(admission, dict) and
                     isinstance(admission.get("properties"), dict) and
