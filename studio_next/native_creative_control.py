@@ -1778,6 +1778,19 @@ class NativeCreativeControl:
                 "Model requested ungranted, unsearched tool or invalid inputs")
         return raw
 
+    def _joint_av_transport_admitted(self) -> bool:
+        """Explicit picture+WAV adapter authority at both model and media boundaries.
+
+        A callable method or omitted adapter attribute is never consent. The
+        actual MCP tool, user source grants and transport-level restrictions
+        remain independent; this only constrains model-visible joint media.
+        """
+        return (
+            getattr(self.model, "supports_joint_verified_av_input", False) is True
+            and callable(getattr(self.model, "decide_with_av", None))
+            and getattr(self.model, "allow_image_upload", False) is True
+            and getattr(self.model, "allow_original_audio_upload", False) is True)
+
     async def _infer(self, context: dict):
         # A replaceable model adapter is an execution boundary, not an owner
         # of native validator schemas, immutable journal events, or observed
@@ -1793,8 +1806,7 @@ class NativeCreativeControl:
         self._last_image_provenance = None
         self._last_audio, self._last_audio_evidence = [], None
         if pictures and audio:
-            if (getattr(self.model, "supports_joint_verified_av_input", False) is not True or
-                    not callable(getattr(self.model, "decide_with_av", None)) or
+            if (not self._joint_av_transport_admitted() or
                     image_provenance != "independently_verified_export_frame" or
                     len(pictures) != len(hashes) or not pictures or
                     not isinstance(audio_evidence, dict) or
@@ -1847,11 +1859,7 @@ class NativeCreativeControl:
         # impossible joint-media model turn after a valid native READ.
         # Restrict only the MODEL'S admitted schema/description. This does not
         # modify the original MCP tool, host grant, or numeric A/V sensor.
-        joint_av_admitted = (
-            getattr(self.model, "supports_joint_verified_av_input", False) is True
-            and callable(getattr(self.model, "decide_with_av", None))
-            and getattr(self.model, "allow_image_upload", True) is True
-            and getattr(self.model, "allow_original_audio_upload", True) is True)
+        joint_av_admitted = self._joint_av_transport_admitted()
         if not joint_av_admitted:
             narrowed = []
             for native in available:
