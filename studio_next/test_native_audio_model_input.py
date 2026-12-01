@@ -279,7 +279,7 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
         other._last_image_provenance = "independently_verified_export_frame"
         other._last_audio = [audio]
         other._last_audio_evidence = audio_proof
-        with self.assertRaisesRegex(NativeCreativeControlError, "joint|Cross-modal"):
+        with self.assertRaisesRegex(NativeCreativeControlError, "Joint|Cross-modal"):
             await other._infer({"brief": "Cannot combine these modalities"})
 
     async def test_one_model_selected_joint_native_read_reaches_brain_without_automatic_edits(self):
