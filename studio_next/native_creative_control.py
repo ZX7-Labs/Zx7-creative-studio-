@@ -921,6 +921,7 @@ def _native_source_audio_preexport_state(
         if track["type"] == "audio" and track.get("muted") is not True:
             active_audio.add(track["id"])
     found = False
+    audio_outside_window = False
     clip_ids = set()
     for clip in clips:
         if (type(clip) is not dict or not identity(clip.get("id")) or
@@ -944,7 +945,11 @@ def _native_source_audio_preexport_state(
                     (clip["startTime"] < selected_window[1] and
                      clip["startTime"] + clip["duration"] > selected_window[0])):
                 found = True
-    return "present" if found else "missing"
+            else:
+                audio_outside_window = True
+    if found:
+        return "present"
+    return "outside_export_window" if audio_outside_window else "missing"
 
 
 def _model_observed_native_source_change(before, after):
@@ -2216,7 +2221,8 @@ class NativeCreativeControl:
                 missing_audio_recovery = feedback.get("validation_keyword") in (
                     "required_export_audio_missing",
                     "native_export_source_audio_missing",
-                    "native_export_source_audio_unconfirmed")
+                    "native_export_source_audio_unconfirmed",
+                    "native_export_source_audio_outside_export_window")
                 if (self.catalog_mode == "indexed" and
                         (missing_audio_recovery or feedback.get("rejection_code") in
                          {"placement_plan_unconfirmed", "native_identity_model_observation_stale",
@@ -3198,9 +3204,11 @@ class NativeCreativeControl:
                     except (NativeCreativeControlError, ValueError, OSError):
                         pass
                     if audio_state != "present":
-                        keyword = ("native_export_source_audio_missing"
-                                   if audio_state == "missing" else
-                                   "native_export_source_audio_unconfirmed")
+                        keyword = {
+                            "missing": "native_export_source_audio_missing",
+                            "outside_export_window":
+                                "native_export_source_audio_outside_export_window",
+                        }.get(audio_state, "native_export_source_audio_unconfirmed")
                         self._last_preflight_feedback = {
                             "tool": native_name, "validation_keyword": keyword,
                             "required_prior_native_tools": [
@@ -3208,6 +3216,8 @@ class NativeCreativeControl:
                             "native_source_audio_timeline_state": audio_state,
                             "model_must_choose_audio_placement_and_save": (
                                 audio_state == "missing"),
+                            "model_can_choose_range_or_audio_edit": (
+                                audio_state == "outside_export_window"),
                             "no_automatic_source_insertion": True,
                             "no_native_dispatch": True}
                         self._append({"kind": "model_action_rejected", "turn": turn,

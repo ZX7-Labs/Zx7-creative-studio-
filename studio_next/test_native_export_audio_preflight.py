@@ -51,12 +51,12 @@ class SourceAudioPreexportTests(unittest.TestCase):
         far_audio = timeline()
         far_audio["clips"][1]["startTime"] = 9
         bounded = {"range": "custom", "startSeconds": 0, "endSeconds": 6}
-        self.assertEqual(self.state(far_audio, export_inputs=bounded), "missing")
+        self.assertEqual(self.state(far_audio, export_inputs=bounded), "outside_export_window")
         self.assertEqual(self.state(far_audio), "present")
         far_audio["clips"][1]["startTime"] = 5.5
         self.assertEqual(self.state(far_audio, export_inputs=bounded), "present")
         far_audio["clips"][1]["startTime"] = 6
-        self.assertEqual(self.state(far_audio, export_inputs=bounded), "missing")
+        self.assertEqual(self.state(far_audio, export_inputs=bounded), "outside_export_window")
 
     def test_custom_export_window_malformed_or_unsupported_is_unconfirmed(self):
         for options in (
@@ -432,5 +432,8 @@ class SourceAudioAdmissionIntegrationTests(unittest.IsolatedAsyncioTestCase):
             result = await control.run("Export selected six-second picture with sound")
         self.assertFalse(any(name == "export_timeline" for name, _ in session.calls))
         self.assertTrue(any(e.get("validation_keyword") ==
-                            "native_export_source_audio_missing"
+                            "native_export_source_audio_outside_export_window"
                             for e in result["events"]))
+        feedback = control._last_preflight_feedback
+        self.assertIs(feedback["model_can_choose_range_or_audio_edit"], True)
+        self.assertIs(feedback["model_must_choose_audio_placement_and_save"], False)
