@@ -550,6 +550,64 @@ class OmniOriginalWavNativeToolTests(unittest.TestCase):
             "exact_original_audio_pts_proven": False,
         }
 
+    def test_one_omni_tool_decision_receives_verified_picture_and_audio_together(self):
+        sample = self._wav()
+        image = b"\x89PNG\r\n\x1a\n" + b"actual-image-data"
+        frame = ("image/png", image)
+        ctx = {
+            **_context(),
+            "audio_evidence": self._timed_evidence(sample),
+            "synchronized_av_export_sha256": "a" * 64,
+            "observed_picture_sha256": [hashlib.sha256(image).hexdigest()],
+            "native_picture_origin": "independently_verified_export_frame",
+        }
+        model = NvidiaOmniNativeToolCreativeModel(
+            NvidiaModelSettings(model_id=NVIDIA_OMNI_AUDIO_MODEL_ID,
+                sampling={"chat_template_kwargs": {"enable_thinking": False}}),
+            system_prompt="Analyze original verified sound and picture",
+            allow_image_upload=True, allow_original_audio_upload=True)
+        answer = _reply(_provider_function("get_project"),
+                        '{"reason":"After both sources inspect current timeline"}')
+        with patch.object(model, "_open_request", return_value=answer) as opened:
+            decision = model.decide_with_av(ctx, [frame], [("audio/wav", sample)])
+        self.assertEqual(decision["action"], "invoke")
+        payload = opened.call_args.args[0]
+        self.assertEqual(payload["model"], NVIDIA_OMNI_AUDIO_MODEL_ID)
+        body = payload["messages"][1]["content"]
+        self.assertEqual([part["type"] for part in body],
+            ["text", "text", "image_url", "text", "audio_url"])
+        self.assertEqual(base64.b64decode(
+            body[2]["image_url"]["url"].split(",", 1)[1]), image)
+        self.assertEqual(base64.b64decode(
+            body[4]["audio_url"]["url"].split(",", 1)[1]), sample)
+        self.assertEqual(json.loads(body[3]["text"])["verified_export_sha256"],
+                         "a" * 64)
+        self.assertNotIn("nvapi-", json.dumps(payload))
+        self.assertEqual(ctx["synchronized_av_export_sha256"], "a" * 64)
+
+        for denied in (
+            {**ctx, "synchronized_av_export_sha256": "b" * 64},
+            {**ctx, "observed_picture_sha256": ["b" * 64]},
+            {**ctx, "native_picture_origin": "live_editable_timeline_preview_not_verified_export"},
+            {**ctx, "audio_evidence": {**ctx["audio_evidence"],
+                "export_sha256": "b" * 64}},
+        ):
+            with self.subTest(denied=denied), patch.object(
+                model, "_open_request") as forbidden:
+                with self.assertRaises(NvidiaConfigurationError):
+                    model.decide_with_av(denied, [frame], [("audio/wav", sample)])
+                forbidden.assert_not_called()
+        for image_grant, sound_grant in ((False, True), (True, False)):
+            restricted = NvidiaOmniNativeToolCreativeModel(
+                NvidiaModelSettings(model_id=NVIDIA_OMNI_AUDIO_MODEL_ID),
+                system_prompt="No one-modal grant implies combined egress",
+                allow_image_upload=image_grant,
+                allow_original_audio_upload=sound_grant)
+            with patch.object(restricted, "_open_request") as forbidden:
+                with self.assertRaises(NvidiaConfigurationError):
+                    restricted.decide_with_av(ctx, [frame], [("audio/wav", sample)])
+                forbidden.assert_not_called()
+
     def test_omni_uses_auto_preserves_schema_and_rejects_text_only(self):
         model = self._model()
         ctx = _context()
