@@ -45,3 +45,8 @@ Owner shorthand **Continue ZX7** means resume, not restart planning or audit. Wh
 - At meaningful checkpoints update STATE and the ledger together (exact ledger blob binding); link evidence once, update risks or append decisions only on changed facts. No third current status, diary, handoff or competing product plan.
 
 [Working agreement](docs/continuity/WORKING_AGREEMENT.md) and [Project Brain](project-brain/README.md) define execution/update discipline. [Original full agent instructions](https://github.com/ZX7-Labs/Zx7-creative-studio-/blob/766dd9d0076c442f364124b23d1c04412581d184/AGENTS.md) remain recoverable; historical tasks are not current orders.
+
+
+## Execution throughput rule — 1 Dec 2026
+
+**Maximum speed, zero quality compromise.** `Continue ZX7` means immediate useful engineering from the latest verified canonical HEAD; never redo completed work or reset research. Prioritize the product-critical acceptance dependency, implement and verify it, integrate only exact-head-tested work, then take the next eligible task. Batch independent reads/research/reviews and GitHub operations where safe; while CI or external work runs, implement a separate nonconflicting task rather than polling. Minimize context repetition, unnecessary doc commits and duplicate full-matrix CI; preserve targeted RED→GREEN, required final installed/physical/security checks, rights, consent, independent professional acceptance and all A–L standards. A justified superior approach is welcome; shortcuts, reduced test coverage, fabricated acceptance or hidden background work are not. Record only meaningful verified changes in canonical STATE/ledger/evidence; do not create a second plan or status document.
