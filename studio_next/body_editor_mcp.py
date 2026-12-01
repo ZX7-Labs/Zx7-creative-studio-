@@ -366,6 +366,10 @@ def create_editor_server(client, *, allowed_access=frozenset({"read"}),
         tools[observed_av_window_name] = types.Tool(
             name=observed_av_window_name,
             description=(
+                ("Optional include_wav:true for <=3s returns the actual, same-export "
+                 "original PCM alongside 2-4 verified picture samples, subject to "
+                 "the Brain's separate audio and picture upload consents. "
+                 if audio_observer is not None else "") +
                 "Model-selected 0-30s creative problem window: examine 2-4 "
                 "actual decoded frames and the same verified export's timed "
                 "audio RMS/peaks in one source-bound read. Pick timestamps, "
