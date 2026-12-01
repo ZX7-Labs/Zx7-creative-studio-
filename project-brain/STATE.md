@@ -50,7 +50,7 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **1 Dec scene:** #363 RED #46573844051 → real installed GUI #46573942672 2/2 and source #46573942629 4/4 GREEN. SHA-verified Electron version replaces unstable headless launch; actual GUI/save/reopen retained.
 
-**1 Dec A/V:** #364 joint output, #366 consent, #367 installed repair. #368 strict dual-consent RED→GREEN, merged `01c5b670`. #369 standalone original-WAV transport RED #46586650829 → GREEN #46587820146 (4/4), local allowed and unknown remote refused; source `b610855`, integration pending. Previous CI/negative details in [evidence](EVIDENCE/INDEX.md). No grants widened; neural/art, G2 and A–L release OPEN.
+**1 Dec A/V:** #364 joint, #366 consent, #367 native repair; #368 dual consent G1 `01c5b670`; #369 original-WAV egress G1 `440ee091`. Six installed failures shared an in-process A/V fixture without declared consent. [#372](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/372) source `a64e98d` restored 10/10 actual source/physical CI without weakening production guards. [EVIDENCE](EVIDENCE/INDEX.md) retains all negatives and exact runs. Neural/art, G2 and A–L release OPEN.
 
 ## Next executable work
 
@@ -60,4 +60,4 @@ G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=b719bce2634d9a6a99c66bdb7034261b9595edb5` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=78fd0ec486f15181213998ed9f0fd2716369f17d` (Git content ID, not security attestation).

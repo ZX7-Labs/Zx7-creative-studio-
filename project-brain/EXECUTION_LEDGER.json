@@ -508,7 +508,8 @@
   "native_scene_electron_ci_20261201": {"pr":363,"red":46573844051,"green":[46573942672,46573942629],"merge":"ee2e1ffea1f7a7d6f6929121ac17924f628ade57","scope":"SHA-backed Electron 45.2.3 identity and real GUI/MCP proof","neural":"OPEN"},
   "g1_joint_source_bound_av_20261201": {"pr":364,"merge":"5d23e150761cce0e1e4ad7b8d4753bbdafa9c60e","ci":[46576003157,46576003165,46576003176,46576003360],"scope":"TECHNICAL_JOINT_AV_ONLY","genuine_model":"OPEN"},
   "g1_joint_wav_model_affordance_20261201": {"pr":366,"red":46577599431,"red_false":5,"first_fix":46577974681,"fix_error":"Python-local copy shadow","green":46578326403,"green_jobs":"4/4","merge":"83bc739ef9be2a0ecf9d9448f3c719505f1c48ad","scope":"Model-visible joint raw WAV only if compatible Brain+dual consent; native MCP unchanged","neural":"OPEN"},
-  "g1_av_window_regression_20261201":{"pr":367,"evidence":"EVIDENCE/INDEX.md"},
-  "g1_joint_consent_strict_20261201":{"pr":368,"red":46584990547,"green":46585390099},
-  "g1_wav_transport_20261201":{"pr":369,"red":46586650829,"green":46587820146,"source":"b61085539c41421536b0565037c8f32a0293fd1c"}
+  "g1_av_window_regression_20261201":{"pr":367},
+  "g1_joint_consent_strict_20261201":{"pr":368},
+  "g1_wav_transport_20261201":{"pr":369,"merge":"440ee091924998a1bfe977fd54bc2277dc19eef1"},
+  "g1_installed_av_fixture_20261201":{"pr":372,"red":46588912674,"green":46589365217,"scope":"TECHNICAL_ONLY"}
 }
