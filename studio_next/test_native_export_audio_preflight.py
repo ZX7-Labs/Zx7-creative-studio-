@@ -30,9 +30,10 @@ def timeline(*, audio=True, mute=False, enabled=True):
 
 
 class SourceAudioPreexportTests(unittest.TestCase):
-    def state(self, receipt, timeline_id="timeline-native"):
+    def state(self, receipt, timeline_id="timeline-native", export_inputs=None):
         return _native_source_audio_preexport_state(
-            [json.dumps(receipt)], active_timeline_id=timeline_id)
+            [json.dumps(receipt)], active_timeline_id=timeline_id,
+            export_inputs=export_inputs)
 
     def test_real_failure_imported_wav_without_audio_timeline_clip(self):
         self.assertEqual(self.state(timeline(audio=False)), "missing")
@@ -43,6 +44,31 @@ class SourceAudioPreexportTests(unittest.TestCase):
     def test_muted_or_disabled_track_cannot_pass_as_active_audio(self):
         self.assertEqual(self.state(timeline(mute=True)), "missing")
         self.assertEqual(self.state(timeline(enabled=False)), "missing")
+
+    def test_custom_export_window_requires_audio_that_can_physically_overlap(self):
+        # Source WAV can be imported and on the timeline yet the selected
+        # deliverable is still silent. No host-selected range or insert.
+        far_audio = timeline()
+        far_audio["clips"][1]["startTime"] = 9
+        bounded = {"range": "custom", "startSeconds": 0, "endSeconds": 6}
+        self.assertEqual(self.state(far_audio, export_inputs=bounded), "missing")
+        self.assertEqual(self.state(far_audio), "present")
+        far_audio["clips"][1]["startTime"] = 5.5
+        self.assertEqual(self.state(far_audio, export_inputs=bounded), "present")
+        far_audio["clips"][1]["startTime"] = 6
+        self.assertEqual(self.state(far_audio, export_inputs=bounded), "missing")
+
+    def test_custom_export_window_malformed_or_unsupported_is_unconfirmed(self):
+        for options in (
+            {"range": "custom"},
+            {"range": "custom", "startSeconds": 0, "endSeconds": 0},
+            {"range": "custom", "startSeconds": 6, "endSeconds": 2},
+            {"range": "custom", "startSeconds": "0", "endSeconds": 6},
+            {"range": "custom", "startSeconds": 0, "endSeconds": float("nan")},
+            {"range": "workarea"},
+        ):
+            self.assertEqual(self.state(timeline(), export_inputs=options),
+                             "unconfirmed")
 
     def test_partial_stale_or_forged_native_state_is_not_empty_evidence(self):
         for broken in (
@@ -355,3 +381,56 @@ class SourceAudioAdmissionIntegrationTests(unittest.IsolatedAsyncioTestCase):
                               if e.get("kind") == "model_action_rejected")[
                               "validation_keyword"], "enum")
         self.assertEqual(outcome["status"], "model_finished_unverified")
+
+    async def test_custom_export_cannot_pass_audio_outside_selected_delivery_window(self):
+        """Native source has an audio clip, but the model-selected MP4 range has none."""
+        from studio_next.test_native_creative_control import (
+            FakeSession, ScriptedModel, decision,
+        )
+        session = FakeSession()
+        for name in ("get_project", "save_project", "export_timeline",
+                     TIMED_FRAMES, AUDIO_ENVELOPE):
+            session.tools.append(SimpleNamespace(
+                name=name, description=name,
+                input_schema={"type": "object", "properties": {
+                    "previewOnly": {"type": "boolean"},
+                    "range": {"type": "string"},
+                    "startSeconds": {"type": "number"},
+                    "endSeconds": {"type": "number"}}}))
+        session.tools[0].input_schema["properties"]["limit"] = {"type": "integer"}
+        async def native_call(name, inputs):
+            session.calls.append((name, inputs))
+            if name == "get_project":
+                value = {"mcp": {"hasProject": True},
+                         "project": {"currentTimelineId": "timeline-native",
+                                     "assetCount": 2},
+                         "currentTimeline": {"id": "timeline-native",
+                                             "clipCount": 2}, "assetCount": 2}
+            elif name == "get_timeline":
+                value = timeline(audio=True)
+                value["clips"][1]["startTime"] = 10
+            elif name == "export_timeline":
+                raise AssertionError("Out-of-window audio cannot authorize silent export")
+            else:
+                value = {"success": True}
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(value))])
+        session.call_tool = native_call
+        writes = {"save_project", "export_timeline", "update_text_clip"}
+        grants = {entry.name: ("write" if entry.name in writes else "read")
+                  for entry in session.tools}
+        model = ScriptedModel([decision("invoke", tool="export_timeline",
+            inputs={"previewOnly": False, "range": "custom",
+                    "startSeconds": 0, "endSeconds": 6})])
+        control = NativeCreativeControl(
+            session, model, max_turns=1, host_tool_access=grants,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_text_clip",),
+            host_capture_render_project=lambda *_: ("a"*64, "b"*64, "c"*64))
+        with patch.object(NativeCreativeControl,
+                          "_source_bound_render_save_current", return_value=True):
+            result = await control.run("Export selected six-second picture with sound")
+        self.assertFalse(any(name == "export_timeline" for name, _ in session.calls))
+        self.assertTrue(any(e.get("validation_keyword") ==
+                            "native_export_source_audio_missing"
+                            for e in result["events"]))

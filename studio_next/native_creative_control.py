@@ -868,12 +868,15 @@ def _model_read_native_source_clip_inventory(texts, *, project_id, active_timeli
 
 
 
-def _native_source_audio_preexport_state(texts, *, active_timeline_id):
+def _native_source_audio_preexport_state(
+        texts, *, active_timeline_id, export_inputs=None):
     """A bounded current native READ, never proof of decoded/audible sound.
 
     Distinguish a missing active source audio clip from malformed/truncated
     state. No staged WAV name, model assertion or import ACK can substitute
-    for a real clip on an active audio track.
+    for a real clip on an active audio track. For a model-selected custom
+    export, the native audio must also overlap the actual selected time range.
+    This mechanical check never attests audible samples or semantic quality.
     """
     if type(active_timeline_id) is not str or not active_timeline_id:
         return "unconfirmed"
@@ -887,6 +890,24 @@ def _native_source_audio_preexport_state(texts, *, active_timeline_id):
             type(tracks) is not list or len(tracks) > 256 or
             type(clips) is not list or len(clips) > 1000):
         return "unconfirmed"
+    selected_window = None
+    if export_inputs is not None:
+        if type(export_inputs) is not dict:
+            return "unconfirmed"
+        selection = export_inputs.get("range")
+        if selection == "custom":
+            start = export_inputs.get("startSeconds")
+            end = export_inputs.get("endSeconds")
+            if (type(start) not in (int, float) or
+                    type(end) not in (int, float) or
+                    not math.isfinite(start) or not math.isfinite(end) or
+                    start < 0 or end <= start):
+                return "unconfirmed"
+            selected_window = (start, end)
+        elif selection not in (None, "full"):
+            # Work-area/other source selections need verified native bounds.
+            # An audio clip somewhere on the timeline is not enough.
+            return "unconfirmed"
     def identity(value):
         return (type(value) is str and 1 <= len(value) <= 128 and
                 value == value.strip() and all(ord(c) >= 32 for c in value))
@@ -919,7 +940,10 @@ def _native_source_audio_preexport_state(texts, *, active_timeline_id):
                 clip["startTime"] < 0 or clip["duration"] <= 0):
             return "unconfirmed"
         if clip["trackId"] in active_audio and clip.get("enabled") is not False:
-            found = True
+            if (selected_window is None or
+                    (clip["startTime"] < selected_window[1] and
+                     clip["startTime"] + clip["duration"] > selected_window[0])):
+                found = True
     return "present" if found else "missing"
 
 
@@ -3169,7 +3193,8 @@ class NativeCreativeControl:
                             if not audio_images and not audio_binary:
                                 audio_state = _native_source_audio_preexport_state(
                                     audio_texts,
-                                    active_timeline_id=self._trusted_project_active_timeline_id())
+                                    active_timeline_id=self._trusted_project_active_timeline_id(),
+                                    export_inputs=args["inputs"])
                     except (NativeCreativeControlError, ValueError, OSError):
                         pass
                     if audio_state != "present":
