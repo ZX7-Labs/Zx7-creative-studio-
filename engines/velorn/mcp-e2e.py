@@ -914,6 +914,8 @@ async def exercise(options):
             # actual audio transport capability and positive test consent;
             # an unknown Brain must still fail closed before any WAV egress.
             supports_source_bound_wav_input = True
+            # In-process physical PNG transport, never a hosted image grant.
+            allow_image_upload = True
             allow_original_audio_upload = True
 
             def __init__(self):
