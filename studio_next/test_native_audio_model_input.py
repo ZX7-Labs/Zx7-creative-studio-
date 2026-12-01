@@ -235,6 +235,162 @@ class Session:
 
 
 class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_joint_verified_av_inference_preserves_both_media_and_source_identity(self):
+        """Only an explicitly compatible Brain can receive both source-bound inputs."""
+        picture = ("image/png", b"\x89PNG\r\n\x1a\n" + b"picture")
+        audio = ("audio/wav", wav_bytes())
+        image_sha = hashlib.sha256(picture[1]).hexdigest()
+        audio_proof = receipt(audio[1])
+        calls = []
+
+        class JointBrain:
+            supports_joint_verified_av_input = True
+            def decide(self, context):
+                raise AssertionError("Joint input must not silently downgrade to text")
+            def decide_with_av(self, context, pictures, sounds):
+                calls.append((context, pictures, sounds))
+                return {"action": "finish", "arguments": {"summary": "Fixture only"},
+                        "reason": "Only transport tested"}
+
+        controller = NativeCreativeControl(Session(audio[1]), JointBrain())
+        controller._last_images = [picture]
+        controller._last_hashes = [image_sha]
+        controller._last_image_provenance = "independently_verified_export_frame"
+        controller._last_audio = [audio]
+        controller._last_audio_evidence = audio_proof
+        await controller._infer({"brief": "Review this exact picture and sound"})
+        self.assertEqual(len(calls), 1)
+        context, pictures, sounds = calls[0]
+        self.assertEqual(pictures, [picture])
+        self.assertEqual(sounds, [audio])
+        self.assertEqual(context["audio_evidence"]["export_sha256"], "a" * 64)
+        self.assertEqual(context["observed_picture_sha256"], [image_sha])
+        self.assertEqual(context["native_picture_origin"], "independently_verified_export_frame")
+        self.assertEqual(controller._last_images, [])
+        self.assertEqual(controller._last_audio, [])
+
+        class NoJointBrain:
+            supports_joint_verified_av_input = False
+            def decide(self, context):
+                raise AssertionError("Incompatible model must not receive media")
+        other = NativeCreativeControl(Session(audio[1]), NoJointBrain())
+        other._last_images = [picture]
+        other._last_hashes = [image_sha]
+        other._last_image_provenance = "independently_verified_export_frame"
+        other._last_audio = [audio]
+        other._last_audio_evidence = audio_proof
+        with self.assertRaisesRegex(NativeCreativeControlError, "Joint|Cross-modal"):
+            await other._infer({"brief": "Cannot combine these modalities"})
+
+    async def test_one_model_selected_joint_native_read_reaches_brain_without_automatic_edits(self):
+        """Complete SDK-shaped controller cycle: verify -> select A/V -> joint decision."""
+        from studio_next.native_render_evidence import ACTIVE_AV_WINDOW
+        sound = wav_bytes()
+        pictures = [
+            ("image/png", b"\x89PNG\r\n\x1a\n" + b"scene-one"),
+            ("image/png", b"\x89PNG\r\n\x1a\n" + b"scene-two"),
+        ]
+        export_sha = "a" * 64
+        output = "/owned/confirmed-export.mp4"
+        chosen = {"path": output, "start_seconds": 1,
+                  "duration_seconds": 1, "frame_seconds": [1.2, 1.8],
+                  "bins": 4, "include_wav": True}
+        calls = []
+
+        class Model:
+            supports_joint_verified_av_input = True
+            def decide(self, context):
+                step = len(calls)
+                calls.append(("decide", context))
+                return {"action": "invoke", "arguments": (
+                    {"tool": "zx7_verify_native_export", "inputs": {"path": output}}
+                    if step == 0 else
+                    {"tool": ACTIVE_AV_WINDOW, "inputs": chosen}),
+                    "reason": "Model selects real source read"}
+            def decide_with_av(self, context, received_pictures, received_audio):
+                calls.append(("joint", context))
+                assert received_pictures == pictures
+                assert received_audio == [("audio/wav", sound)]
+                assert context["observed_picture_export_sha256"] == export_sha
+                assert context["audio_evidence"]["export_sha256"] == export_sha
+                return {"action": "finish", "arguments": {"summary": "Technical fixture only"},
+                        "reason": "Model considered verified A/V"}
+
+        class NativeSession:
+            def __init__(self):
+                self.calls = []
+            async def list_tools(self):
+                return SimpleNamespace(tools=[
+                    SimpleNamespace(name="zx7_verify_native_export", description="Verified media",
+                                    input_schema={"type": "object", "properties": {
+                                        "path": {"type": "string"}}, "required": ["path"]}),
+                    SimpleNamespace(name=ACTIVE_AV_WINDOW, description="Verified joint AV",
+                                    input_schema={"type": "object", "properties": {
+                                        "path": {"type": "string"},
+                                        "start_seconds": {"type": "number"},
+                                        "duration_seconds": {"type": "number"},
+                                        "frame_seconds": {"type": "array"},
+                                        "bins": {"type": "integer"},
+                                        "include_wav": {"type": "boolean"}},
+                                        "required": list(chosen)}),
+                ])
+            async def call_tool(self, name, args):
+                self.calls.append((name, dict(args)))
+                if name == "zx7_verify_native_export":
+                    return SimpleNamespace(is_error=False, content=[SimpleNamespace(
+                        type="text", text=json.dumps({
+                            "physical_export_verified": True,
+                            "native_export_sha256": export_sha,
+                            "human_or_artistic_quality_approved": False}))])
+                if name != ACTIVE_AV_WINDOW:
+                    raise AssertionError("Host must never invent a write")
+                receipt = {
+                    "schema": 1, "kind": "verified_native_editor_targeted_av_window",
+                    "export_sha256": export_sha,
+                    "requested_start_seconds": 1, "requested_duration_seconds": 1,
+                    "numeric_audio_not_semantic_listening": True,
+                    "joint_picture_and_wav_not_semantic_quality_proof": True,
+                    "human_or_artistic_quality_approved": False,
+                    "samples": [
+                        {"export_sha256": export_sha,
+                         "png_sha256": hashlib.sha256(image[1]).hexdigest(),
+                         "sampled_video_seconds_requested": at}
+                        for image, at in zip(pictures, chosen["frame_seconds"])
+                    ],
+                    "audio_timeline": {
+                        "kind": "verified_native_editor_audio_temporal_envelope",
+                        "export_sha256": export_sha,
+                        "requested_start_seconds": 1, "requested_duration_seconds": 1,
+                        "preview_pcm_sha256": "b" * 64,
+                        "intervals": [{}] * 4},
+                    "source_bound_wav": receipt_for_wav,
+                }
+                return SimpleNamespace(is_error=False, content=[
+                    SimpleNamespace(type="text", text=json.dumps(receipt)),
+                    *[SimpleNamespace(type="image", mime_type="image/png",
+                                      data=base64.b64encode(p[1]).decode())
+                      for p in pictures],
+                    SimpleNamespace(type="audio", mime_type="audio/wav",
+                                    data=base64.b64encode(sound).decode()),
+                ])
+
+        receipt_for_wav = receipt(sound)
+        session = NativeSession()
+        with tempfile.TemporaryDirectory() as directory:
+            private = Path(directory) / "events.jsonl"
+            result = await NativeCreativeControl(
+                session, Model(), receipt_path=private, max_turns=3,
+                host_tool_access={"zx7_verify_native_export": "read",
+                                  ACTIVE_AV_WINDOW: "read"}).run(
+                "Review the first verified video cut and original sound together")
+            self.assertEqual(result["status"], "model_finished_unverified")
+            self.assertEqual([name for name, _ in session.calls],
+                             ["zx7_verify_native_export", ACTIVE_AV_WINDOW])
+            self.assertEqual([c[0] for c in calls], ["decide", "decide", "joint"])
+            logs = private.read_text()
+            self.assertNotIn(base64.b64encode(sound).decode()[:128], logs)
+            self.assertFalse(result["artistic_quality_independently_approved"])
+
     async def test_audio_rationale_is_bounded_historical_context_not_a_receipt(self):
         audio = wav_bytes()
         private = "MODEL-ONLY-SOUND-RATIONALE"

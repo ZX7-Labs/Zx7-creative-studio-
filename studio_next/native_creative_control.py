@@ -540,6 +540,19 @@ def _source_bound_audio(texts: list[str], audio: list[tuple[str, bytes]]):
     if len(audio) != 1 or len(texts) != 1:
         raise NativeCreativeControlError("One original WAV requires one independent custody receipt")
     receipt = _strict_receipt(texts, "Native audio proof")
+    if receipt.get("kind") == "verified_native_editor_targeted_av_window":
+        # One model-selected same-export window can now return sparse pictures
+        # AND raw PCM. Keep the full window and nested proof inseparable.
+        nested = receipt.get("source_bound_wav")
+        if (receipt.get("joint_picture_and_wav_not_semantic_quality_proof") is not True or
+                receipt.get("numeric_audio_not_semantic_listening") is not True or
+                not isinstance(nested, dict) or
+                nested.get("export_sha256") != receipt.get("export_sha256") or
+                nested.get("requested_start_seconds") != receipt.get("requested_start_seconds") or
+                nested.get("requested_duration_seconds") != receipt.get("requested_duration_seconds")):
+            raise NativeCreativeControlError(
+                "Joint picture and WAV do not share one verified export and time window")
+        receipt = nested
     if (not isinstance(receipt, dict) or
             receipt.get("kind") != "verified_native_editor_bounded_audio_excerpt" or
             not isinstance(receipt.get("export_sha256"), str) or
@@ -1780,7 +1793,21 @@ class NativeCreativeControl:
         self._last_image_provenance = None
         self._last_audio, self._last_audio_evidence = [], None
         if pictures and audio:
-            raise NativeCreativeControlError("Cross-modal evaluation requires a separately audited backend")
+            if (getattr(self.model, "supports_joint_verified_av_input", False) is not True or
+                    not callable(getattr(self.model, "decide_with_av", None)) or
+                    image_provenance != "independently_verified_export_frame" or
+                    len(pictures) != len(hashes) or not pictures or
+                    not isinstance(audio_evidence, dict) or
+                    not _digest(audio_evidence.get("export_sha256")) or
+                    any(hashlib.sha256(raw).hexdigest() != digest
+                        for (_, raw), digest in zip(pictures, hashes))):
+                raise NativeCreativeControlError(
+                    "Joint A/V requires a compatible model and one verified source")
+            context["observed_picture_sha256"] = hashes
+            context["native_picture_origin"] = image_provenance
+            context["observed_picture_export_sha256"] = audio_evidence["export_sha256"]
+            context["audio_evidence"] = audio_evidence
+            return await asyncio.to_thread(self.model.decide_with_av, context, pictures, audio)
         if audio:
             if not callable(getattr(self.model, "decide_with_audio", None)):
                 raise NativeCreativeControlError("Real audio requires an audio-capable model interface")
@@ -2668,9 +2695,11 @@ class NativeCreativeControl:
                 # Do not retain media bytes or repeat an external media upload.
                 sensory_binding = None
                 if self._last_images:
-                    sensory_binding = ("picture", {
+                    sensory_binding = ("av" if self._last_audio else "picture", {
                         "image_sha256": list(self._last_hashes),
                         "native_picture_origin": self._last_image_provenance,
+                        **({"audio_evidence": copy.deepcopy(self._last_audio_evidence)}
+                           if self._last_audio else {}),
                     })
                     previous = next((event for event in reversed(self.events)
                                      if event.get("kind") == "native_tool_result"), {})
@@ -3605,7 +3634,9 @@ class NativeCreativeControl:
                     if (images and native_name not in _VERIFIED_FRAME_TOOLS
                             and not live_timeline_image and not body_picture):
                         raise NativeCreativeControlError("Untrusted tool supplied image evidence")
-                    if audio and native_name not in _VERIFIED_AUDIO_TOOLS:
+                    if (audio and native_name not in _VERIFIED_AUDIO_TOOLS and not (
+                            native_name == ACTIVE_AV_WINDOW and
+                            args["inputs"].get("include_wav") is True)):
                         raise NativeCreativeControlError("Untrusted tool supplied audio evidence")
                     # MCP transport success does NOT establish that the native
                     # application applied a model-chosen write. Actual Velorn
