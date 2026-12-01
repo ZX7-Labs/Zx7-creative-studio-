@@ -245,6 +245,8 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
 
         class JointBrain:
             supports_joint_verified_av_input = True
+            def decide(self, context):
+                raise AssertionError("Joint input must not silently downgrade to text")
             def decide_with_av(self, context, pictures, sounds):
                 calls.append((context, pictures, sounds))
                 return {"action": "finish", "arguments": {"summary": "Fixture only"},
@@ -269,6 +271,8 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
 
         class NoJointBrain:
             supports_joint_verified_av_input = False
+            def decide(self, context):
+                raise AssertionError("Incompatible model must not receive media")
         other = NativeCreativeControl(Session(audio[1]), NoJointBrain())
         other._last_images = [picture]
         other._last_hashes = [image_sha]
