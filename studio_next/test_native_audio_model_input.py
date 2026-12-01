@@ -408,12 +408,14 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
             "required": ["path"], "additionalProperties": False}
 
         class NativeRead:
-            def __init__(self):
+            def __init__(self, declared_description=description, declared_schema=None):
                 self.dispatched = []
+                self.description = declared_description
+                self.schema = schema if declared_schema is None else declared_schema
             async def list_tools(self):
                 return SimpleNamespace(tools=[SimpleNamespace(
-                    name=ACTIVE_AV_WINDOW, description=description,
-                    input_schema=schema)])
+                    name=ACTIVE_AV_WINDOW, description=self.description,
+                    input_schema=self.schema)])
             async def call_tool(self, name, inputs):
                 self.dispatched.append((name, inputs))
                 raise AssertionError("No observation should be selected by this fixture")
@@ -476,6 +478,44 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
             event["kind"] == "model_action_rejected"
             and event.get("validation_keyword") == "additionalProperties"
             for event in outcome["events"]))
+
+        # Reproduce actual installed-native regression: a legitimate source
+        # can describe the same optional field without an English marker
+        # phrase. Model-only projection must not disable every native action.
+        alternate = (
+            "Read a model-selected verified export window with decoded picture "
+            "samples and numerical audio timeline. Optional include_wav:true "
+            "adds original sound only for a separately consented Brain."
+        )
+        model = Brain()
+        session = NativeRead(alternate)
+        result = await NativeCreativeControl(
+            session, model, max_turns=1,
+            host_tool_access={ACTIVE_AV_WINDOW: "read"}).run("Inspect native audio and video")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        projected = model.context["host_native_tool_contracts"][0]
+        self.assertNotIn("include_wav", projected["input_schema"]["properties"])
+        self.assertNotIn("include_wav", projected["description"])
+        self.assertIn("audio", projected["description"].lower())
+        self.assertEqual(session.dispatched, [])
+
+        # A future native endpoint may declare open additionalProperties.
+        # Removing a model-facing field alone MUST NOT allow it at dispatch.
+        permissive_schema = {**schema, "additionalProperties": True}
+        attacker = Brain(request_wav=True)
+        permissive = NativeRead(alternate, permissive_schema)
+        rejected = await NativeCreativeControl(
+            permissive, attacker, max_turns=1,
+            host_tool_access={ACTIVE_AV_WINDOW: "read"}).run("Never dispatch raw WAV")
+        self.assertNotEqual(rejected["status"], "model_finished_unverified")
+        self.assertEqual(permissive.dispatched, [])
+        self.assertTrue(permissive_schema["additionalProperties"])
+        self.assertFalse(attacker.context["host_native_tool_contracts"][0]
+                         ["input_schema"]["additionalProperties"])
+        self.assertTrue(any(
+            event["kind"] == "model_action_rejected"
+            and event.get("validation_keyword") == "additionalProperties"
+            for event in rejected["events"]))
 
     async def test_audio_rationale_is_bounded_historical_context_not_a_receipt(self):
         audio = wav_bytes()
