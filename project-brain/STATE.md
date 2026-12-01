@@ -40,14 +40,16 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **30 Nov G1 negative:** Paid #46347371820 failed turn 18 (NVIDIA HTTP 502). SHA/CRC-verified ZIP #15344812888 retained original video/WAV; saved project had **2 source-video/0 audio clips** and silent H.264-only export. Both audio placements correctly failed native stale-revision CAS; `original_visible=false` was **NOT EVALUATED** after audio failure, not proof of source loss. Export guard `3ebe063`: 362/362 PASS.
 
-**1 Dec G1 recovery:** `faaa45e` offers model-selectable source READs after stale-write/silent-export refusal; `a35fa62` supplies real audio/video track IDs for provider-native indexed tool placement. No host edit, grant expansion or CAS bypass. CI [#46548106348](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46548106348) **364/364 PASS**; [#46548969940](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46548969940) **365/365 PASS**. At checkpoint: 57 successful, 2 expected paid-model skips, 1 long installed MLT job in progress; 0 failures. **G1 genuine audible reviewed-revision pair OPEN.**
+**1 Dec G1 recovery:** `faaa45e` offers model-selectable source READs after stale-write/silent-export refusal; `a35fa62` supplies real audio/video track IDs for provider-native indexed tool placement. No host edit, grant expansion or CAS bypass. CI [#46548106348](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46548106348) **364/364 PASS**; [#46548969940](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46548969940) **365/365 PASS**. **G1 genuine audible reviewed-revision pair OPEN.**
+
+**1 Dec source custody:** [Draft PR #357](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/357) reproduces relocated-media same-size/symlink escapes ([RED #46559263526](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46559263526), 2/10 expected failures) and fixes source SHA/rights revalidation before OTIO publication (`c3a581b`; [GREEN #46559492137](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46559492137), 10/10 physical cases, 4/4 CI). Model/rights/professional acceptance and future media mutation remain open.
 
 ## Next executable work
 
-G1 autonomy, semantic observe/revise, genuine human coedit, matched G2 fabric comparison, full A–L G3 and G4 release remain open; no independently accepted domain. Inspect remaining producer/history paths. Qualify a native path that preserves required source material and reduces mechanical verification calls within the model decision budget; a new G1 synthetic trial must distinguish recovery, reviewed comparison and terminal finish; use exact-source scoped one-use authorization, no private media, no blind paid replay. Preserve full native editability, security, rights and professional judgment.
+G1 authentic original picture+sound, timed semantic A/V review/revision, human co-edit, G2 comparison, A–L release remain OPEN. Next: inspect source-aware producer/history paths; validate a source-preserving, model-selected review and terminal finish under bounded native grants. Compare offline before an explicitly approved, one-use real-model trial. No unauthorized paid/private inference, host-scripted artistry or weakened native custody.
 
 ## Update protocol
 
-[Ledger](EXECUTION_LEDGER.json) and STATE change together; [evidence index](EVIDENCE/INDEX.md) retains exact receipts and negative history. [Document map](../docs/DOCUMENT_MAP.md), [decisions](DECISIONS.md), [risks](RISKS.md) keep distinct roles. Full prior state/ledger at immutable parent above; no loss or third status. Refresh live refs.
+Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=2e646cea0bcb9aa5fd179136c3c1fbae1404b9cd` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=0b5695091dda3513a7f7444650cc67d6ae94bb86` (Git content ID, not security attestation).

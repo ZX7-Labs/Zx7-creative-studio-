@@ -1406,5 +1406,23 @@
   "mechanism": "Model-selected stale/audio recovery READ; source-attested indexed audio/video track IDs; unchanged native CAS/grants, no host creative edits",
   "ci": "57_PASS_2_PAID_SKIPPED_1_RUNNING",
   "status": "G1_REVIEWED_AV_PAIR_OPEN"
+ },
+ "g1_relinked_otio_publish_custody_20261201": {
+  "source_parent": "0d83b9f91b5c07a11d5e06e30c9da79307416487",
+  "pr": "https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/357",
+  "red": {
+   "source_sha": "1cf2600585624c9b86fcefa45ff81e4ef3577985",
+   "run": 46559263526,
+   "physical": "10 tests; 2 new adversarial cases fail as expected (same-size substituted original or outside symlink publishes OTIO)"
+  },
+  "green": {
+   "source_sha": "c3a581b64701e528872e76de6cd81ddb9f62bf72",
+   "run": 46559492137,
+   "jobs": "4/4_SUCCESS",
+   "physical": "10/10_PASS",
+   "method": "source SHA and rights verified before and after actual OTIO serialization; no-follow directory-FD chain"
+  },
+  "status": "TECHNICAL_SCOPE_DRAFT_UNMERGED",
+  "unaccepted": "post-publication mutation, model autonomy, original content legal clearance and professional A-L"
  }
 }
