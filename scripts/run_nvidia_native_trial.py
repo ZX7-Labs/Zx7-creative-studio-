@@ -343,6 +343,19 @@ def verify_saved_native_trial(workspace: Path, *, source_ledger=None, max_clip_d
     track_ids = set()
     video_tracks = set()
     audio_tracks = set()
+    audio_mixer = {}
+    if require_audio:
+        # The SAVED Velorn timeline stores masterAudioVolume. Its MCP
+        # get_timeline snapshot exposes masterAudio.volume instead; do not
+        # confuse a normalized read response with persisted project data.
+        # src/utils/audioTrackAudibility.js uses the same solo/mute/visible
+        # rules for every mixdown path. 100 is unity and 0 is silent.
+        def mixer_gain(value):
+            if (type(value) not in (int, float) or
+                    not math.isfinite(value) or not 0 <= value <= 200):
+                raise ValueError("Untrusted native audio mixer fader")
+            return value
+        master_gain = mixer_gain(active.get("masterAudioVolume", 100))
     for track in tracks:
         if (type(track) is not dict or
                 type(track.get("id")) is not str or not track["id"] or
@@ -351,8 +364,24 @@ def verify_saved_native_trial(workspace: Path, *, source_ledger=None, max_clip_d
         track_ids.add(track["id"])
         if track.get("type") == "video" and track.get("visible") is not False:
             video_tracks.add(track["id"])
-        if track.get("type") == "audio" and track.get("muted") is not True:
-            audio_tracks.add(track["id"])
+        if require_audio and track.get("type") == "audio":
+            for key, default in (("muted", False), ("visible", True),
+                                 ("solo", False)):
+                if type(track.get(key, default)) is not bool:
+                    raise ValueError("Untrusted native audio mixer flag")
+            audio_mixer[track["id"]] = {
+                "muted": track.get("muted", False),
+                "visible": track.get("visible", True),
+                "solo": track.get("solo", False),
+                "volume": mixer_gain(track.get("volume", 100)),
+            }
+    if require_audio and master_gain > 0:
+        any_audio_solo = any(track["solo"] for track in audio_mixer.values())
+        audio_tracks = {
+            track_id for track_id, track in audio_mixer.items()
+            if not track["muted"] and track["visible"] and track["volume"] > 0
+            and (not any_audio_solo or track["solo"])
+        }
     valid_assets = {}
     for asset in assets:
         if type(asset) is not dict:
