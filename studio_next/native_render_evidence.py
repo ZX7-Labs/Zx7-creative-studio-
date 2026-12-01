@@ -284,12 +284,13 @@ def _reviewed_render_pair_state(events, revision_tools, *, audiovisual=False):
                      "timeline_sha256": scope}
                     for scope, output_path, output_digest, _ in (before_revision, last_review)
                 ]
-    return pair, before_revision, rendered, verified, comparison if pair is not None else None
+    return (pair, before_revision, rendered, verified,
+            comparison if pair is not None else None, av_reviews)
 
 
 def reviewed_render_pair(events, revision_tools, *, audiovisual=False):
     """Return the latest qualifying pair of file receipts from one timeline."""
-    pair, _, _, _, _ = _reviewed_render_pair_state(
+    pair, _, _, _, _, _ = _reviewed_render_pair_state(
         events, revision_tools, audiovisual=audiovisual)
     return pair
 
@@ -300,7 +301,7 @@ def reviewed_av_comparison(events, revision_tools):
     A None modality comparison means there was no matching observation window.
     Writes and failed reads revoke this summary exactly as they revoke the pair.
     """
-    _, _, _, _, comparison = _reviewed_render_pair_state(
+    _, _, _, _, comparison, _ = _reviewed_render_pair_state(
         events, revision_tools, audiovisual=True)
     return comparison
 
@@ -312,7 +313,7 @@ def reviewed_av_duplicate_export(events, revision_tools):
     This is byte equality, not a new observation, creative revision, or
     claim that all perceptually identical encodings have equal hashes.
     """
-    pair, before, rendered, verified, _ = _reviewed_render_pair_state(
+    pair, before, rendered, verified, _, _ = _reviewed_render_pair_state(
         events, revision_tools, audiovisual=True)
     if pair is not None or before is None or before[3] is None:
         return False
@@ -329,8 +330,10 @@ def reviewed_av_reference_frame_times(events, revision_tools):
     explanation of why identical-time samples may be needed, not a new model
     action, source attestation, artistic plan or evidence waiver. None means
     no safely comparable current export (or that the pair already qualifies).
+    The returned prior timestamps must fit the verified revised duration and
+    meet its existing separated-frame coverage; no new times are generated.
     """
-    pair, before, rendered, verified, _ = _reviewed_render_pair_state(
+    pair, before, rendered, verified, _, av_reviews = _reviewed_render_pair_state(
         events, revision_tools, audiovisual=True)
     if pair is not None or before is None or before[3] is None:
         return None
@@ -339,11 +342,25 @@ def reviewed_av_reference_frame_times(events, revision_tools):
     if (not 2 <= len(times) <= 4 or not
             valid_av_review_values(TIMED_FRAMES, times)):
         return None
+    # The model may change the cut's duration. Only expose previous samples
+    # that remain inside the currently verified revised export(s) and can
+    # satisfy the same separated-frame coverage as the pair gate. The hint
+    # carries no destination, so it must be safe for every eligible cut.
+    durations = []
     for current_dest, current_digest in verified.items():
         if (current_dest != prior_dest and current_digest != prior_digest and
                 rendered.get(current_dest) == scope):
-            return times
-    return None
+            values = av_reviews.get(current_dest, {}).get(VERIFY_TOOL)
+            if not valid_av_review_values(VERIFY_TOOL, values):
+                return None
+            durations.append(values[0])
+    if not durations:
+        return None
+    feasible = [time for time in times if time < min(durations)]
+    if (len(feasible) < 2 or
+            feasible[-1] - feasible[0] < max(durations) / 3):
+        return None
+    return feasible
 
 
 def _reviewed_host_render_hashes(events, pair, field, *, distinct=False):
