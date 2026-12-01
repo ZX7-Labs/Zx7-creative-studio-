@@ -1792,6 +1792,29 @@ class NativeCreativeControl:
                 or (isinstance(self.model, LocalCreativeModel)
                     and self.model.uses_local_visual_transport is True)))
 
+    @staticmethod
+    def _require_source_bound_model_wav(audio, evidence) -> None:
+        """Recheck exact saved source custody at the final model media boundary.
+
+        Native decode and receipt verification occur before this handoff, but
+        a replaceable adapter must never be trusted to recheck its own input.
+        Rehash the actual bytes about to cross the transport; fail closed on
+        a missing/stale proof, malformed media or changed same-size PCM.
+        """
+        if (type(audio) is not list or len(audio) != 1 or
+                type(audio[0]) is not tuple or len(audio[0]) != 2 or
+                audio[0][0] != "audio/wav" or
+                type(audio[0][1]) is not bytes or
+                not 44 <= len(audio[0][1]) <= _MAX_AUDIO_BYTES or
+                not audio[0][1].startswith(b"RIFF") or
+                audio[0][1][8:12] != b"WAVE" or
+                type(evidence) is not dict or
+                not _digest(evidence.get("export_sha256")) or
+                not _digest(evidence.get("wav_sha256")) or
+                hashlib.sha256(audio[0][1]).hexdigest() != evidence["wav_sha256"]):
+            raise NativeCreativeControlError(
+                "Original WAV source identity changed before model transport")
+
     def _standalone_audio_transport_admitted(self) -> bool:
         """Only a positive original-WAV transport admission may receive bytes.
 
@@ -1844,6 +1867,7 @@ class NativeCreativeControl:
                         for (_, raw), digest in zip(pictures, hashes))):
                 raise NativeCreativeControlError(
                     "Joint A/V requires a compatible model and one verified source")
+            self._require_source_bound_model_wav(audio, audio_evidence)
             context["observed_picture_sha256"] = hashes
             context["native_picture_origin"] = image_provenance
             context["observed_picture_export_sha256"] = audio_evidence["export_sha256"]
@@ -1853,6 +1877,7 @@ class NativeCreativeControl:
             if not self._standalone_audio_transport_admitted():
                 raise NativeCreativeControlError(
                     "Real audio requires an explicitly admitted audio-capable model interface")
+            self._require_source_bound_model_wav(audio, audio_evidence)
             context["audio_evidence"] = audio_evidence
             return await asyncio.to_thread(self.model.decide_with_audio, context, audio)
         if pictures:
