@@ -819,7 +819,7 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
         # reviews the changed cut. The existing latest-only modality slot erases
         # the first reason after the second WAV arrives. This is in-process
         # transport/context proof, not semantic hearing or creative acceptance.
-        first, second = wav_bytes(), wav_bytes().replace(b"\\x10\\x03", b"\\x14\\x03")
+        first, second = wav_bytes(), wav_bytes().replace(b"\x10\x03", b"\x14\x03")
         first_export, second_export = "a" * 64, "b" * 64
         first_reason, second_reason = "FIRST-CUT-ACOUSTIC-OBSERVATION", "REVISED-CUT-ACOUSTIC-OBSERVATION"
         paths = {"/host/first.mp4": (first_export, first),
