@@ -1138,7 +1138,10 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
                         "verified_source_backed_audio_clips"], 1)
             with self.assertRaisesRegex(ValueError, "source-backed audible clip"):
                 run({**base, "timelines": [
-                    {**original_timeline, "masterAudio": {"volume": 0}}]})
+                    {**original_timeline, "masterAudioVolume": 0}]})
+            self.assertEqual(run({**base, "timelines": [
+                {**original_timeline, "masterAudioVolume": 100}]})[
+                    "verified_source_backed_audio_clips"], 1)
 
             # Do not interpret bool/string, NaN/Inf or out-of-range
             # mixer readings as permission to certify source audio.
@@ -1161,7 +1164,7 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "mixer"):
                         run({**base, "timelines": [
                             {**original_timeline,
-                             "masterAudio": {"volume": bad}}]})
+                             "masterAudioVolume": bad}]})
 
             for change in (
                 [{"id": "track-video", "type": "video"},
