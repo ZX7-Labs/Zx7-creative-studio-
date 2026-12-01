@@ -1423,8 +1423,10 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
         raw = "zx7_observe_verified_export_audio"
 
         class AudioCapableModel(ScriptedModel):
-            # A callable method alone is insufficient; explicit trusted transport contract.
+            # This explicitly admitted in-process technical fixture is not a
+            # cloud adapter. Missing consent on UNKNOWN models stays denied.
             supports_source_bound_wav_input = True
+            allow_original_audio_upload = True
             def decide_with_audio(self, context, sounds):
                 raise AssertionError("The host may not fetch WAV or call model audio proactively")
 
