@@ -15,6 +15,12 @@ Build one local-first, free/open-source creative BODY operated by a replaceable 
 
 Owner shorthand **Continue ZX7** means resume, not restart planning or audit. When starting from stale main, locate the live head of draft PR #356 and read its AGENTS, BRIEF, STATE and relevant ledger/blueprint before writing. Follow the latest verified canonical workstream if it has changed. Act as principal research engineer, architect and accountable implementer: challenge past decisions with evidence; execute reversible authorized work without routine reconfirmation; continue useful independent work when another task is blocked. Progress means accepted capability or resolved critical uncertainty. Stop at real dependencies, authorization boundaries or completed outcomes; record exact blockers, not promises of unattended work.
 
+## Owner execution-continuity rule — 1 Dec 2026
+
+- **Continue ZX7** means **do the engineering**, not return a status summary. Within the currently available interaction, follow the verified pending blocker through implementation, regression, integration and independent verification. Do not stop a productive turn at a partial commit or CI update. While a job runs, pursue a separate safe executable task instead of repeatedly polling.
+- This solo owner expects principal-engineer judgment, original professional A–L scope, mature source reuse, real installed proof and no repeated handholding. Do not substitute plans, generic audits, toy code, documentation or progress reports for pending implementation. Preserve owner rights, original assets, native safety/CAS, grants and quality; never claim milestone acceptance on offline CI alone.
+- If blocked or the interaction ends, commit meaningful tested work and maintain **only** canonical STATE + ledger + linked evidence with exact HEAD, negatives, open gates and executable next step. In a new chat, recover them and resume without asking the owner to repeat standards or instructions. Do not claim unattended work after ending a response: that requires an explicitly configured separate runner/automation.
+
 ## Work rules
 
 - Whole A–L studio is the active product scope. Prioritize measured shared and domain-specific dependencies, not a mandatory video-first sequence. Runtime Brain attachment must use executable discovery, typed contracts, live state, actions and feedback—not runtime Markdown or engineer-written creative prompt packs.

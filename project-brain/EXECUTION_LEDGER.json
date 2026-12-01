@@ -1399,5 +1399,12 @@
   "silent_export_sha256": "119f07cc35325ad11a9c6d7beac225c7a16345e36f0b7ab73c7559c9e0b162b6",
   "offline_guard": {"source": "3ebe0632bba402e9e4158e36bc70e71afc274518", "workflow_run": 46482526524, "native_source_contract_tests": "362_OF_362_PASS", "mechanism": "Host-only current complete active timeline requires source audio on active native audio track before strict AV render; unknown/missing refuses write; no host-selected edits, no semantic hearing"},
   "scope": "No accepted reviewed pair, no independent semantic or professional acceptance. Trial child adds only one-use workflow and JSON; not integrated into PR code."
+ },
+ "g1_identity_audio_track_recovery_20261201": {
+  "commits": ["faaa45eb46240d20d1c2e7e401bf27f0b17d2a1b", "a35fa629849f293b6eeca5df18dfdc10b71dbeb7"],
+  "tests": "364/364_AND_365/365_PASS",
+  "mechanism": "Model-selected stale/audio recovery READ; source-attested indexed audio/video track IDs; unchanged native CAS/grants, no host creative edits",
+  "ci": "57_PASS_2_PAID_SKIPPED_1_RUNNING",
+  "status": "G1_REVIEWED_AV_PAIR_OPEN"
  }
 }
