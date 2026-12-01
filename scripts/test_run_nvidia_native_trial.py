@@ -1145,9 +1145,14 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
 
             # Do not interpret bool/string, NaN/Inf or out-of-range
             # mixer readings as permission to certify source audio.
+            import math
             for bad in (False, "100", float("nan"), float("inf"), -1, 201):
                 with self.subTest(track_volume=repr(bad)):
-                    with self.assertRaisesRegex(ValueError, "mixer"):
+                    # json.loads rejects NaN/Inf before native mixer preflight.
+                    refusal = ("Nonfinite native project JSON" if
+                               type(bad) is float and not math.isfinite(bad)
+                               else "mixer")
+                    with self.assertRaisesRegex(ValueError, refusal):
                         run({**base, "timelines": [{
                             **original_timeline,
                             "tracks": [original_tracks[0],
@@ -1161,7 +1166,10 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
                                        {**original_tracks[1], "solo": bad}]}]})
             for bad in (False, "0", float("nan"), 201):
                 with self.subTest(master_volume=repr(bad)):
-                    with self.assertRaisesRegex(ValueError, "mixer"):
+                    refusal = ("Nonfinite native project JSON" if
+                               type(bad) is float and not math.isfinite(bad)
+                               else "mixer")
+                    with self.assertRaisesRegex(ValueError, refusal):
                         run({**base, "timelines": [
                             {**original_timeline,
                              "masterAudioVolume": bad}]})
