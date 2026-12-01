@@ -2182,8 +2182,10 @@ class NativeCreativeControl:
                 # spending another discovery turn. Never dispatch a read here,
                 # choose an asset/track, or create a new grant.
                 feedback = self._last_preflight_feedback or {}
-                missing_audio_recovery = (
-                    feedback.get("validation_keyword") == "required_export_audio_missing")
+                missing_audio_recovery = feedback.get("validation_keyword") in (
+                    "required_export_audio_missing",
+                    "native_export_source_audio_missing",
+                    "native_export_source_audio_unconfirmed")
                 if (self.catalog_mode == "indexed" and
                         (missing_audio_recovery or feedback.get("rejection_code") in
                          {"placement_plan_unconfirmed", "native_identity_model_observation_stale",
@@ -2196,6 +2198,29 @@ class NativeCreativeControl:
                         name in validators and validators[name].is_valid(inputs)]
                     self._host_frontier_tools = recovery + [
                         name for name in self._host_frontier_tools if name not in recovery]
+                # Genuine G1 #46347371820 issued its next asset placement
+                # immediately after an acknowledged native write. The host
+                # reconciled get_project, but that read was NOT model-selected
+                # and cannot renew a Brain's observed native CAS revision.
+                # Make the already-granted recovery READ available before the
+                # next independent model decision; never dispatch it here or
+                # grant a write. Once the Brain chooses get_project, its
+                # model-selected read supersedes host reconciliation.
+                project_snapshot = self._native_read_snapshots.get("get_project")
+                post_write_project_read_available = (
+                    self.catalog_mode == "indexed" and
+                    self._capture_render_project is not None and
+                    self._requires_av_review and
+                    self.host_pre_dispatch_rejections and
+                    self._last_acknowledged_native_write is not None and
+                    (project_snapshot is None or
+                     project_snapshot.get("source") != "model_selected") and
+                    self.host_tool_access.get("get_project") == "read" and
+                    "get_project" in validators and
+                    validators["get_project"].is_valid({}))
+                if post_write_project_read_available:
+                    self._host_frontier_tools = ["get_project"] + [
+                        tool for tool in self._host_frontier_tools if tool != "get_project"]
                 visible_selectable = list(dict.fromkeys(
                     self._host_frontier_tools + self._selectable_tools))[:8]
                 placement_validator = None
@@ -2311,6 +2336,10 @@ class NativeCreativeControl:
                         [] if self.catalog_mode == "indexed" else list(self.tools)),
                     "compact_tool_catalog": self.catalog_mode == "indexed",
                     "selectable_native_tools": visible_selectable,
+                    **({"post_write_native_project_read_available": True,
+                        "host_reconciliation_is_not_a_model_observation": True,
+                        "no_automatic_native_read_or_write": True}
+                       if post_write_project_read_available else {}),
                     "inspectable_native_tools": list(self._inspectable_tied_candidates),
                     "host_observed_machine_affordances": host_frontier,
                     **({"host_owner_delivery_candidate": delivery_candidate}
