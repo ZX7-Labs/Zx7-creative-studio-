@@ -440,7 +440,27 @@ def verify_saved_native_trial(workspace: Path, *, source_ledger=None, max_clip_d
         if is_video:
             real_original_clips += 1
         elif source_kinds.get(source_path) == "audio":
-            real_original_audio_clips += 1
+            # Physical source copy and active mixer are necessary but NOT
+            # sufficient: pinned Velorn audioMixEligibility.mjs deliberately
+            # drops reversed clips, and getClipPlaybackWindow intersects the
+            # authored and user-selected playback windows. Reject originals
+            # the final native mix will never sample. This is eligibility,
+            # never proof of sound waveform identity or semantic hearing.
+            if clip.get("reverse", False) is not False:
+                continue
+            lower = clip.get("playbackWindowStart")
+            upper = clip.get("playbackWindowEnd")
+            if ((lower is not None and
+                 (type(lower) not in (int, float) or not math.isfinite(lower))) or
+                (upper is not None and
+                 (type(upper) not in (int, float) or not math.isfinite(upper)))):
+                continue
+            audible_start = max(start, lower if lower is not None else start)
+            audible_end = min(start + duration,
+                              upper if upper is not None else start + duration,
+                              max_clip_duration)
+            if audible_end > audible_start:
+                real_original_audio_clips += 1
     if require_audio and not real_original_audio_clips:
         raise ValueError("No intact source-backed audible clip on active native audio track")
     if not real_original_clips:
