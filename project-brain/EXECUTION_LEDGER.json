@@ -590,5 +590,22 @@
  "g1_relinked_otio_publish_custody_20261201": {"pr":357,"red":46559263526,"green":46559492137,"source":"c3a581b64701e528872e76de6cd81ddb9f62bf72","verified":"10/10 physical OTIO; 4/4 source CI","status":"MERGED_G1_DRAFT_ONLY; see EVIDENCE/INDEX.md"},
  "g1_native_mixer_source_audibility_20261201": {"pr":358,"red":46561138455,"green":46561830411,"merge":"d62d063409926ca24bd256df8b6b29e2385364c5","status":"374_NATIVE_4_CI; TECHNICAL_ONLY"},
  "g1_final_saved_audio_mixer_custody_20261201": {"pr":359,"red":46563719340,"red_expected_failures":4,"intermediate":46563970047,"green_offline":46564202493,"green_source":46564202645,"green_ci":"5_OF_5_JOBS_SUCCESS","merge":"d0634d8c57c4793598e412acfbaf98173d6d801d","scope":"Saved original WAV admission rejects silent/invalid mixer; actual neural and artistic acceptance OPEN"},
- "g1_saved_original_wav_reverse_window_20261201": {"pr":360,"red":46565761855,"red_expected_failures":7,"green_offline":46565920786,"green_source":46565920710,"green_jobs":"5/5","merge":"b9282c0e51d1f1d4f3bd0fc99fd7d67cf7d6ffba","observed":"Velorn excludes reversed/unplayable audio; bounded final WAV custody now rejects false originals","open":"G1 genuine model A/V pair, semantic hearing, professional approval"}
+ "g1_saved_original_wav_reverse_window_20261201": {"pr":360,"red":46565761855,"red_expected_failures":7,"green_offline":46565920786,"green_source":46565920710,"green_jobs":"5/5","merge":"b9282c0e51d1f1d4f3bd0fc99fd7d67cf7d6ffba","observed":"Velorn excludes reversed/unplayable audio; bounded final WAV custody now rejects false originals","open":"G1 genuine model A/V pair, semantic hearing, professional approval"},
+  "g1_otio_final_link_media_custody_20261201": {
+    "pr": 361,
+    "base": "3f93acb76bb4d7adebe8ada94e7f825a5de0a924",
+    "red": {
+      "source": "0cca89f7eeb0a2ebecf292340ba8bd770aeab5ba",
+      "run": 46568966470,
+      "observation": "10/11 physical OTIO cases; one newly reproduced false acceptance from same-size source substitution at final os.link"
+    },
+    "green": {
+      "source": "deaf458554089d4fe45a1c3729b43f9601b607c1",
+      "run": 46569257435,
+      "observed": "Targeted 11/11 physical OTIO cases and 4/4 exact-head source/native CI jobs SUCCESS"
+    },
+    "merged_into_g1": "e0d7369be6a9207eb7ee9bb71b9598243f581395",
+    "scope": "Rehash and rights-verify original media after final OTIO link; remove only unchanged newly published candidate on failure; preserve competing edits",
+    "limitations": "After-return source mutation, independent security review, real model A/V revision and A-L professional acceptance remain OPEN"
+  }
 }

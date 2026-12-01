@@ -42,7 +42,7 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **1 Dec G1 recovery:** `faaa45e` offers model-selectable source READs after stale-write/silent-export refusal; `a35fa62` supplies real audio/video track IDs for provider-native indexed tool placement. No host edit, grant expansion or CAS bypass. CI [#46548106348](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46548106348) **364/364 PASS**; [#46548969940](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46548969940) **365/365 PASS**. **G1 genuine audible reviewed-revision pair OPEN.**
 
-**1 Dec source custody:** [PR #357](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/357) RED [#46559263526](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46559263526): 2 media swap/symlink failures. GREEN [#46559492137](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46559492137): 10/10 physical OTIO, 4/4 CI. No-follow source SHA/rights rechecked before relink publication; neural/artistic acceptance OPEN.
+**1 Dec OTIO custody:** [#357](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/357) source guard: [physical 10/10, CI 4/4](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46559492137). [#361](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/361) final-link mutation [RED](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46568966470) 1/11 false approval → [GREEN](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46569257435) 11/11 OTIO, 4/4 CI; post-link source recheck/owned-output rollback. Post-return mutation, independent security and neural/art OPEN.
 
 **1 Dec G1 native mixer:** [PR #358](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/358) integrated into draft at `d62d063` (not main). [RED #46561138455](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46561138455) 2 expected silent/malformed mixer failures; [GREEN #46561830411](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46561830411) 374/374 native tests, 4/4 jobs. Native audio solo, visibility, volume and master source admission now fail closed; only granted Brain mixer edits exposed. No semantic listening/artistic acceptance.
 
@@ -56,4 +56,4 @@ G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=76bac8ec8fc78aab22433974fcd44cdaf4fe9e6d` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=abd772705064708e52d838277ce582002eb1806d` (Git content ID, not security attestation).
