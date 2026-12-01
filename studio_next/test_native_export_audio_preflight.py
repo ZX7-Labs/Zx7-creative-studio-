@@ -82,6 +82,47 @@ class SourceAudioPreexportTests(unittest.TestCase):
             timeline(), export_inputs={"includeAudio": "false"}),
             "unconfirmed")
 
+    def test_pinned_native_mixer_can_silence_present_original_wav(self):
+        """Physical G1 source presence must respect Velorn audio track solo
+        and mixer volume, never instruct a model to export a silent original.
+        The Brain, not the host, decides whether to unmute, re-edit or revise.
+        """
+        a = timeline()
+        a["tracks"][1]["volume"] = 0
+        self.assertEqual(self.state(a), "mixer_silenced")
+
+        a = timeline()
+        a["masterAudio"] = {"volume": 0}
+        self.assertEqual(self.state(a), "mixer_silenced")
+
+        a = timeline()
+        a["tracks"].append({"id": "audio-solo-empty", "type": "audio",
+                             "solo": True, "muted": False, "volume": 1})
+        self.assertEqual(self.state(a), "mixer_silenced")
+
+        # Solo on the actual WAV track leaves it eligible; video-only solo
+        # affects picture, not the pinned audio mixer.
+        a["tracks"][1]["solo"] = True
+        self.assertEqual(self.state(a), "present")
+        a["tracks"][1]["solo"] = False
+        a["tracks"][2]["solo"] = False
+        a["tracks"][0]["solo"] = True
+        self.assertEqual(self.state(a), "present")
+
+    def test_invalid_native_mixer_values_cannot_authorize_source_audio(self):
+        for bad in (float("nan"), float("inf"), -1, "0", False):
+            a = timeline()
+            a["tracks"][1]["volume"] = bad
+            self.assertEqual(self.state(a), "unconfirmed")
+        for bad in ("true", 1, None):
+            a = timeline()
+            a["tracks"][1]["solo"] = bad
+            self.assertEqual(self.state(a), "unconfirmed")
+        for bad in (float("nan"), "0", False):
+            a = timeline()
+            a["masterAudio"] = {"volume": bad}
+            self.assertEqual(self.state(a), "unconfirmed")
+
     def test_partial_stale_or_forged_native_state_is_not_empty_evidence(self):
         for broken in (
             {**timeline(audio=False), "clipLimitApplied": True},
