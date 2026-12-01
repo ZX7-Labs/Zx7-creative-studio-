@@ -28,6 +28,8 @@ Each risk has a falsifiable exit gate. [VERIFIED] applies to a specific recorded
 
 **1 Dec 2026 — R03/R04/R11 joint A/V eligibility:** [#366](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/366) [RED](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46577599431) → [4/4 GREEN](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46578326403): no unsupported original-WAV option in model interface. Native source and grants unchanged. Hosted semantics, professional revision and release require separate evidence.
 
+| R14 Visual-only model egress | HIGH (scoped mitigated) | [#373](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/373) closes implicit picture transport. Exact local loopback remains; hosted/unknown adapters need positive image consent and matching SHA. [#46594552888](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46594552888) 4/4 source jobs success; installed/independent audit open. | Audit hostile media adapters and publish no neural/art acceptance without evidence. |
+
 ## Red-team six-month failure scenario
 
 Product demos succeed but final edits fail with black filler, mismatched dimensions, missing audio, stale timeline IDs, hallucinated internet facts or unavailable model credits. Users mistake an API-powered prototype for a free local professional product; a new assistant follows outdated history or leaks a private ZIP while "saving memory". Prevent by explicit separation of provider and BODY proofs, independent media decoding and native-save validation, no mandatory cloud billing, Git-versioned canonical brain and strict source+secret checks.

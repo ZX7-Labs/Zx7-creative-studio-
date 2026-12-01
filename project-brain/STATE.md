@@ -26,7 +26,7 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **G1 recovery correction, scoped local proof:** exact archived failed bytes and historical error digest reproduced. Typed host feedback now reports required audio absent, offers already-granted recovery reads and stops consecutive unchanged cached failures without another write. Repeating the original expectation 33 times caused one physical decode. Replacing the same path with a fixture-remux of original WAV caused a new decode and passed, with measured peak −15 dBFS. 303/303 pinned MCP, physical, revision fence, controller, gateway and research tests passed; focused suite and live neural evidence remain distinct. Hosted candidate checks pending.
 
-**29 November genuine model forensic:** [#46162564227](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46162564227) FAILED at 48 turns. Four real audible outputs and original sound custody, but temporary reviewed pairs at turns 29/42 were revoked by subsequent edits; no terminal pair or semantic hearing. [Full causal evidence](EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md) preserved. No host-forced finish.
+**29 Nov real-model forensic:** [#46162564227](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46162564227) FAILED at 48 turns: four audible exports, reviewed pairs at turns 29/42 later invalidated; no terminal pair/semantic hearing. [Full evidence](EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md).
 
 **Historical pair diagnostics.** Offline regression [#46193369899](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46193369899) passed with the hosted job skipped. Bounded verifier replay kept both revoked pairs as historical evidence. Inspection of the failed native project found four clips referencing one original gradient, one source-backed audio clip and no text/shape clips. [Evidence](EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md).
 
@@ -50,7 +50,7 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **1 Dec scene:** #363 RED #46573844051 → real installed GUI #46573942672 2/2 and source #46573942629 4/4 GREEN. SHA-verified Electron version replaces unstable headless launch; actual GUI/save/reopen retained.
 
-**1 Dec A/V:** #364 joint, #366 consent, #367 native repair; #368 dual consent G1 `01c5b670`; #369 original-WAV egress G1 `440ee091`. Six installed failures shared an in-process A/V fixture without declared consent. [#372](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/372) source `a64e98d` restored 10/10 actual source/physical CI without weakening production guards. [EVIDENCE](EVIDENCE/INDEX.md) retains all negatives and exact runs. Neural/art, G2 and A–L release OPEN.
+**1 Dec multimodal:** #364–#369 joint/WAV consent; [#372](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/372) repaired installed fixture (10/10 CI). [#373](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/373) merged `bd415019`: picture-only adapters now need explicit image consent or exact local loopback with SHA check. [#46594552888](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46594552888) 4/4 CI (383 tests) PASS; merged-head physical CI not yet accepted. Genuine AI/art and A–L OPEN.
 
 ## Next executable work
 
@@ -60,4 +60,4 @@ G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=78fd0ec486f15181213998ed9f0fd2716369f17d` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=5a7ab7ea998346350e16e0a0a0fce7f3428df640` (Git content ID, not security attestation).
