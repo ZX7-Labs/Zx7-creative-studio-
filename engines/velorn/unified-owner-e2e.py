@@ -350,7 +350,23 @@ async def exercise(source: Path, xvfb: str, display: str, *, with_blender=False,
                     "includeAudio": False, "previewOnly": False})
                 await read_until(studio, lambda s:
                     (s.get("currentTimeline") or {}).get("clipCount") == 3)
-            timeline = await invoke(studio, "get_timeline", {"includeClips": True})
+            # Use the same complete native source-observation contract as
+            # the strict G1 A/V pre-export admission, not a mocked timeline.
+            timeline = await invoke(studio, "get_timeline", {
+                "includeClips": True, "limit": 1000})
+            from studio_next.native_creative_control import (
+                _native_source_audio_preexport_state,
+            )
+            assert _native_source_audio_preexport_state(
+                [json.dumps(timeline)], active_timeline_id=timeline["id"],
+                export_inputs={"range": "custom", "startSeconds": 0,
+                               "endSeconds": 2}) == "present", (
+                    "Pinned editor native audio source was not mechanically admitted")
+            assert _native_source_audio_preexport_state(
+                [json.dumps(timeline)], active_timeline_id=timeline["id"],
+                export_inputs={"range": "custom", "startSeconds": 4,
+                               "endSeconds": 5}) == "outside_export_window", (
+                    "Actual native clip outside the selected export must never certify audio")
             assert len(timeline["clips"]) == (3 if with_blender else 2)
             if with_blender:
                 assert any(abs(c.get("startTime", -1) - 2) < .001
