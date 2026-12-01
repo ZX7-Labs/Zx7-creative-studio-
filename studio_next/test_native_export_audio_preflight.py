@@ -262,3 +262,96 @@ class SourceAudioAdmissionIntegrationTests(unittest.IsolatedAsyncioTestCase):
                             event.get("kind") == "native_tool_result"
                             for event in result["events"]))
 
+
+    async def test_provider_native_asset_placement_receives_live_audio_track_contract(self):
+        """Provider-native indexed Brain selects source audio on installed track.
+
+        Track IDs and asset type are only source-attested READs, never
+        invented placement or semantic verification. Invalid IDs do not
+        dispatch a native writer.
+        """
+        from studio_next.test_native_creative_control import (
+            FakeSession, ScriptedModel, decision,
+        )
+        session = FakeSession()
+        placement = "add_asset_to_timeline"
+        session.tools = [
+            SimpleNamespace(name="get_project", description="Source project",
+                input_schema={"type": "object", "properties": {}}),
+            SimpleNamespace(name="get_timeline", description="Native tracks",
+                input_schema={"type": "object", "properties": {
+                    "includeClips": {"type": "boolean"}}}),
+            SimpleNamespace(name="get_assets", description="Imported sources",
+                input_schema={"type": "object", "properties": {
+                    "limit": {"type": "integer"}}}),
+            SimpleNamespace(name=placement, description="Native asset placement",
+                input_schema={"type": "object", "properties": {
+                    "assetId": {"type": "string"},
+                    "trackId": {"type": "string"},
+                    "previewOnly": {"type": "boolean"}}}),
+        ]
+        async def native_call(name, inputs):
+            session.calls.append((name, inputs))
+            if name == "get_project":
+                value = {"mcp": {"hasProject": True},
+                         "project": {"currentTimelineId": "timeline-native",
+                                     "assetCount": 2},
+                         "currentTimeline": {"id": "timeline-native",
+                                             "clipCount": 1},
+                         "assetCount": 2}
+            elif name == "get_timeline":
+                value = timeline(audio=False)
+            elif name == "get_assets":
+                value = {"count": 2, "limitApplied": False,
+                         "assets": [
+                             {"id": "asset-video", "type": "video",
+                              "name": "original-neutral-gradient.mp4"},
+                             {"id": "asset-wav", "type": "audio",
+                              "name": "original-synthetic-sound.wav"}]}
+            elif name == placement:
+                self.assertEqual(inputs["assetId"], "asset-wav")
+                self.assertEqual(inputs["trackId"], "audio-1")
+                value = {"success": True, "result": {
+                    "previewOnly": False, "clip": {"id": "placed-audio"}}}
+            else:
+                raise AssertionError("Unrecognized native tool")
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(value))])
+        session.call_tool = native_call
+        model = ScriptedModel([
+            decision("invoke", tool="get_project", inputs={}),
+            decision("invoke", tool=placement, inputs={
+                "assetId": "asset-wav", "trackId": "invented-audio-track",
+                "previewOnly": False}),
+            decision("invoke", tool=placement, inputs={
+                "assetId": "asset-wav", "trackId": "audio-1",
+                "previewOnly": False}),
+            decision("finish", summary="Technical fixture, not creative approval"),
+        ])
+        model.requires_native_function_contracts = True
+        grants = {"get_project": "read", "get_timeline": "read",
+                  "get_assets": "read", placement: "write"}
+        control = NativeCreativeControl(
+            session, model, max_turns=4, catalog_mode="indexed",
+            host_tool_access=grants,
+            host_verified_top_level_preview_tools=(placement,))
+        # Exact real granted tools are already discovered for this focused
+        # integration test; no synthetic catalog authorizes a native write.
+        control._selectable_tools = ["get_project", placement]
+        outcome = await control.run("Place original WAV on a real audio track")
+        observed = model.observed[1]
+        self.assertEqual([item["id"] for item in
+                          observed["native_placement_tracks"]["tracks"]],
+                         ["video-1", "audio-1"])
+        self.assertEqual([item["type"] for item in
+                          observed["native_placement_assets"]["assets"]],
+                         ["video", "audio"])
+        native_spec = next(item for item in observed["host_native_tool_contracts"]
+                           if item["name"] == placement)
+        self.assertEqual(native_spec["input_schema"]["properties"]["trackId"]["enum"],
+                         ["", "video-1", "audio-1"])
+        self.assertEqual([name for name, _ in session.calls].count(placement), 1)
+        self.assertEqual(next(e for e in outcome["events"]
+                              if e.get("kind") == "model_action_rejected")[
+                              "validation_keyword"], "enum")
+        self.assertEqual(outcome["status"], "model_finished_unverified")

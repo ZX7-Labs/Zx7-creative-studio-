@@ -1834,7 +1834,14 @@ class NativeCreativeControl:
             validators[native_name] = cls(admission)
         selected_input_schemas = ({name: validator.schema for name, validator in validators.items()}
                                   if indexed_function_contracts else None)
-        track_sensing = (local_indexed_contracts and
+        # An indexed provider-native model receives typed asset choices but
+        # previously did not receive the same real audio/video TRACK IDs as
+        # the local indexed model. The genuine Super VL source-audio trial
+        # then failed placement while an imported WAV remained unplaced.
+        # Apply the identical source-pinned, host-granted READ and typed
+        # trackId admission to both indexed adapters. No native write is
+        # chosen, and the installed editor remains authoritative at dispatch.
+        track_sensing = (indexed_function_contracts and
             _SINGLE_ASSET_PLACEMENT in self._host_verified_top_level_previews and
             self.host_tool_access.get("get_timeline") == "read")
         # Both the small indexed model and the full NVIDIA tool model can
