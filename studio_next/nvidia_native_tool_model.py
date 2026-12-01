@@ -481,6 +481,9 @@ class NvidiaOmniNativeToolCreativeModel(NvidiaNativeToolCreativeModel):
 
     # Exact Omni adapter implements separately consented original WAV transport.
     supports_source_bound_wav_input = True
+    # Offline-proven envelope format only. Genuine hosted mixed-media tool
+    # support and semantic judgment remain separately unverified.
+    supports_joint_verified_av_input = True
 
     def __init__(self, settings=None, *, system_prompt=None,
                  allow_image_upload=False, allow_original_audio_upload=False):
@@ -496,8 +499,9 @@ class NvidiaOmniNativeToolCreativeModel(NvidiaNativeToolCreativeModel):
     def _messages_with_audio(self, context, images, audio):
         if not self.allow_original_audio_upload:
             raise NvidiaConfigurationError("Original WAV upload requires separate explicit owner consent")
-        if images:
-            raise NvidiaConfigurationError("Combined cloud picture+sound requires separate audited transport")
+        if images and not self.allow_image_upload:
+            raise NvidiaConfigurationError(
+                "Combined picture and WAV require explicit frame egress consent")
         if (not isinstance(audio, (list, tuple)) or len(audio) != 1 or
                 not isinstance(audio[0], tuple) or len(audio[0]) != 2):
             raise NvidiaConfigurationError("Cloud original sound must be a single bounded WAV")
@@ -524,12 +528,37 @@ class NvidiaOmniNativeToolCreativeModel(NvidiaNativeToolCreativeModel):
                 evidence.get("preview_downmixed_and_resampled") is not True or
                 evidence.get("exact_original_audio_pts_proven") is not False):
             raise NvidiaConfigurationError("Cloud WAV needs host-attested bounded excerpt timing")
-        messages = self._messages(context, ())
-        text = messages[1]["content"]
-        if not isinstance(text, str):
+        if images:
+            # This is one requested and independently verified physical export,
+            # not adjacent unrelated frame/audio decisions or a text prompt
+            # claiming that the Brain perceived both media sources.
+            if (not isinstance(context, dict) or
+                    context.get("native_picture_origin") !=
+                    "independently_verified_export_frame" or
+                    context.get("observed_picture_export_sha256") !=
+                    evidence["export_sha256"] or
+                    type(context.get("observed_picture_sha256")) is not list or
+                    len(context["observed_picture_sha256"]) != len(images) or
+                    not 1 <= len(images) <= 4 or
+                    any(not isinstance(item, tuple) or len(item) != 2 or
+                        not isinstance(item[1], bytes) or
+                        context["observed_picture_sha256"][i] !=
+                        hashlib.sha256(item[1]).hexdigest()
+                        for i, item in enumerate(images))):
+                raise NvidiaConfigurationError(
+                    "Combined source picture and WAV do not match one verified export")
+        messages = self._messages(context, images if images else ())
+        model_text = messages[1]["content"]
+        if images:
+            if not isinstance(model_text, list):
+                raise NvidiaConfigurationError("Combined native tool picture is malformed")
+            parts = model_text
+        elif isinstance(model_text, str):
+            parts = [{"type": "text", "text": model_text}]
+        else:
             raise NvidiaConfigurationError("Unexpected native tool text request form")
         messages[1]["content"] = [
-            {"type": "text", "text": text},
+            *parts,
             {"type": "text", "text": json.dumps({
                 "verified_export_sha256": evidence["export_sha256"],
                 "original_wav_sha256": evidence["wav_sha256"],
@@ -546,3 +575,8 @@ class NvidiaOmniNativeToolCreativeModel(NvidiaNativeToolCreativeModel):
 
     def decide_with_audio(self, context, audio):
         return self._call_as_native_tool(context, audio=audio)
+
+    def decide_with_av(self, context, images, audio):
+        if not images or not audio:
+            raise NvidiaConfigurationError("Joint native A/V requires both verified modalities")
+        return self._call_as_native_tool(context, images=images, audio=audio)
