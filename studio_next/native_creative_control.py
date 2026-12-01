@@ -3286,7 +3286,11 @@ class NativeCreativeControl:
                             "model_can_choose_audio_enabled_export": (
                                 audio_state == "delivery_audio_disabled"),
                             "model_can_choose_granted_mixer_edit": (
-                                audio_state == "mixer_silenced"),
+                                audio_state == "mixer_silenced" and
+                                any(self.host_tool_access is not None and
+                                    self.host_tool_access.get(tool) == "write" and
+                                    tool in validators
+                                    for tool in ("update_track", "set_master_audio"))),
                             "no_automatic_source_insertion": True,
                             "no_native_dispatch": True}
                         self._append({"kind": "model_action_rejected", "turn": turn,
