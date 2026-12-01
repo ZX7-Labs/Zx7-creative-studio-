@@ -408,13 +408,14 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
             "required": ["path"], "additionalProperties": False}
 
         class NativeRead:
-            def __init__(self, declared_description=description):
+            def __init__(self, declared_description=description, declared_schema=None):
                 self.dispatched = []
                 self.description = declared_description
+                self.schema = schema if declared_schema is None else declared_schema
             async def list_tools(self):
                 return SimpleNamespace(tools=[SimpleNamespace(
                     name=ACTIVE_AV_WINDOW, description=self.description,
-                    input_schema=schema)])
+                    input_schema=self.schema)])
             async def call_tool(self, name, inputs):
                 self.dispatched.append((name, inputs))
                 raise AssertionError("No observation should be selected by this fixture")
@@ -497,6 +498,24 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("include_wav", projected["description"])
         self.assertIn("audio", projected["description"].lower())
         self.assertEqual(session.dispatched, [])
+
+        # A future native endpoint may declare open additionalProperties.
+        # Removing a model-facing field alone MUST NOT allow it at dispatch.
+        permissive_schema = {**schema, "additionalProperties": True}
+        attacker = Brain(request_wav=True)
+        permissive = NativeRead(alternate, permissive_schema)
+        rejected = await NativeCreativeControl(
+            permissive, attacker, max_turns=1,
+            host_tool_access={ACTIVE_AV_WINDOW: "read"}).run("Never dispatch raw WAV")
+        self.assertNotEqual(rejected["status"], "model_finished_unverified")
+        self.assertEqual(permissive.dispatched, [])
+        self.assertTrue(permissive_schema["additionalProperties"])
+        self.assertFalse(attacker.context["host_native_tool_contracts"][0]
+                         ["input_schema"]["additionalProperties"])
+        self.assertTrue(any(
+            event["kind"] == "model_action_rejected"
+            and event.get("validation_keyword") == "additionalProperties"
+            for event in rejected["events"]))
 
     async def test_audio_rationale_is_bounded_historical_context_not_a_receipt(self):
         audio = wav_bytes()
