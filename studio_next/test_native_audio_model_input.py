@@ -402,5 +402,146 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(model.audio_input)
 
 
+class JointAVRoutingTests(unittest.IsolatedAsyncioTestCase):
+    """The genuine native controller must route one verified joint read to one decision."""
+
+    async def test_model_sees_both_export_frames_and_original_wav_without_host_edit(self):
+        from studio_next.native_render_evidence import ACTIVE_AV_WINDOW
+        original = wav_bytes()
+        digest = "a" * 64
+        pngs = [b"\x89PNG\r\n\x1a\nframe-1", b"\x89PNG\r\n\x1a\nframe-2"]
+
+        class JointModel:
+            supports_source_bound_joint_av_input = True
+            allow_original_audio_upload = True
+            allow_image_upload = True
+            def __init__(self):
+                self.turn = 0
+                self.received = None
+            def decide(self, ctx):
+                self.turn += 1
+                if self.turn == 1:
+                    return {"action": "invoke", "arguments": {
+                        "tool": "zx7_verify_native_export",
+                        "inputs": {"path": "/host/verified.mp4"}},
+                        "reason": "Verify the export first"}
+                return {"action": "invoke", "arguments": {
+                    "tool": ACTIVE_AV_WINDOW,
+                    "inputs": {"path": "/host/verified.mp4",
+                        "start_seconds": 0, "duration_seconds": 1,
+                        "frame_seconds": [0.2, 0.8], "bins": 4,
+                        "include_original_wav": True}},
+                    "reason": "Listen and see the same source interval"}
+            def decide_with_av(self, context, pictures, sounds):
+                self.received = (context, pictures, sounds)
+                return {"action": "finish", "arguments": {
+                    "summary": "Both media reached a fixture, no semantic result"},
+                    "reason": "No artistic verification"}
+
+        class JointSession:
+            def __init__(self, corrupt=False):
+                self.corrupt = corrupt
+                self.calls = 0
+            async def list_tools(self):
+                return SimpleNamespace(tools=[
+                    SimpleNamespace(name="zx7_verify_native_export",
+                        description="physical proof", input_schema={"type": "object"}),
+                    SimpleNamespace(name=ACTIVE_AV_WINDOW,
+                        description="real pictures and original wav",
+                        input_schema={"type": "object"})])
+            async def call_tool(self, name, inputs):
+                self.calls += 1
+                if name == "zx7_verify_native_export":
+                    return SimpleNamespace(is_error=False, content=[
+                        SimpleNamespace(type="text", text=json.dumps({
+                            "physical_export_verified": True,
+                            "native_export_sha256": digest}))])
+                a = receipt(original)
+                a["requested_start_seconds"] = 0
+                if self.corrupt:
+                    a["export_sha256"] = "f" * 64
+                p = {"kind": "verified_native_editor_targeted_av_window",
+                     "export_sha256": digest, "requested_start_seconds": 0,
+                     "requested_duration_seconds": 1,
+                     "samples": [{
+                         "export_sha256": digest,
+                         "png_sha256": hashlib.sha256(png).hexdigest(),
+                         "sampled_video_seconds_requested": t}
+                         for t, png in zip([0.2, 0.8], pngs)],
+                     "audio_timeline": {
+                         "kind": "verified_native_editor_audio_temporal_envelope",
+                         "export_sha256": digest,
+                         "requested_start_seconds": 0,
+                         "requested_duration_seconds": 1,
+                         "preview_pcm_sha256": "b" * 64,
+                         "preview_sample_rate": 8000,
+                         "observed_pcm_samples": 8000,
+                         "intervals": [{"rms_dbfs": -20.0}] * 4},
+                     "numeric_audio_not_semantic_listening": True,
+                     "human_or_artistic_quality_approved": False,
+                     "original_wav_included": True,
+                     "audio_excerpt": a}
+                return SimpleNamespace(is_error=False, content=[
+                    SimpleNamespace(type="text", text=json.dumps(p)),
+                    *[SimpleNamespace(type="image", mime_type="image/png",
+                                      data=base64.b64encode(png).decode())
+                      for png in pngs],
+                    SimpleNamespace(type="audio", mime_type="audio/wav",
+                                    data=base64.b64encode(original).decode())])
+
+        with tempfile.TemporaryDirectory() as scratch:
+            model = JointModel()
+            session = JointSession()
+            journal = Path(scratch) / "journal.jsonl"
+            outcome = await NativeCreativeControl(
+                session, model, max_turns=3, receipt_path=journal,
+                host_tool_access={
+                    "zx7_verify_native_export": "read",
+                    ACTIVE_AV_WINDOW: "read",
+                }).run("Analyze one synchronized picture-and-sound interval")
+            self.assertEqual(outcome["status"], "model_finished_unverified")
+            self.assertEqual(session.calls, 2)
+            ctx, pictures, sounds = model.received
+            self.assertEqual([raw for _, raw in pictures], pngs)
+            self.assertEqual(sounds, [("audio/wav", original)])
+            self.assertEqual(ctx["synchronized_av_export_sha256"], digest)
+            self.assertEqual(ctx["audio_evidence"]["export_sha256"], digest)
+            self.assertEqual(ctx["observed_picture_sha256"],
+                             [hashlib.sha256(p).hexdigest() for p in pngs])
+            contents = journal.read_text()
+            self.assertNotIn(base64.b64encode(original).decode()[:120], contents)
+            self.assertNotIn("frame-1", contents)
+            self.assertFalse(outcome["artistic_quality_independently_approved"])
+
+        incompatible = JointSession(corrupt=True)
+        model = JointModel()
+        with self.assertRaises(NativeCreativeControlError):
+            await NativeCreativeControl(incompatible, model, max_turns=3,
+                host_tool_access={"zx7_verify_native_export": "read",
+                                  ACTIVE_AV_WINDOW: "read"}).run("same source required")
+        self.assertIsNone(model.received)
+
+    async def test_cross_modal_model_interface_is_not_assumed_from_separate_capabilities(self):
+        class Model:
+            supports_source_bound_joint_av_input = False
+            def decide_with_images(self, context, images):
+                raise AssertionError("must not silently drop sound")
+            def decide_with_audio(self, context, sounds):
+                raise AssertionError("must not silently drop picture")
+        ctl = NativeCreativeControl.__new__(NativeCreativeControl)
+        ctl.model = Model()
+        ctl._last_images = [("image/png", b"\x89PNG\r\n\x1a\none")]
+        ctl._last_hashes = [hashlib.sha256(ctl._last_images[0][1]).hexdigest()]
+        ctl._last_image_provenance = "independently_verified_export_frame"
+        ctl._last_audio = [("audio/wav", wav_bytes())]
+        ctl._last_audio_evidence = {
+            "export_sha256": "a" * 64,
+            "wav_sha256": hashlib.sha256(ctl._last_audio[0][1]).hexdigest()}
+        ctl._last_joint_av_export_sha = "a" * 64
+        with self.assertRaisesRegex(NativeCreativeControlError,
+                                    "joint|Cross-modal"):
+            await ctl._infer({"brief": "No loss of either modality"})
+
+
 if __name__=="__main__":
     unittest.main()
