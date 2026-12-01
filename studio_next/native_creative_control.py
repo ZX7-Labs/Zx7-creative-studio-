@@ -1869,16 +1869,36 @@ class NativeCreativeControl:
                         "Unusable mandatory joint WAV source contract")
                 schema = copy.deepcopy(current)
                 schema["properties"].pop("include_wav")
+                # A source that permits additional top-level fields could
+                # otherwise accept the removed include_wav at dispatch. The
+                # original MCP validator remains untouched; the model-only
+                # projection must explicitly forbid undeclared parameters.
+                if "patternProperties" in schema:
+                    raise NativeCreativeControlError(
+                        "Cannot narrow open-ended audiovisual source parameters")
+                schema["additionalProperties"] = False
                 description = _field(native, "description", "")
                 if not isinstance(description, str):
                     raise NativeCreativeControlError(
                         "Native audiovisual tool description is unavailable")
                 if "include_wav" in description:
                     standard = "Model-selected 0-30s creative problem window:"
-                    if standard not in description:
-                        raise NativeCreativeControlError(
-                            "Source A/V tool description cannot be safely narrowed")
-                    description = description[description.index(standard):]
+                    if standard in description:
+                        description = description[description.index(standard):]
+                    else:
+                        # Real pinned native descriptions can be reworded. An
+                        # English sentinel is not part of the executable ABI.
+                        # Expose only established, noncreative sensor behavior
+                        # rather than leaking raw-WAV instructions or aborting
+                        # unrelated editor operations.
+                        description = (
+                            "Observe a model-selected interval of a previously "
+                            "verified native export: sparse decoded picture "
+                            "samples and a time-aligned numerical audio envelope. "
+                            "Select the source path, interval, frame times and "
+                            "bins; this read does not establish semantic hearing "
+                            "or independent artistic quality."
+                        )
                     if "include_wav" in description:
                         raise NativeCreativeControlError(
                             "Unavailable original WAV still advertised to model")
