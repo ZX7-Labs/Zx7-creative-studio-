@@ -894,6 +894,14 @@ def _native_source_audio_preexport_state(
     if export_inputs is not None:
         if type(export_inputs) is not dict:
             return "unconfirmed"
+        # A physically real unmuted WAV can still produce a video-only MP4
+        # when the model explicitly disables sound at export. Do not
+        # manufacture an audio edit or choose an alternative delivery option.
+        if ("includeAudio" in export_inputs and
+                type(export_inputs["includeAudio"]) is not bool):
+            return "unconfirmed"
+        if export_inputs.get("includeAudio") is False:
+            return "delivery_audio_disabled"
         selection = export_inputs.get("range")
         if selection == "custom":
             start = export_inputs.get("startSeconds")
@@ -2222,7 +2230,8 @@ class NativeCreativeControl:
                     "required_export_audio_missing",
                     "native_export_source_audio_missing",
                     "native_export_source_audio_unconfirmed",
-                    "native_export_source_audio_outside_export_window")
+                    "native_export_source_audio_outside_export_window",
+                    "native_export_delivery_audio_disabled")
                 if (self.catalog_mode == "indexed" and
                         (missing_audio_recovery or feedback.get("rejection_code") in
                          {"placement_plan_unconfirmed", "native_identity_model_observation_stale",
@@ -3225,6 +3234,8 @@ class NativeCreativeControl:
                             "missing": "native_export_source_audio_missing",
                             "outside_export_window":
                                 "native_export_source_audio_outside_export_window",
+                            "delivery_audio_disabled":
+                                "native_export_delivery_audio_disabled",
                         }.get(audio_state, "native_export_source_audio_unconfirmed")
                         self._last_preflight_feedback = {
                             "tool": native_name, "validation_keyword": keyword,
@@ -3235,6 +3246,8 @@ class NativeCreativeControl:
                                 audio_state == "missing"),
                             "model_can_choose_range_or_audio_edit": (
                                 audio_state == "outside_export_window"),
+                            "model_can_choose_audio_enabled_export": (
+                                audio_state == "delivery_audio_disabled"),
                             "no_automatic_source_insertion": True,
                             "no_native_dispatch": True}
                         self._append({"kind": "model_action_rejected", "turn": turn,

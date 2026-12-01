@@ -70,6 +70,18 @@ class SourceAudioPreexportTests(unittest.TestCase):
             self.assertEqual(self.state(timeline(), export_inputs=options),
                              "unconfirmed")
 
+    def test_explicitly_disabled_audio_export_cannot_pass_valid_native_wav(self):
+        self.assertEqual(self.state(
+            timeline(), export_inputs={"includeAudio": False, "range": "full"}),
+            "delivery_audio_disabled")
+        self.assertEqual(self.state(
+            timeline(), export_inputs={"includeAudio": True, "range": "full"}),
+            "present")
+        # Malformed producer flags cannot establish source delivery proof.
+        self.assertEqual(self.state(
+            timeline(), export_inputs={"includeAudio": "false"}),
+            "unconfirmed")
+
     def test_partial_stale_or_forged_native_state_is_not_empty_evidence(self):
         for broken in (
             {**timeline(audio=False), "clipLimitApplied": True},
@@ -499,3 +511,59 @@ class SourceAudioAdmissionIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(any(
                     e.get("validation_keyword") == "native_export_source_audio_unconfirmed"
                     for e in result["events"]))
+
+    async def test_explicit_video_only_native_export_is_refused_before_dispatch(self):
+        """The model can request includeAudio:false but cannot certify source A/V."""
+        from studio_next.test_native_creative_control import (
+            FakeSession, ScriptedModel, decision,
+        )
+        session = FakeSession()
+        session.tools[0].input_schema["properties"]["limit"] = {"type": "integer"}
+        for name in ("get_project", "save_project", "export_timeline",
+                     TIMED_FRAMES, AUDIO_ENVELOPE):
+            session.tools.append(SimpleNamespace(
+                name=name, description=name, input_schema={
+                    "type": "object", "properties": {
+                        "previewOnly": {"type": "boolean"},
+                        "includeAudio": {"type": "boolean"}}}))
+        async def native_call(name, inputs):
+            session.calls.append((name, inputs))
+            if name == "get_project":
+                value = {"mcp": {"hasProject": True},
+                         "project": {"currentTimelineId": "timeline-native",
+                                     "assetCount": 2},
+                         "currentTimeline": {"id": "timeline-native",
+                                             "clipCount": 2},
+                         "assetCount": 2}
+            elif name == "get_timeline":
+                value = timeline()
+            elif name == "export_timeline":
+                raise AssertionError("An explicit video-only render cannot pass A/V admission")
+            else:
+                value = {"success": True}
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(value))])
+        session.call_tool = native_call
+        writes = {"save_project", "export_timeline", "update_text_clip"}
+        grants = {tool.name: "write" if tool.name in writes else "read"
+                  for tool in session.tools}
+        model = ScriptedModel([decision("invoke", tool="export_timeline",
+                                        inputs={"previewOnly": False,
+                                                "includeAudio": False})])
+        control = NativeCreativeControl(
+            session, model, max_turns=1, host_tool_access=grants,
+            host_pre_dispatch_rejections=True,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_text_clip",),
+            host_capture_render_project=lambda *_: ("a"*64, "b"*64, "c"*64))
+        with patch.object(NativeCreativeControl,
+                          "_source_bound_render_save_current", return_value=True):
+            outcome = await control.run("Export an editable audible A/V deliverable")
+        self.assertFalse(any(name == "export_timeline" for name, _ in session.calls))
+        self.assertTrue(any(e.get("validation_keyword") ==
+                            "native_export_delivery_audio_disabled"
+                            for e in outcome["events"]))
+        self.assertIs(control._last_preflight_feedback[
+            "model_can_choose_audio_enabled_export"], True)
+        self.assertIs(control._last_preflight_feedback[
+            "model_must_choose_audio_placement_and_save"], False)
