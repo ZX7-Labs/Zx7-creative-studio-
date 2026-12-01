@@ -39,6 +39,8 @@ jobs:
           node-version: '22'
       - name: Verify candidate installer syntax before installing anything
         run: bash -n scripts/install-zx7-linux.sh
+      - name: Regress installed Electron identity proof without skipping real GUI
+        run: python -m unittest scripts.test_native_scene_ci_gate -v
       - name: Verify pinned scene and save-authoritative descendant without installation
         run: |
           set -euo pipefail
@@ -89,7 +91,14 @@ jobs:
           test -f "$helper"
           sudo chown root:root "$helper"
           sudo chmod 4755 "$helper"
-          test "$(xvfb-run -a node_modules/electron/dist/electron --version)" = "v45.2.3"
+          # The installer SHA-verifies the official Electron archive and checks
+          # its bundled dist/version. A SECOND headless Electron/Xvfb startup
+          # is nondeterministic and does not assess editable scene fidelity.
+          # Retain the actual native GUI/MCP test in the next mandatory step.
+          version_file="$PWD/node_modules/electron/dist/version"
+          test -f "$version_file"
+          installed_version="$(tr -d '\r\n' < "$version_file")"
+          test "${installed_version#v}" = "45.2.3"
       - name: Actual shape and keyframe GUI conflict, native save, A/V, restart
         run: |
           python -u engines/velorn/mcp-e2e.py \
