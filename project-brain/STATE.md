@@ -42,15 +42,7 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **1 Dec G1 recovery:** `faaa45e` offers model-selectable source READs after stale-write/silent-export refusal; `a35fa62` supplies real audio/video track IDs for provider-native indexed tool placement. No host edit, grant expansion or CAS bypass. CI [#46548106348](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46548106348) **364/364 PASS**; [#46548969940](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46548969940) **365/365 PASS**. **G1 genuine audible reviewed-revision pair OPEN.**
 
-**1 Dec source custody:** OTIO [#361](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/361) [RED](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46568966470) → [4/4 GREEN](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46569257435); native MLT [#362](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/362) [4/4 GREEN](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46570091866), test-only RED cancelled. Both verify original SHA/rights after link and preserve competing edits; later mutation, independent security and neural/art OPEN.
-
-**1 Dec G1 mixer:** [#358](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/358) source-silent RED 2 → GREEN 374/374 native tests and 4/4 CI; no neural/art proof.
-
-**1 Dec WAV:** #359/#360 source mixer/playback 5/5 CI each; neural/art OPEN.
-
-**1 Dec scene:** #363 RED #46573844051 → real installed GUI #46573942672 2/2 and source #46573942629 4/4 GREEN. SHA-verified Electron version replaces unstable headless launch; actual GUI/save/reopen retained.
-
-**1 Dec A/V egress:** #364–#369/#372: consent and installed A/V; [#373](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/373) [CI #46594552888](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46594552888): picture; [#375](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/375) [RED #46656702282](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46656702282) → [GREEN #46657287515](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46657287515): WAV, 384/384 and 4/4. Canonical `ca5159ab`. No model/art acceptance.
+**1 Dec prior scoped fixes:** #358–#375 mixer, original WAV, source custody, installed scene and consent/egress fixes. Exact prior source, RED/GREEN links, limitations and negative evidence retained in [immutable parent STATE](https://github.com/ZX7-Labs/Zx7-creative-studio-/blob/249f3546921db2d709c017f5dee9de4dfd091326/project-brain/STATE.md) and [EVIDENCE](EVIDENCE/INDEX.md).
 
 **1 Dec native human–AI type conflict:** [PR #376](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/376), [RED #46665153505](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46665153505) → [GREEN #46665255341](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46665255341) plus installed GUI and native/source 4/4. Integrated [05cef0bb](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/05cef0bb4a0af594a15d30329c6f407653acc62b), not main. Acceptance OPEN.
 
@@ -58,12 +50,14 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **1 Dec G1 uncertain native write:** [PR #378](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/378) RED #46671544950 → GREEN #46672501745 (3/3 Python); source/native #46672502002 (4/4). Current reviewed A/V pair revoked after unconfirmed native mutation; historical render-time SHA preserved, fresh pair can requalify. Canonical [d8119513](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/d8119513a48ab7e6bb332dcd5a12879c74c85352). Neural/art acceptance OPEN.
 
+**2 Dec candidates — not integrated:** [#379](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/379) duration-aware actual prior A/V sample matching: RED 4, GREEN 3/3, source/native 3/4; 1484 exact-source oracle cases and synthetic FFmpeg decode. [#380](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/380) native transition dependencies: RED 5, GREEN 10/12 jobs observed; 90 exact-source saved-file cases. Pending WAV/source/installed jobs, no neural/art acceptance. See ledger and evidence.
+
 ## Next executable work
 
-G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A–L release OPEN. Inspect source producer/history; qualify source-preserving model-selected native revision, review and finish with existing grants. Offline matched comparison before any separately approved one-use genuine model trial. No private/paid inference or host-selected artistry.
+Refresh exact #379/#380 jobs; integrate only after required GREEN and non-overlap review with expected-head guard. No bypass of pending WAV, native or installed collaboration checks. Then verify canonical combined head. G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A–L release OPEN. Inspect source producer/history; qualify source-preserving model-selected native revision, review and finish with existing grants. Offline matched comparison before any separately approved one-use genuine model trial. No private/paid inference or host-selected artistry.
 
 ## Update protocol
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=c7833115c85d4dbc649adaac5f685b1c94e13593` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=c725dc1f87bb2bbf53f60e0bfa16a41ff712a58c` (Git content ID, not security attestation).
