@@ -607,5 +607,25 @@
     "merged_into_g1": "e0d7369be6a9207eb7ee9bb71b9598243f581395",
     "scope": "Rehash and rights-verify original media after final OTIO link; remove only unchanged newly published candidate on failure; preserve competing edits",
     "limitations": "After-return source mutation, independent security review, real model A/V revision and A-L professional acceptance remain OPEN"
+  },
+  "g1_mlt_final_link_cas_custody_20261201": {
+    "pr": 362,
+    "base": "7ec98c9a2ced9a9277c6e8a5ab3e9fa62a6de80b",
+    "test_only": "d4d2b7a7fe8a72e4876241caf21d0b6844119147",
+    "red_run": {
+      "id": 46569963962,
+      "conclusion": "CANCELLED_SUPERSEDED_NOT_RED_VERIFIED"
+    },
+    "fix": "aa4acbb5def571409779ba23a810b7805f2be3e1",
+    "green_run": {
+      "id": 46570091866,
+      "conclusion": "SUCCESS",
+      "jobs": "4/4",
+      "coverage": "Real physical FFmpeg/MLT source relink and adversarial last-link CAS mutation"
+    },
+    "integrated": "6397258496e2109fbbdf075e0cc4ab2c522cc902",
+    "mechanism": "After exclusive MLT output link, no-follow source SHA and current active MediaVault rights recheck; on failure withdraw only unchanged output owned by operation",
+    "scope": "TECHNICAL_SOURCE_INTEGRITY_ONLY",
+    "open": "After-return mutation, independent security, G1 true neural A/V revision and A-L acceptance"
   }
 }
