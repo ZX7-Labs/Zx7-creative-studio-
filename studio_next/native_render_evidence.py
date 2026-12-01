@@ -359,23 +359,18 @@ def _reviewed_host_render_hashes(events, pair, field, *, distinct=False):
     def is_sha(value):
         return type(value) is str and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
-    # A saved-source digest from before an uncertain native RPC is not
-    # evidence of current edit state. A complete new pair captured AFTER the
-    # last uncertain submission may still qualify; don't permanently poison
-    # later source-bound recovery or silently reuse the old project snapshot.
-    last_uncertain = max((
-        index for index, event in enumerate(events)
-        if type(event) is dict and event.get("kind") in (
-            "native_tool_uncertain_outcome", "native_tool_reported_error")
-    ), default=-1)
+    # Preserve exact historical render-time snapshots for independent
+    # forensics. Current release eligibility is revoked by the separate
+    # reviewed_render_pair gate; a later uncertain write cannot retroactively
+    # alter the previously captured native project bytes.
     captures = {}
-    for index, event in enumerate(events):
+    for event in events:
         if (type(event) is dict and event.get("kind") == "native_tool_result" and
                 event.get("tool") == RENDER_TOOL and
                 event.get("host_application_write_acknowledged") is True):
             dest = event.get(DESTINATION_FIELD)
             if is_sha(dest):
-                captures[dest] = (index, event)
+                captures[dest] = event
 
     shas = []
     for binding in pair:
@@ -383,9 +378,8 @@ def _reviewed_host_render_hashes(events, pair, field, *, distinct=False):
                 is_sha(binding.get("destination_sha256")) and
                 is_sha(binding.get("timeline_sha256"))):
             return None
-        capture_entry = captures.get(binding["destination_sha256"])
-        capture = capture_entry[1] if capture_entry is not None else None
-        if (capture_entry is None or capture_entry[0] <= last_uncertain or
+        capture = captures.get(binding["destination_sha256"])
+        if (capture is None or
                 capture.get(SCOPE_FIELD) != binding["timeline_sha256"] or
                 not is_sha(capture.get(SAVED_RENDER_FIELD)) or
                 not is_sha(capture.get(SAVED_RENDER_OPTIONS_FIELD)) or

@@ -167,6 +167,28 @@ class ReviewedAVPairTests(unittest.TestCase):
                           "tool": "update_text_clip", "no_native_dispatch": True}]
         self.assertIsNotNone(reviewed_render_pair(safe, roles, audiovisual=True))
 
+    def test_fresh_full_review_after_uncertain_native_write_can_requalify(self):
+        # The state machine revokes only CURRENT evidence, not the ability to
+        # recover. A completely new source-bound first/revised pair must
+        # still qualify on fresh destinations after an actual reinspection.
+        original = self.events()
+        revision_roles = {"update_text_clip"}
+        uncertain = {"kind": "native_tool_uncertain_outcome",
+                     "tool": "update_text_clip", "must_reconcile_native_state": True}
+        events = original + [uncertain]
+        self.assertIsNone(reviewed_render_pair(events, revision_roles, audiovisual=True))
+        for item in original:
+            copied = dict(item)
+            if copied.get("native_export_destination_sha256") == "before":
+                copied["native_export_destination_sha256"] = "reconciled-first"
+            elif copied.get("native_export_destination_sha256") == "after":
+                copied["native_export_destination_sha256"] = "reconciled-revised"
+            events.append(copied)
+        current = reviewed_render_pair(events, revision_roles, audiovisual=True)
+        self.assertIsNotNone(current)
+        self.assertEqual([item["destination_sha256"] for item in current],
+                         ["reconciled-first", "reconciled-revised"])
+
     def test_a_failed_later_audio_read_revokes_a_previously_complete_pair(self):
         events = self.events()
         events.append({**events[-1], "kind": "native_read_tool_reported_error"})
@@ -234,16 +256,21 @@ class RenderTimeNativeSourceCustodyTests(unittest.TestCase):
         self.assertIsNone(
             reviewed_native_snapshot_hashes(self.events + [after], self.pair))
 
-    def test_later_uncertain_write_cannot_reuse_prior_snapshot_source_hashes(self):
+    def test_uncertain_write_revokes_current_pair_but_preserves_render_time_forensics(self):
+        # A failed later native write makes the preceding pair NOT CURRENT;
+        # it cannot retroactively alter hash-attested snapshot bytes already
+        # sealed at render time. Preserve both historical native and media
+        # fingerprints for independent failure investigations.
         self.assertEqual(reviewed_native_snapshot_hashes(self.events, self.pair),
                          ["3" * 64, "4" * 64])
         for kind in ("native_tool_uncertain_outcome", "native_tool_reported_error"):
             with self.subTest(kind=kind):
-                pending = self.events + [{"kind": kind, "tool": "update_text_clip",
-                                          "must_reconcile_native_state": True}]
-                self.assertIsNone(reviewed_native_snapshot_hashes(pending, self.pair))
-                self.assertIsNone(reviewed_native_media_hashes(pending, self.pair))
-        # A refused native model action before dispatch did not change source.
+                historical = self.events + [{"kind": kind, "tool": "update_text_clip",
+                                             "must_reconcile_native_state": True}]
+                self.assertEqual(reviewed_native_snapshot_hashes(historical, self.pair),
+                                 ["3" * 64, "4" * 64])
+                self.assertEqual(reviewed_native_media_hashes(historical, self.pair),
+                                 ["6" * 64, "6" * 64])
         safe = self.events + [{"kind": "model_action_rejected",
                                "no_native_dispatch": True}]
         self.assertEqual(reviewed_native_media_hashes(safe, self.pair),
