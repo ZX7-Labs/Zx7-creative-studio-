@@ -24,7 +24,7 @@ Earlier [#46045586986](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/
 
 The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46115838860) **FAILED terminally**. SHA-verified [artifact #15252247480](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46115838860/artifacts/15252247480): real WAV imported, two stale-placement refusals, saved timeline without audio and one 144-frame silent output. Identical verifier arguments and error digest 33 times, zero verified outputs/pairs. One-use trigger retired at [83c4dae3](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/83c4dae3b70861665719956a30f34a5ff7ee4e16), trial history preserved.
 
-**G1 recovery correction, scoped local proof:** exact archived failed bytes and historical error digest reproduced. Typed host feedback now reports required audio absent, offers already-granted recovery reads and stops consecutive unchanged cached failures without another write. Repeating the original expectation 33 times caused one physical decode. Replacing the same path with a fixture-remux of original WAV caused a new decode and passed, with measured peak −15 dBFS. 303/303 pinned MCP, physical, revision fence, controller, gateway and research tests passed; focused suite and live neural evidence remain distinct. Hosted candidate checks pending.
+**G1 recovery (scoped):** Archived failure bytes/digest reproduced; typed host feedback flags missing audio, offers granted recovery READs and suppresses identical repeated probes without writes. 33 probes led to one decode; fixture remux decoded and measured −15 dBFS. 303/303 pinned MCP, physical and controller/gateway tests PASS. Genuine neural review OPEN; full evidence ledger/index.
 
 **29 Nov real-model forensic:** [#46162564227](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46162564227) FAILED at 48 turns: four audible exports, reviewed pairs at turns 29/42 later invalidated; no terminal pair/semantic hearing. [Full evidence](EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md).
 
@@ -32,7 +32,7 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **29 Nov 3D custody:** [raw guard 81606d35](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/81606d35fc823c14c2e8359d1e2c63008b2015cd) and [attested EXR 4923dab6](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/4923dab6fc9881f686abdafdfab07041250ebe70) retain sealed textures, rights, native EXR and grant withdrawal. Original adverse/physical evidence ledger/index; professional acceptance OPEN.
 
-**29 Nov takeover/retest:** Host delivery readiness correctly invalidates after a new edit (RED→GREEN; credential-free provider eligibility). [Real matched trial #46289069035](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46289069035) FAILED: three independently decoded exports had distinct pictures but identical audible PCM; temporary technical pairs at turns 41/47, no finish. Same-track shape insertion displaced source video; pinned native contracts now disclose overwrite/overlay behavior. One-use trigger retired; genuine retest OPEN.
+**29 Nov real G1 trial:** [#46289069035](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46289069035) FAILED: three decoded exports had distinct pictures, identical audible PCM, transient pairs turns 41/47, no terminal finish. Same-track shape inserted over original video; pinned contracts now disclose overlay/overwrite. Retest OPEN.
 
 **Installed CGI/ACES2:** Existing MediaVault/durable graph source producer binds downstream custody; physically rendered 2 textured EXR → ACES2 → 2 decoded 10-bit PQ ProRes frames; installed wheel, 73 tests, repeat/withdrawal guards. Detached GLB textures, standalone EXR and withdrawn grant refused. Professional acceptance OPEN; full receipts ledger/index.
 
@@ -56,6 +56,8 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **1 Dec G1 cross-export review memory:** [PR #377](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/377) [RED #46668544621](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46668544621) → [GREEN #46668723283](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46668723283) 3/3 Python versions, 213/213 tests; [source/native #46668724026](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46668724026) 4/4, 385/385 tests. First and revised A/V model reasons source-bound in bounded private-session memory; no journal/raw replay. Merged [bf913c8d](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/bf913c8d7a10129f04759881b289364428697d69), not main; real neural/art ACCEPTANCE OPEN.
 
+**1 Dec G1 uncertain native write:** [PR #378](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/378) RED #46671544950 → GREEN #46672501745 (3/3 Python); source/native #46672502002 (4/4). Current reviewed A/V pair revoked after unconfirmed native mutation; historical render-time SHA preserved, fresh pair can requalify. Canonical [d8119513](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/d8119513a48ab7e6bb332dcd5a12879c74c85352). Neural/art acceptance OPEN.
+
 ## Next executable work
 
 G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A–L release OPEN. Inspect source producer/history; qualify source-preserving model-selected native revision, review and finish with existing grants. Offline matched comparison before any separately approved one-use genuine model trial. No private/paid inference or host-selected artistry.
@@ -64,4 +66,4 @@ G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=9078da378c4981a7fc88fbf8dcba37eab99d95c2` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=c7833115c85d4dbc649adaac5f685b1c94e13593` (Git content ID, not security attestation).
