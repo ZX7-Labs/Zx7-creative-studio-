@@ -46,7 +46,7 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **1 Dec G1 native mixer:** [PR #358](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/358) integrated into draft at `d62d063` (not main). [RED #46561138455](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46561138455) 2 expected silent/malformed mixer failures; [GREEN #46561830411](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46561830411) 374/374 native tests, 4/4 jobs. Native audio solo, visibility, volume and master source admission now fail closed; only granted Brain mixer edits exposed. No semantic listening/artistic acceptance.
 
-**1 Dec G1 final saved-source custody:** [#359](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/359) integrated at `d0634d8`. [RED #46563719340](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46563719340): 4 false audio approvals; [GREEN #46564202493](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46564202493), [#46564202645](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46564202645): 5/5 tests jobs. Neural/artistic acceptance OPEN.
+**1 Dec G1 final WAV custody:** [#359](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/359) mixer; [#360](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/360) reverse/playback window. RED 4+7 false approvals → GREEN physical and source tests, 5/5 jobs each (exact links in EVIDENCE/INDEX). Both draft-only; real neural/art OPEN.
 
 ## Next executable work
 
@@ -56,4 +56,4 @@ G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=59d44ea03274e7802e9649be4346090105dbd9ef` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=76bac8ec8fc78aab22433974fcd44cdaf4fe9e6d` (Git content ID, not security attestation).
