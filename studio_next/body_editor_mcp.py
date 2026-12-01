@@ -356,6 +356,13 @@ def create_editor_server(client, *, allowed_access=frozenset({"read"}),
                          "frame_seconds", "bins"],
             "additionalProperties": False,
         }
+        # Raw source-bound PCM is an opt-in extension of this existing
+        # model-selected read, never an implicit upload or added native grant.
+        if audio_observer is not None:
+            av_window_schema["properties"]["include_wav"] = {
+                "type": "boolean",
+                "description": "Also return a bounded original WAV excerpt from these verified export bytes, maximum 3 seconds. Requires an audio-capable Brain and separate egress consent.",
+            }
         tools[observed_av_window_name] = types.Tool(
             name=observed_av_window_name,
             description=(
@@ -554,6 +561,9 @@ def create_editor_server(client, *, allowed_access=frozenset({"read"}),
             duration = arguments["duration_seconds"]
             times = arguments["frame_seconds"]
             bins = arguments["bins"]
+            include_wav = arguments.get("include_wav", False)
+            if include_wav and (audio_observer is None or duration > 3.0):
+                return failed("Joint original WAV observation requires installed audio read and a maximum three-second window")
             numeric = (start, duration, *times)
             if (any(type(v) not in (int, float) or not math.isfinite(v)
                     for v in numeric) or type(bins) is not int or
@@ -573,10 +583,14 @@ def create_editor_server(client, *, allowed_access=frozenset({"read"}),
                     envelope = audio_timeline_observer(
                         arguments["path"], verified_sha256=digest,
                         start_seconds=start, duration_seconds=duration, bins=bins)
-                    return frames, envelope
+                    wav_result = (audio_observer(
+                        arguments["path"], verified_sha256=digest,
+                        start_seconds=start, duration_seconds=duration)
+                        if include_wav else None)
+                    return frames, envelope, wav_result
                 async with inspection_capacity:
                     with anyio.CancelScope(shield=True):
-                        frames, envelope = await anyio.to_thread.run_sync(
+                        frames, envelope, wav_result = await anyio.to_thread.run_sync(
                             decode_window, abandon_on_cancel=False)
                 total_bytes = 0
                 for (png, receipt), at in zip(frames, times):
@@ -604,6 +618,29 @@ def create_editor_server(client, *, allowed_access=frozenset({"read"}),
                         not isinstance(envelope.get("intervals"), list) or
                         len(envelope["intervals"]) != bins):
                     raise ValueError("Untrusted or incomplete source-bound A/V envelope")
+                wav_bytes = None
+                wav_receipt = None
+                if include_wav:
+                    if (not isinstance(wav_result, tuple) or len(wav_result) != 2):
+                        raise ValueError("Combined picture and sound decode is incomplete")
+                    wav_bytes, wav_receipt = wav_result
+                    if (not isinstance(wav_bytes, bytes) or
+                            not 44 <= len(wav_bytes) <= 128 * 1024 or
+                            not wav_bytes.startswith(b"RIFF") or wav_bytes[8:12] != b"WAVE" or
+                            not isinstance(wav_receipt, dict) or
+                            wav_receipt.get("kind") !=
+                            "verified_native_editor_bounded_audio_excerpt" or
+                            wav_receipt.get("export_sha256") != digest or
+                            wav_receipt.get("wav_sha256") !=
+                            hashlib.sha256(wav_bytes).hexdigest() or
+                            wav_receipt.get("requested_start_seconds") != start or
+                            wav_receipt.get("requested_duration_seconds") != duration or
+                            type(wav_receipt.get("observed_audio_duration_seconds")) not in
+                            (int, float) or
+                            not 0 < wav_receipt["observed_audio_duration_seconds"] <= duration + 0.05 or
+                            wav_receipt.get("preview_downmixed_and_resampled") is not True or
+                            wav_receipt.get("exact_original_audio_pts_proven") is not False):
+                        raise ValueError("Joint original sound lacks exact physical source and timed custody")
                 combined = {
                     "schema": 1,
                     "kind": "verified_native_editor_targeted_av_window",
@@ -615,6 +652,9 @@ def create_editor_server(client, *, allowed_access=frozenset({"read"}),
                     "sparse_frames_not_continuous_motion": True,
                     "numeric_audio_not_semantic_listening": True,
                     "human_or_artistic_quality_approved": False,
+                    **({"source_bound_wav": wav_receipt,
+                        "joint_picture_and_wav_not_semantic_quality_proof": True}
+                       if include_wav else {}),
                 }
                 return types.CallToolResult(is_error=False, content=[
                     types.TextContent(type="text",
@@ -622,6 +662,9 @@ def create_editor_server(client, *, allowed_access=frozenset({"read"}),
                     *[types.ImageContent(
                         type="image", data=base64.b64encode(png).decode("ascii"),
                         mimeType="image/png") for png, _ in frames],
+                    *([types.AudioContent(
+                        type="audio", data=base64.b64encode(wav_bytes).decode("ascii"),
+                        mimeType="audio/wav")] if include_wav else []),
                 ])
             except (ValueError, OSError, subprocess.SubprocessError) as exc:
                 # Never return partial sensors; a re-verification is needed
