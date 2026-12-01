@@ -408,11 +408,12 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
             "required": ["path"], "additionalProperties": False}
 
         class NativeRead:
-            def __init__(self):
+            def __init__(self, declared_description=description):
                 self.dispatched = []
+                self.description = declared_description
             async def list_tools(self):
                 return SimpleNamespace(tools=[SimpleNamespace(
-                    name=ACTIVE_AV_WINDOW, description=description,
+                    name=ACTIVE_AV_WINDOW, description=self.description,
                     input_schema=schema)])
             async def call_tool(self, name, inputs):
                 self.dispatched.append((name, inputs))
@@ -476,6 +477,26 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
             event["kind"] == "model_action_rejected"
             and event.get("validation_keyword") == "additionalProperties"
             for event in outcome["events"]))
+
+        # Reproduce actual installed-native regression: a legitimate source
+        # can describe the same optional field without an English marker
+        # phrase. Model-only projection must not disable every native action.
+        alternate = (
+            "Read a model-selected verified export window with decoded picture "
+            "samples and numerical audio timeline. Optional include_wav:true "
+            "adds original sound only for a separately consented Brain."
+        )
+        model = Brain()
+        session = NativeRead(alternate)
+        result = await NativeCreativeControl(
+            session, model, max_turns=1,
+            host_tool_access={ACTIVE_AV_WINDOW: "read"}).run("Inspect native audio and video")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        projected = model.context["host_native_tool_contracts"][0]
+        self.assertNotIn("include_wav", projected["input_schema"]["properties"])
+        self.assertNotIn("include_wav", projected["description"])
+        self.assertIn("audio", projected["description"].lower())
+        self.assertEqual(session.dispatched, [])
 
     async def test_audio_rationale_is_bounded_historical_context_not_a_receipt(self):
         audio = wav_bytes()
