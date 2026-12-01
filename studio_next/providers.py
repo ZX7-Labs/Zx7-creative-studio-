@@ -154,6 +154,15 @@ class LocalCreativeModel:
         """
         return type(self) is LocalCreativeModel and type(self.settings) is LocalModelSettings
 
+    @property
+    def uses_local_visual_transport(self) -> bool:
+        """Only the exact reviewed loopback adapter may receive source pictures.
+
+        Inherited transport methods cannot admit remote subclasses; in
+        particular NvidiaCreativeModel uses a credentialed remote dispatcher.
+        """
+        return type(self) is LocalCreativeModel and type(self.settings) is LocalModelSettings
+
     def _open_request(self, payload):
         """Default strictly-local transport; cloud adapters override explicitly."""
         data=json.dumps(payload,ensure_ascii=False).encode("utf-8")

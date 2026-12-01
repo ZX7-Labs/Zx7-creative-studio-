@@ -264,6 +264,79 @@ class Session:
 
 
 class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_visual_only_media_requires_admitted_transport_and_matching_identity(self):
+        """Unknown visual adapters cannot receive rendered bytes by method presence alone."""
+        picture = ("image/png", b"\x89PNG\r\n\x1a\n" + b"owned-original-picture")
+        digest = hashlib.sha256(picture[1]).hexdigest()
+        delivered = []
+
+        class ExternalBrain:
+            def decide(self, context):
+                raise AssertionError("A picture-only inference cannot silently become text")
+            def decide_with_images(self, context, images):
+                delivered.append((context, images))
+                return {"action": "finish", "arguments": {"summary": "Fixture only"},
+                        "reason": "Visual transport tested"}
+
+        async def observe(model, *, sha=digest,
+                          origin="independently_verified_export_frame"):
+            control = NativeCreativeControl(Session(wav_bytes()), model)
+            control._last_images = [picture]
+            control._last_hashes = [sha]
+            control._last_image_provenance = origin
+            try:
+                return await control._infer({"brief": "Inspect owned picture"})
+            finally:
+                self.assertEqual(control._last_images, [])
+                self.assertEqual(control._last_hashes, [])
+
+        for declared in (None, False):
+            with self.subTest(explicit_upload_consent=declared):
+                model = ExternalBrain()
+                if declared is not None:
+                    model.allow_image_upload = declared
+                with self.assertRaisesRegex(NativeCreativeControlError,
+                                            "image|picture|visual"):
+                    await observe(model)
+                self.assertEqual(delivered, [])
+
+        model = ExternalBrain()
+        model.allow_image_upload = True
+        await observe(model)
+        self.assertEqual(len(delivered), 1)
+        self.assertEqual(delivered[0][1], [picture])
+        self.assertEqual(delivered[0][0]["observed_picture_sha256"], [digest])
+        self.assertEqual(delivered[0][0]["native_picture_origin"],
+                         "independently_verified_export_frame")
+
+        for incorrect_hash in ("f" * 64, ""):
+            with self.subTest(bad_image_digest=incorrect_hash):
+                with self.assertRaisesRegex(NativeCreativeControlError,
+                                            "image|picture|visual"):
+                    await observe(model, sha=incorrect_hash)
+        self.assertEqual(len(delivered), 1)
+
+    def test_local_visual_admission_is_exact_loopback_not_inherited_cloud(self):
+        """The local native vision path remains available without cloud consent."""
+        from studio_next.providers import LocalCreativeModel, LocalModelSettings
+        from studio_next.local_native_structured_model import LocalNativeStructuredCreativeModel
+
+        local = LocalCreativeModel(LocalModelSettings(model_id="image-local-only"))
+        structured = LocalNativeStructuredCreativeModel(
+            LocalModelSettings(model_id="image-local-structured"),
+            system_prompt="Inspect native visual evidence")
+        self.assertTrue(NativeCreativeControl(Session(wav_bytes()), local)
+                        ._visual_transport_admitted())
+        self.assertTrue(NativeCreativeControl(Session(wav_bytes()), structured)
+                        ._visual_transport_admitted())
+
+        class Redirected(LocalCreativeModel):
+            def _open_request(self, payload):
+                raise AssertionError("Unknown subclass is not trusted local media transport")
+        redirected = Redirected(LocalModelSettings(model_id="looks-local"))
+        self.assertFalse(NativeCreativeControl(Session(wav_bytes()), redirected)
+                         ._visual_transport_admitted())
+
     async def test_joint_verified_av_inference_preserves_both_media_and_source_identity(self):
         """Only an explicitly compatible Brain can receive both source-bound inputs."""
         picture = ("image/png", b"\x89PNG\r\n\x1a\n" + b"picture")
