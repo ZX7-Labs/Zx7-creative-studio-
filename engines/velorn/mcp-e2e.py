@@ -910,6 +910,12 @@ async def exercise(options):
         from studio_next.native_creative_audit import audit_native_journal, read_native_journal
 
         class AVTransportFixtureModel:
+            # This fixture consumes the physical WAV in-process. Declare
+            # actual audio transport capability and positive test consent;
+            # an unknown Brain must still fail closed before any WAV egress.
+            supports_source_bound_wav_input = True
+            allow_original_audio_upload = True
+
             def __init__(self):
                 self.stage = 0
                 self.actual_frame_hash = None
