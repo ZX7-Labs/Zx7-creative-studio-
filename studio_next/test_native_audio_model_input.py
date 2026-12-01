@@ -656,6 +656,35 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(session.calls, 2)
             self.assertFalse(result["artistic_quality_independently_approved"])
 
+    async def test_unknown_original_wav_adapter_requires_positive_transport_authority(self):
+        """Standalone WAV must not reach an unknown or explicitly denied adapter."""
+        audio = ("audio/wav", wav_bytes())
+        valid_receipt = receipt(audio[1])
+        requests = []
+
+        class UnknownSoundBrain:
+            supports_source_bound_wav_input = True
+            def decide(self, context):
+                raise AssertionError("There is no fallback to text inference")
+            def decide_with_audio(self, context, sounds):
+                requests.append(sounds)
+                return {"action": "finish", "arguments": {"summary": "No right to hear"},
+                        "reason": "Unsafe fixture"}
+
+        for policy in ({}, {"allow_original_audio_upload": False}):
+            with self.subTest(policy=policy):
+                brain = UnknownSoundBrain()
+                for key, value in policy.items():
+                    setattr(brain, key, value)
+                controller = NativeCreativeControl(Session(audio[1]), brain)
+                controller._last_audio = [audio]
+                controller._last_audio_evidence = valid_receipt
+                with self.assertRaisesRegex(
+                        NativeCreativeControlError, "Real audio requires"):
+                    await controller._infer({"brief": "No implicit permission for original WAV"})
+                self.assertEqual(controller._last_audio, [])
+                self.assertEqual(requests, [])
+
     async def test_audio_reaches_next_model_turn_with_sha_bound_custody(self):
         audio=wav_bytes()
         model=ScriptedAudioModel()
