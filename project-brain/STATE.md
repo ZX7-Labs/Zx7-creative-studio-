@@ -46,7 +46,9 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **1 Dec G1 native mixer:** [PR #358](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/358) integrated into draft at `d62d063` (not main). [RED #46561138455](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46561138455) 2 expected silent/malformed mixer failures; [GREEN #46561830411](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46561830411) 374/374 native tests, 4/4 jobs. Native audio solo, visibility, volume and master source admission now fail closed; only granted Brain mixer edits exposed. No semantic listening/artistic acceptance.
 
-**1 Dec G1 final WAV custody:** [#359](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/359) mixer; [#360](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/360) reverse/playback window. RED 4+7 false approvals → GREEN physical and source tests, 5/5 jobs each (exact links in EVIDENCE/INDEX). Both draft-only; real neural/art OPEN.
+**1 Dec WAV:** #359/#360 source mixer/playback 5/5 CI each; neural/art OPEN.
+
+**1 Dec scene:** #363 RED #46573844051 → real installed GUI #46573942672 2/2 and source #46573942629 4/4 GREEN. SHA-verified Electron version replaces unstable headless launch; actual GUI/save/reopen retained.
 
 ## Next executable work
 
@@ -56,4 +58,4 @@ G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=c84468af2facf8644909a699ef412a7f96ef55cc` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=3ca2513fc7eb928bf61f2a989b4835f872efa4bb` (Git content ID, not security attestation).
