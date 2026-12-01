@@ -3185,24 +3185,30 @@ class NativeCreativeControl:
                 if (native_name == RENDER_TOOL and
                         self._capture_render_project is not None and
                         self._requires_av_review and
-                        args["inputs"].get("previewOnly") is not True and
+                        args["inputs"].get("previewOnly") is not True):
+                    audio_state = "unconfirmed"
+                    # Missing READ grant or a mismatched native input schema
+                    # cannot silently disable required audio admission.
+                    # No additional access, model action or source mutation.
+                    can_observe_audio = (
+                        self.host_tool_access is not None and
                         self.host_tool_access.get("get_timeline") == "read" and
                         "get_timeline" in validators and
                         validators["get_timeline"].is_valid({
-                            "includeClips": True, "limit": 1000})):
-                    audio_state = "unconfirmed"
-                    try:
-                        inspected_audio = await self._host_preflight_read(
-                            "get_timeline", {"includeClips": True, "limit": 1000})
-                        if not _native_mcp_error_status(inspected_audio):
-                            audio_texts, audio_images, audio_binary = _native_content(inspected_audio)
-                            if not audio_images and not audio_binary:
-                                audio_state = _native_source_audio_preexport_state(
-                                    audio_texts,
-                                    active_timeline_id=self._trusted_project_active_timeline_id(),
-                                    export_inputs=args["inputs"])
-                    except (NativeCreativeControlError, ValueError, OSError):
-                        pass
+                            "includeClips": True, "limit": 1000}))
+                    if can_observe_audio:
+                        try:
+                            inspected_audio = await self._host_preflight_read(
+                                "get_timeline", {"includeClips": True, "limit": 1000})
+                            if not _native_mcp_error_status(inspected_audio):
+                                audio_texts, audio_images, audio_binary = _native_content(inspected_audio)
+                                if not audio_images and not audio_binary:
+                                    audio_state = _native_source_audio_preexport_state(
+                                        audio_texts,
+                                        active_timeline_id=self._trusted_project_active_timeline_id(),
+                                        export_inputs=args["inputs"])
+                        except (NativeCreativeControlError, ValueError, OSError):
+                            pass
                     if audio_state != "present":
                         keyword = {
                             "missing": "native_export_source_audio_missing",

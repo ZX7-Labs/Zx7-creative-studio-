@@ -437,3 +437,61 @@ class SourceAudioAdmissionIntegrationTests(unittest.IsolatedAsyncioTestCase):
         feedback = control._last_preflight_feedback
         self.assertIs(feedback["model_can_choose_range_or_audio_edit"], True)
         self.assertIs(feedback["model_must_choose_audio_placement_and_save"], False)
+
+    async def test_strict_export_fails_closed_without_source_timeline_read_grant_or_schema(self):
+        """Unknown current sound can never become permission for an MP4 write."""
+        from studio_next.test_native_creative_control import (
+            FakeSession, ScriptedModel, decision,
+        )
+        for missing_grant in (True, False):
+            with self.subTest(missing_grant=missing_grant):
+                session = FakeSession()
+                session.tools.extend(SimpleNamespace(
+                    name=name, description=name,
+                    input_schema={"type": "object", "properties": {
+                        "previewOnly": {"type": "boolean"}}})
+                    for name in ("get_project", "save_project", "export_timeline",
+                                 TIMED_FRAMES, AUDIO_ENVELOPE))
+                session.tools[0].input_schema["properties"]["limit"] = {
+                    "type": "integer"}
+                if not missing_grant:
+                    session.tools[0].input_schema["properties"]["includeClips"] = {
+                        "type": "string"}
+                async def native_call(name, inputs):
+                    session.calls.append((name, inputs))
+                    if name == "get_project":
+                        value = {"mcp": {"hasProject": True},
+                                 "project": {"currentTimelineId": "timeline-native",
+                                             "assetCount": 2},
+                                 "currentTimeline": {"id": "timeline-native",
+                                                     "clipCount": 2},
+                                 "assetCount": 2}
+                    elif name == "get_timeline":
+                        raise AssertionError("Unavailable source read must never dispatch")
+                    elif name == "export_timeline":
+                        raise AssertionError("No unconfirmed-audio export can dispatch")
+                    else:
+                        value = {"success": True}
+                    return SimpleNamespace(is_error=False, content=[
+                        SimpleNamespace(type="text", text=json.dumps(value))])
+                session.call_tool = native_call
+                writes = {"save_project", "export_timeline", "update_text_clip"}
+                grants = {tool.name: ("write" if tool.name in writes else "read")
+                          for tool in session.tools}
+                if missing_grant:
+                    del grants["get_timeline"]
+                model = ScriptedModel([decision("invoke", tool="export_timeline",
+                                                inputs={"previewOnly": False})])
+                control = NativeCreativeControl(
+                    session, model, max_turns=1, host_tool_access=grants,
+                    required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+                    host_content_revision_tools=("update_text_clip",),
+                    host_capture_render_project=lambda *_: (
+                        "a"*64, "b"*64, "c"*64))
+                with patch.object(NativeCreativeControl,
+                                  "_source_bound_render_save_current", return_value=True):
+                    result = await control.run("Do not export when native sound cannot be read")
+                self.assertFalse(any(name == "export_timeline" for name, _ in session.calls))
+                self.assertTrue(any(
+                    e.get("validation_keyword") == "native_export_source_audio_unconfirmed"
+                    for e in result["events"]))
