@@ -916,19 +916,48 @@ def _native_source_audio_preexport_state(
             # Work-area/other source selections need verified native bounds.
             # An audio clip somewhere on the timeline is not enough.
             return "unconfirmed"
+    # Pinned Velorn b3c02adb: audioTrackAudibility.js applies track
+    # visible/solo/mute to every preview and export; track/master volume 0
+    # silences actual samples. These are READ observations, never permission
+    # to change mixer state or infer that a real listener heard anything.
+    master = timeline.get("masterAudio")
+    if master is not None:
+        if (type(master) is not dict or
+                type(master.get("volume")) not in (int, float) or
+                not math.isfinite(master["volume"]) or
+                not 0 <= master["volume"] <= 200):
+            return "unconfirmed"
+    master_silenced = master is not None and master["volume"] == 0
+
     def identity(value):
         return (type(value) is str and 1 <= len(value) <= 128 and
                 value == value.strip() and all(ord(c) >= 32 for c in value))
-    track_ids, active_audio = set(), set()
+    track_ids, unmuted_audio, solo_audio = set(), {}, set()
     for track in tracks:
         if (type(track) is not dict or not identity(track.get("id")) or
                 track["id"] in track_ids or track.get("type") not in ("video", "audio") or
-                type(track.get("muted", False)) is not bool):
+                type(track.get("muted", False)) is not bool or
+                type(track.get("solo", False)) is not bool or
+                type(track.get("visible", True)) is not bool):
             return "unconfirmed"
         track_ids.add(track["id"])
-        if track["type"] == "audio" and track.get("muted") is not True:
-            active_audio.add(track["id"])
+        if track["type"] == "audio":
+            volume = track.get("volume", 100)  # native snapshot defaults to unity
+            if (type(volume) not in (int, float) or
+                    not math.isfinite(volume) or not 0 <= volume <= 200):
+                return "unconfirmed"
+            if track.get("solo") is True:
+                solo_audio.add(track["id"])
+            if track.get("muted") is not True:
+                unmuted_audio[track["id"]] = track
+    active_audio = {
+        identity for identity, track in unmuted_audio.items()
+        if (not master_silenced and track.get("visible") is not False and
+            track.get("volume", 100) > 0 and
+            (not solo_audio or track.get("solo") is True))
+    }
     found = False
+    mixer_silenced = False
     audio_outside_window = False
     clip_ids = set()
     for clip in clips:
@@ -948,15 +977,20 @@ def _native_source_audio_preexport_state(
                 not math.isfinite(clip["duration"]) or
                 clip["startTime"] < 0 or clip["duration"] <= 0):
             return "unconfirmed"
-        if clip["trackId"] in active_audio and clip.get("enabled") is not False:
-            if (selected_window is None or
-                    (clip["startTime"] < selected_window[1] and
-                     clip["startTime"] + clip["duration"] > selected_window[0])):
+        if clip["trackId"] in unmuted_audio and clip.get("enabled") is not False:
+            overlap = (selected_window is None or
+                       (clip["startTime"] < selected_window[1] and
+                        clip["startTime"] + clip["duration"] > selected_window[0]))
+            if not overlap:
+                audio_outside_window = True
+            elif clip["trackId"] in active_audio:
                 found = True
             else:
-                audio_outside_window = True
+                mixer_silenced = True
     if found:
         return "present"
+    if mixer_silenced:
+        return "mixer_silenced"
     return "outside_export_window" if audio_outside_window else "missing"
 
 
@@ -2231,6 +2265,7 @@ class NativeCreativeControl:
                     "native_export_source_audio_missing",
                     "native_export_source_audio_unconfirmed",
                     "native_export_source_audio_outside_export_window",
+                    "native_export_source_audio_mixer_silenced",
                     "native_export_delivery_audio_disabled")
                 if (self.catalog_mode == "indexed" and
                         (missing_audio_recovery or feedback.get("rejection_code") in
@@ -3236,6 +3271,8 @@ class NativeCreativeControl:
                                 "native_export_source_audio_outside_export_window",
                             "delivery_audio_disabled":
                                 "native_export_delivery_audio_disabled",
+                            "mixer_silenced":
+                                "native_export_source_audio_mixer_silenced",
                         }.get(audio_state, "native_export_source_audio_unconfirmed")
                         self._last_preflight_feedback = {
                             "tool": native_name, "validation_keyword": keyword,
@@ -3248,6 +3285,12 @@ class NativeCreativeControl:
                                 audio_state == "outside_export_window"),
                             "model_can_choose_audio_enabled_export": (
                                 audio_state == "delivery_audio_disabled"),
+                            "model_can_choose_granted_mixer_edit": (
+                                audio_state == "mixer_silenced" and
+                                any(self.host_tool_access is not None and
+                                    self.host_tool_access.get(tool) == "write" and
+                                    tool in validators
+                                    for tool in ("update_track", "set_master_audio"))),
                             "no_automatic_source_insertion": True,
                             "no_native_dispatch": True}
                         self._append({"kind": "model_action_rejected", "turn": turn,
