@@ -195,6 +195,31 @@ class VerifiedProfessionalRelinkTests(unittest.TestCase):
         self.assertFalse(self.relinked.exists())
 
 
+    def test_original_media_swapped_at_final_publish_is_not_accepted(self):
+        """Last-instant source mutation must not leave a false verified edit."""
+        from studio_next import body_asset_links as links
+
+        media = self.new / "projects" / "editorial" / self.original_video.name
+        source_before = media.read_bytes()
+        native_link = os.link
+        changed = False
+
+        def swap_as_link_is_published(private, public, *args, **kwargs):
+            nonlocal changed
+            result = native_link(private, public, *args, **kwargs)
+            if Path(public) == self.relinked:
+                media.write_bytes(bytes([source_before[0] ^ 1]) + source_before[1:])
+                self.assertEqual(media.stat().st_size, len(source_before))
+                changed = True
+            return result
+
+        with patch.object(links.os, "link", side_effect=swap_as_link_is_published):
+            with self.assertRaisesRegex(RuntimeError, "media changed at publication"):
+                self.run_relink()
+        self.assertTrue(changed)
+        self.assertFalse(self.relinked.exists())
+        self.assertEqual(sha256_file(self.source), self.sha_before)
+
     def test_media_substituted_during_native_relink_write_is_not_published(self):
         """A same-size source swap after initial SHA admission must not ship."""
         writer = otio.adapters.write_to_file
