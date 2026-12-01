@@ -39,6 +39,8 @@ jobs:
           node-version: '22'
       - name: Verify candidate installer syntax before installing anything
         run: bash -n scripts/install-zx7-linux.sh
+      - name: Regress installed Electron identity proof without skipping real GUI
+        run: python -m unittest scripts.test_native_scene_ci_gate -v
       - name: Verify pinned scene and save-authoritative descendant without installation
         run: |
           set -euo pipefail
