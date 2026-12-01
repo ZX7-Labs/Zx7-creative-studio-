@@ -248,14 +248,52 @@ def relink_verified_otio(source,workspace,old_workspace,output):
                     root,list(relative.parts),source_bytes)!=expected_sha:
                 raise RuntimeError("Original media changed during relocation")
             _original_custody_for(current,root,expected_sha,rights)
-        # Lexical link creation is atomic, unlike overwriting a pre-existing
-        # accepted director cut with os.replace.
-        os.link(temporary,destination,follow_symlinks=False)
-        with destination.open("rb") as new_file:
-            os.fsync(new_file.fileno())
-        directory_fd=os.open(destination.parent,os.O_RDONLY|os.O_DIRECTORY)
-        try:os.fsync(directory_fd)
-        finally:os.close(directory_fd)
+        # Lexical link creation is atomic, unlike replacing a competing
+        # director cut. Source validation itself is NOT atomic with the link:
+        # the restored media can still change in the final syscall window.
+        # Recheck its physical bytes/rights after linking, before success.
+        # On failure withdraw ONLY our unchanged newly created OTIO inode.
+        staged_digest=sha256_file(temporary)
+        linked_by_this_call=False
+        try:
+            os.link(temporary,destination,follow_symlinks=False)
+            linked_by_this_call=True
+            for (relative,expected_sha,rights),source_bytes in verified_media.items():
+                current=_inside(root,root/relative)
+                if _sha256_beneath_directory(
+                        root,list(relative.parts),source_bytes)!=expected_sha:
+                    raise RuntimeError("Original media changed at publication")
+                _original_custody_for(current,root,expected_sha,rights)
+            if sha256_file(original)!=original_sha:
+                raise RuntimeError("Original artistic timeline changed at publication")
+            if sha256_file(report_file)!=report_sha:
+                raise RuntimeError("Verified relocation identity changed at publication")
+            with destination.open("rb") as new_file:
+                os.fsync(new_file.fileno())
+            directory_fd=os.open(destination.parent,os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        except Exception:
+            if linked_by_this_call:
+                try:
+                    # Never erase a human/other-process revision or a
+                    # different competing editor's output on rollback.
+                    if (not os.path.samefile(temporary,destination) or
+                            sha256_file(temporary)!=staged_digest):
+                        raise RuntimeError(
+                            "Unverified relink was concurrently edited; manual review required")
+                    destination.unlink()
+                    directory_fd=os.open(destination.parent,os.O_RDONLY|os.O_DIRECTORY)
+                    try:
+                        os.fsync(directory_fd)
+                    finally:
+                        os.close(directory_fd)
+                except OSError as exc:
+                    raise RuntimeError(
+                        "Failed to withdraw unverified relink; manual review required") from exc
+            raise
     finally:
         temporary.unlink(missing_ok=True)
     return {
