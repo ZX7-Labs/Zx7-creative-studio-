@@ -165,6 +165,18 @@ def _reviewed_render_pair_state(events, revision_tools, *, audiovisual=False):
     last_review = before_revision = pair = comparison = None
     for event in events:
         tool, path = event.get("tool"), event.get(DESTINATION_FIELD)
+        if event.get("kind") in ("native_tool_uncertain_outcome",
+                                 "native_tool_reported_error"):
+            # A submitted native write may have changed the editable project
+            # even when its RPC/application acknowledgement is missing. Prior
+            # saved renders and observations are HISTORICAL until fresh native
+            # reconciliation; no model assertion or retry can retain them.
+            # Native pre-dispatch rejection has a separate, safe event kind.
+            rendered.clear()
+            verified.clear()
+            av_reviews.clear()
+            last_review = before_revision = pair = comparison = None
+            continue
         if event.get("kind") == "native_read_tool_reported_error":
             # A failed trusted verifier/decoder observation contradicts any
             # older acceptance of this destination until fresh evidence is
@@ -347,14 +359,23 @@ def _reviewed_host_render_hashes(events, pair, field, *, distinct=False):
     def is_sha(value):
         return type(value) is str and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
+    # A saved-source digest from before an uncertain native RPC is not
+    # evidence of current edit state. A complete new pair captured AFTER the
+    # last uncertain submission may still qualify; don't permanently poison
+    # later source-bound recovery or silently reuse the old project snapshot.
+    last_uncertain = max((
+        index for index, event in enumerate(events)
+        if type(event) is dict and event.get("kind") in (
+            "native_tool_uncertain_outcome", "native_tool_reported_error")
+    ), default=-1)
     captures = {}
-    for event in events:
+    for index, event in enumerate(events):
         if (type(event) is dict and event.get("kind") == "native_tool_result" and
                 event.get("tool") == RENDER_TOOL and
                 event.get("host_application_write_acknowledged") is True):
             dest = event.get(DESTINATION_FIELD)
             if is_sha(dest):
-                captures[dest] = event
+                captures[dest] = (index, event)
 
     shas = []
     for binding in pair:
@@ -362,8 +383,9 @@ def _reviewed_host_render_hashes(events, pair, field, *, distinct=False):
                 is_sha(binding.get("destination_sha256")) and
                 is_sha(binding.get("timeline_sha256"))):
             return None
-        capture = captures.get(binding["destination_sha256"])
-        if (capture is None or
+        capture_entry = captures.get(binding["destination_sha256"])
+        capture = capture_entry[1] if capture_entry is not None else None
+        if (capture_entry is None or capture_entry[0] <= last_uncertain or
                 capture.get(SCOPE_FIELD) != binding["timeline_sha256"] or
                 not is_sha(capture.get(SAVED_RENDER_FIELD)) or
                 not is_sha(capture.get(SAVED_RENDER_OPTIONS_FIELD)) or
