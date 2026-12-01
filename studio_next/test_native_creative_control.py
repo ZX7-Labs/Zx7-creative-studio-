@@ -19,6 +19,9 @@ from studio_next.native_creative_control import (
 
 
 class ScriptedModel:
+    # In-process scripted fixture has explicit positive image transport admission.
+    # This is not permission for a hosted or unknown production model.
+    allow_image_upload = True
     settings = SimpleNamespace(model_id="scripted-fixture-NOT-A-REAL-MODEL")
 
     def __init__(self, actions):
