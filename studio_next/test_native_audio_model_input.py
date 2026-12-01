@@ -271,6 +271,8 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
         delivered = []
 
         class ExternalBrain:
+            def decide(self, context):
+                raise AssertionError("A picture-only inference cannot silently become text")
             def decide_with_images(self, context, images):
                 delivered.append((context, images))
                 return {"action": "finish", "arguments": {"summary": "Fixture only"},
@@ -321,7 +323,8 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
 
         local = LocalCreativeModel(LocalModelSettings(model_id="image-local-only"))
         structured = LocalNativeStructuredCreativeModel(
-            LocalModelSettings(model_id="image-local-structured"))
+            LocalModelSettings(model_id="image-local-structured"),
+            system_prompt="Inspect native visual evidence")
         self.assertTrue(NativeCreativeControl(Session(wav_bytes()), local)
                         ._visual_transport_admitted())
         self.assertTrue(NativeCreativeControl(Session(wav_bytes()), structured)
