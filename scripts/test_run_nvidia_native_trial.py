@@ -1098,6 +1098,71 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             self.assertEqual(result["verified_source_backed_audio_clips"], 1)
             self.assertEqual(result["verified_source_backed_video_clips"], 1)
             self.assertFalse(result["artistic_quality_approved"])
+            # Native Velorn's exported mix uses visibility, audio solo,
+            # track faders and master fader in addition to stored clip
+            # presence. Real physical source custody must reject a silent
+            # original even if a different soundtrack later makes the MP4
+            # audible. The existing controller pre-export check already
+            # applies these rules; the independent saved-project evaluator
+            # must not contradict it.
+            original_timeline = base["timelines"][0]
+            original_tracks = original_timeline["tracks"]
+            for change in (
+                {"volume": 0},
+                {"visible": False},
+                {"solo": False, "volume": 0},
+            ):
+                with self.subTest(source_track=change):
+                    tracks = [original_tracks[0],
+                              {**original_tracks[1], **change}]
+                    with self.assertRaisesRegex(
+                            ValueError, "source-backed audible clip"):
+                        run({**base, "timelines": [
+                            {**original_timeline, "tracks": tracks}]})
+
+            # Soloing another empty audio track suppresses the original,
+            # even if that soloed track is itself muted. Solo on the actual
+            # original track or on a video track does not silence it.
+            other_audio = {"id": "other-audio", "type": "audio",
+                           "solo": True, "muted": True, "volume": 100}
+            with self.assertRaisesRegex(ValueError, "source-backed audible clip"):
+                run({**base, "timelines": [
+                    {**original_timeline, "tracks": [*original_tracks, other_audio]}]})
+            for tracks in (
+                [original_tracks[0], {**original_tracks[1], "solo": True},
+                 other_audio],
+                [{**original_tracks[0], "solo": True}, original_tracks[1]],
+            ):
+                self.assertEqual(run({**base, "timelines": [
+                    {**original_timeline, "tracks": tracks}]})[
+                        "verified_source_backed_audio_clips"], 1)
+            with self.assertRaisesRegex(ValueError, "source-backed audible clip"):
+                run({**base, "timelines": [
+                    {**original_timeline, "masterAudio": {"volume": 0}}]})
+
+            # Do not interpret bool/string, NaN/Inf or out-of-range
+            # mixer readings as permission to certify source audio.
+            for bad in (False, "100", float("nan"), float("inf"), -1, 201):
+                with self.subTest(track_volume=repr(bad)):
+                    with self.assertRaisesRegex(ValueError, "mixer"):
+                        run({**base, "timelines": [{
+                            **original_timeline,
+                            "tracks": [original_tracks[0],
+                                       {**original_tracks[1], "volume": bad}]}]})
+            for bad in (0, "false", None):
+                with self.subTest(track_solo=repr(bad)):
+                    with self.assertRaisesRegex(ValueError, "mixer"):
+                        run({**base, "timelines": [{
+                            **original_timeline,
+                            "tracks": [original_tracks[0],
+                                       {**original_tracks[1], "solo": bad}]}]})
+            for bad in (False, "0", float("nan"), 201):
+                with self.subTest(master_volume=repr(bad)):
+                    with self.assertRaisesRegex(ValueError, "mixer"):
+                        run({**base, "timelines": [
+                            {**original_timeline,
+                             "masterAudio": {"volume": bad}}]})
+
             for change in (
                 [{"id": "track-video", "type": "video"},
                  {"id": "track-audio", "type": "audio", "muted": True}],
