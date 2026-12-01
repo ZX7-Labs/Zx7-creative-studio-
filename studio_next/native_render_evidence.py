@@ -165,6 +165,18 @@ def _reviewed_render_pair_state(events, revision_tools, *, audiovisual=False):
     last_review = before_revision = pair = comparison = None
     for event in events:
         tool, path = event.get("tool"), event.get(DESTINATION_FIELD)
+        if event.get("kind") in ("native_tool_uncertain_outcome",
+                                 "native_tool_reported_error"):
+            # A submitted native write may have changed the editable project
+            # even when its RPC/application acknowledgement is missing. Prior
+            # saved renders and observations are HISTORICAL until fresh native
+            # reconciliation; no model assertion or retry can retain them.
+            # Native pre-dispatch rejection has a separate, safe event kind.
+            rendered.clear()
+            verified.clear()
+            av_reviews.clear()
+            last_review = before_revision = pair = comparison = None
+            continue
         if event.get("kind") == "native_read_tool_reported_error":
             # A failed trusted verifier/decoder observation contradicts any
             # older acceptance of this destination until fresh evidence is
@@ -347,6 +359,10 @@ def _reviewed_host_render_hashes(events, pair, field, *, distinct=False):
     def is_sha(value):
         return type(value) is str and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
+    # Preserve exact historical render-time snapshots for independent
+    # forensics. Current release eligibility is revoked by the separate
+    # reviewed_render_pair gate; a later uncertain write cannot retroactively
+    # alter the previously captured native project bytes.
     captures = {}
     for event in events:
         if (type(event) is dict and event.get("kind") == "native_tool_result" and

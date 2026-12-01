@@ -144,6 +144,51 @@ class ReviewedAVPairTests(unittest.TestCase):
         ):
             self.assertFalse(reviewed_av_duplicate_export(changed, revisions))
 
+    def test_uncertain_native_mutation_cannot_leave_reviewed_av_pair_current(self):
+        from studio_next.native_render_evidence import reviewed_av_comparison
+        events = self.events()
+        roles = {"update_text_clip"}
+        self.assertIsNotNone(reviewed_render_pair(events, roles, audiovisual=True))
+        self.assertIsNotNone(reviewed_av_comparison(events, roles))
+        # Actual native controller can terminate after an unconfirmed write,
+        # or a failed application RPC with reconciliation mandatory. A previous
+        # two-export result is now historical, NOT current release evidence.
+        for kind in ("native_tool_uncertain_outcome",
+                     "native_tool_reported_error"):
+            with self.subTest(kind=kind):
+                changed = events + [{"kind": kind, "tool": "update_text_clip",
+                                     "must_reconcile_native_state": True,
+                                     "no_automatic_retry": True}]
+                self.assertIsNone(reviewed_render_pair(changed, roles, audiovisual=True))
+                self.assertIsNone(reviewed_render_pair(changed, roles))
+                self.assertIsNone(reviewed_av_comparison(changed, roles))
+        # A known pre-dispatch schema refusal has no native side effect.
+        safe = events + [{"kind": "model_action_rejected",
+                          "tool": "update_text_clip", "no_native_dispatch": True}]
+        self.assertIsNotNone(reviewed_render_pair(safe, roles, audiovisual=True))
+
+    def test_fresh_full_review_after_uncertain_native_write_can_requalify(self):
+        # The state machine revokes only CURRENT evidence, not the ability to
+        # recover. A completely new source-bound first/revised pair must
+        # still qualify on fresh destinations after an actual reinspection.
+        original = self.events()
+        revision_roles = {"update_text_clip"}
+        uncertain = {"kind": "native_tool_uncertain_outcome",
+                     "tool": "update_text_clip", "must_reconcile_native_state": True}
+        events = original + [uncertain]
+        self.assertIsNone(reviewed_render_pair(events, revision_roles, audiovisual=True))
+        for item in original:
+            copied = dict(item)
+            if copied.get("native_export_destination_sha256") == "before":
+                copied["native_export_destination_sha256"] = "reconciled-first"
+            elif copied.get("native_export_destination_sha256") == "after":
+                copied["native_export_destination_sha256"] = "reconciled-revised"
+            events.append(copied)
+        current = reviewed_render_pair(events, revision_roles, audiovisual=True)
+        self.assertIsNotNone(current)
+        self.assertEqual([item["destination_sha256"] for item in current],
+                         ["reconciled-first", "reconciled-revised"])
+
     def test_a_failed_later_audio_read_revokes_a_previously_complete_pair(self):
         events = self.events()
         events.append({**events[-1], "kind": "native_read_tool_reported_error"})
@@ -210,6 +255,26 @@ class RenderTimeNativeSourceCustodyTests(unittest.TestCase):
         after.pop("native_render_saved_project_sha256")
         self.assertIsNone(
             reviewed_native_snapshot_hashes(self.events + [after], self.pair))
+
+    def test_uncertain_write_revokes_current_pair_but_preserves_render_time_forensics(self):
+        # A failed later native write makes the preceding pair NOT CURRENT;
+        # it cannot retroactively alter hash-attested snapshot bytes already
+        # sealed at render time. Preserve both historical native and media
+        # fingerprints for independent failure investigations.
+        self.assertEqual(reviewed_native_snapshot_hashes(self.events, self.pair),
+                         ["3" * 64, "4" * 64])
+        for kind in ("native_tool_uncertain_outcome", "native_tool_reported_error"):
+            with self.subTest(kind=kind):
+                historical = self.events + [{"kind": kind, "tool": "update_text_clip",
+                                             "must_reconcile_native_state": True}]
+                self.assertEqual(reviewed_native_snapshot_hashes(historical, self.pair),
+                                 ["3" * 64, "4" * 64])
+                self.assertEqual(reviewed_native_media_hashes(historical, self.pair),
+                                 ["6" * 64, "6" * 64])
+        safe = self.events + [{"kind": "model_action_rejected",
+                               "no_native_dispatch": True}]
+        self.assertEqual(reviewed_native_media_hashes(safe, self.pair),
+                         ["6" * 64, "6" * 64])
 
     def test_wrong_pair_shape_is_not_treated_as_success(self):
         for pair in (None, [], self.pair[:1],
