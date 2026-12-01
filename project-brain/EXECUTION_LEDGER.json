@@ -1341,49 +1341,11 @@
   "native": "Physical Blender/OpenEXR textured custody, reopen and withdrawal test passed locally on exact parent. The hosted installed suite skipped that EXR test.",
   "remaining": "GLB, historical grants, motion/history/backup."
  },
- "g1_delivery_decision_takeover_20261129": {
-  "details_prior": "9f87316c7d5fbf69b1a9e4092e651c9681f75b72",
-  "source_guard": {
-   "source": "9f87316c7d5fbf69b1a9e4092e651c9681f75b72",
-   "proof": "30/30 technical workflows; offline overlap regression. Guard not exercised by the live trial."
-  },
-  "trial": {
-   "run_id": 46299877873,
-   "artifact": 15325199171,
-   "sha256": "aea924caebc11a6aa1a763e92220aac02f2e9fe94e5e6b58dab5af4dcf4248be",
-   "status": "FAILED_MODEL_DECISION_TURN_25",
-   "observed": "Truncations at 21, 22 and 25. Saved original A/V and one conforming audible 144-frame export; no reviewed pair or finish.",
-   "retired_trigger_commit": "3c57f630527341143b433c104e842419332194a5"
-  },
-  "report_fix": "30/30 trial-harness tests. Archived failure replay with relocated native references preserves physical evidence and still fails.",
-  "transport_fix": "On both truncation corrections HTTP serialization overwrote none with low. Credential-free serialized requests reproduced both failures and now preserve the exact Super VL override. 265 scoped tests pass. Matched live retest #46340085409 exhausted the host wall-time limit."
- },
- "installed_cgi_to_aces2_custody": {
-  "scope": "Installed local Brain gateway issues exact derived source IDs from the existing durable CGI/ACES2 graph.",
-  "proof": "Actual two textured EXR frames to 10-bit PQ ProRes; unchanged repeat, denied reuse after texture grant withdrawal, unchanged old bytes.",
-  "tests": "73 scoped source tests; same physical chain passed from a separately installed wheel.",
-  "glb": "Vault/Blender reject detached GLB textures. Physical embedded GLB MP4 passed. Exact attested GLB now passes two-frame Cycles EXR via CGI. Raw path and withdrawn grant refused."
- },
- "g1_wire_recovery_host_timeout_20261130": {
-  "run_id": 46340085409,
-  "source": "6b4e7eca25c5404f40e20cb88a5ab78dcfa5f209",
-  "terminal": "FAILED_HOST_WALL_TIME_LIMIT",
-  "last_recorded_turn": 28,
-  "artifact": {
-   "id": 15342806430,
-   "sha256": "810a9b6fceef646347a26f18e4e0e5a76717bb61c81e1cf1f17a7b6be6c5664c"
-  },
-  "physical": "Previously independently decoded one 6-second 640x360 H.264 export with 144 frames and an AAC stream. Original picture and audio custody hashes matched. No final reviewed revision pair.",
-  "candidate": "Keep the client streams and physical report after timeout, recording an incomplete export separately and preserving failure. Replace a duplicate provider context field only when one identical complete native-read cache entry is present.",
-  "verification": "Candidate-specific offline CI pending. Genuine creative acceptance remains open."
- },
+ "g1_delivery_decision_takeover_20261129": {"details_prior":"9f87316c7d5fbf69b1a9e4092e651c9681f75b72","source_guard":{"source":"9f87316c7d5fbf69b1a9e4092e651c9681f75b72","proof":"30/30 technical workflows; offline overlap regression. Guard not exercised by the live trial."},"trial":{"run_id":46299877873,"artifact":15325199171,"sha256":"aea924caebc11a6aa1a763e92220aac02f2e9fe94e5e6b58dab5af4dcf4248be","status":"FAILED_MODEL_DECISION_TURN_25","observed":"Truncations at 21, 22 and 25. Saved original A/V and one conforming audible 144-frame export; no reviewed pair or finish.","retired_trigger_commit":"3c57f630527341143b433c104e842419332194a5"},"report_fix":"30/30 trial-harness tests. Archived failure replay with relocated native references preserves physical evidence and still fails.","transport_fix":"On both truncation corrections HTTP serialization overwrote none with low. Credential-free serialized requests reproduced both failures and now preserve the exact Super VL override. 265 scoped tests pass. Matched live retest #46340085409 exhausted the host wall-time limit."},
+ "installed_cgi_to_aces2_custody": {"scope":"Installed local Brain gateway issues exact derived source IDs from the existing durable CGI/ACES2 graph.","proof":"Actual two textured EXR frames to 10-bit PQ ProRes; unchanged repeat, denied reuse after texture grant withdrawal, unchanged old bytes.","tests":"73 scoped source tests; same physical chain passed from a separately installed wheel.","glb":"Vault/Blender reject detached GLB textures. Physical embedded GLB MP4 passed. Exact attested GLB now passes two-frame Cycles EXR via CGI. Raw path and withdrawn grant refused."},
+ "g1_wire_recovery_host_timeout_20261130": {"run_id":46340085409,"source":"6b4e7eca25c5404f40e20cb88a5ab78dcfa5f209","terminal":"FAILED_HOST_WALL_TIME_LIMIT","last_recorded_turn":28,"artifact":{"id":15342806430,"sha256":"810a9b6fceef646347a26f18e4e0e5a76717bb61c81e1cf1f17a7b6be6c5664c"},"physical":"Previously independently decoded one 6-second 640x360 H.264 export with 144 frames and an AAC stream. Original picture and audio custody hashes matched. No final reviewed revision pair.","candidate":"Keep the client streams and physical report after timeout, recording an incomplete export separately and preserving failure. Replace a duplicate provider context field only when one identical complete native-read cache entry is present.","verification":"Candidate-specific offline CI pending. Genuine creative acceptance remains open."},
  "g1_compact_read_terminal_20261130": {"run_id":46347371820,"source":"cb25e04c7aa270d579226c31b4328e83d36083ac","canonical_parent":"e7df6c9fe6334d118e15741c56fe4469015d747b","terminal":"FAILED_MODEL_DECISION_TURN_18","artifact":{"id":15344812888,"upload_log_zip_sha256":"d741d49238180b4d8b5be68d5aa6551ddd2639e4b364b87b2ba39aad5aec38b1","independent_zip_audit":"SHA256_AND_CRC_PASS"},"observed":"WAV/video preserved; 2 video, 0 audio clips; H264 only. Two stale audio writes denied, HTTP502 turn18; original_visible NOT_EVALUATED. Full report: EVIDENCE/INDEX.md.","canonical_check_runs":{"success":57,"skipped_real_model":2,"failure":1,"failure_cause":"Europe PMC connect_or_headers:timeout"},"original_video_sha256":"ea0737ff253bdecd3d730701e6700b04ded8a024eed7715f561a76174f76084d","original_wav_sha256":"103b054933f3e960254398639014a8c69caeba950f2dc9c7ca4c4a99d86691c6","silent_export_sha256":"119f07cc35325ad11a9c6d7beac225c7a16345e36f0b7ab73c7559c9e0b162b6","offline_guard":{"source":"3ebe0632bba402e9e4158e36bc70e71afc274518","workflow_run":46482526524,"native_source_contract_tests":"362_OF_362_PASS","mechanism":"Host-only current complete active timeline requires source audio on active native audio track before strict AV render; unknown/missing refuses write; no host-selected edits, no semantic hearing"},"scope":"No accepted reviewed pair, no independent semantic or professional acceptance. Trial child adds only one-use workflow and JSON; not integrated into PR code."},
- "g1_identity_audio_track_recovery_20261201": {
-  "commits": ["faaa45eb46240d20d1c2e7e401bf27f0b17d2a1b", "a35fa629849f293b6eeca5df18dfdc10b71dbeb7"],
-  "tests": "364/364_AND_365/365_PASS",
-  "mechanism": "Model-selected stale/audio recovery READ; source-attested indexed audio/video track IDs; unchanged native CAS/grants, no host creative edits",
-  "ci": "57_PASS_2_PAID_SKIPPED_1_RUNNING",
-  "status": "G1_REVIEWED_AV_PAIR_OPEN"
- },
- "g1_relinked_otio_publish_custody_20261201": {"pr":357,"red":46559263526,"green":46559492137,"source":"c3a581b64701e528872e76de6cd81ddb9f62bf72","verified":"10/10 physical OTIO; 4/4 source CI","status":"DRAFT_TECHNICAL_ONLY; see EVIDENCE/INDEX.md"}
+ "g1_identity_audio_track_recovery_20261201": {"commits":["faaa45eb46240d20d1c2e7e401bf27f0b17d2a1b","a35fa629849f293b6eeca5df18dfdc10b71dbeb7"],"tests":"364/364_AND_365/365_PASS","mechanism":"Model-selected stale/audio recovery READ; source-attested indexed audio/video track IDs; unchanged native CAS/grants, no host creative edits","ci":"57_PASS_2_PAID_SKIPPED_1_RUNNING","status":"G1_REVIEWED_AV_PAIR_OPEN"},
+ "g1_relinked_otio_publish_custody_20261201": {"pr":357,"red":46559263526,"green":46559492137,"source":"c3a581b64701e528872e76de6cd81ddb9f62bf72","verified":"10/10 physical OTIO; 4/4 source CI","status":"MERGED_G1_DRAFT_ONLY; see EVIDENCE/INDEX.md"},
+ "g1_native_mixer_source_audibility_20261201": {"pr":358,"red":46561138455,"green":46561830411,"merge":"d62d063409926ca24bd256df8b6b29e2385364c5","status":"374_NATIVE_4_CI; TECHNICAL_ONLY"}
 }
