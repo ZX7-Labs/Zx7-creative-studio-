@@ -1192,6 +1192,38 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
                 run({**base, "timelines": [{**base["timelines"][0],
                                            "clips": [clips[0], {**clips[1], "startTime": 6.0}]}]})
             run(base)
+            # Pinned Velorn audioMixEligibility.mjs: countExpectedAudioMixClips
+            # intentionally excludes reverse=true audio from the final mix.
+            # A byte-perfect imported WAV on an audible mixer track therefore
+            # cannot by itself certify an audible ORIGINAL in the delivery.
+            for changes in (
+                {"reverse": True},
+                {"reverse": "false"},
+                {"playbackWindowStart": 4, "playbackWindowEnd": 4},
+                {"playbackWindowStart": 4.01, "playbackWindowEnd": 5},
+                {"playbackWindowStart": 2, "playbackWindowEnd": 1},
+                {"playbackWindowStart": 0, "playbackWindowEnd": 0},
+                {"playbackWindowStart": "0", "playbackWindowEnd": 4},
+            ):
+                with self.subTest(sound_clip=changes):
+                    revised = [{**clips[0]}, {**clips[1], **changes}]
+                    with self.assertRaisesRegex(
+                            ValueError, "source-backed audible clip"):
+                        run({**base, "timelines": [{
+                            **base["timelines"][0], "clips": revised}]})
+            # A genuinely forward, partly visible edit is valid; playback
+            # metadata absent/null is the pinned native default range.
+            for changes in (
+                {"reverse": False},
+                {"playbackWindowStart": 1, "playbackWindowEnd": 2},
+                {"playbackWindowStart": None, "playbackWindowEnd": None},
+            ):
+                with self.subTest(valid_sound_clip=changes):
+                    revised = [{**clips[0]}, {**clips[1], **changes}]
+                    self.assertEqual(run({**base, "timelines": [{
+                        **base["timelines"][0], "clips": revised}]})[
+                            "verified_source_backed_audio_clips"], 1)
+            run(base)
             # Source identities are typed by the host, not guessed from
             # filenames. Swapping a manifest's audio/video role is rejected
             # even if all physical SHA-256 values still match.
