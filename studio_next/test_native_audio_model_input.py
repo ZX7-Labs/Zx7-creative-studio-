@@ -299,6 +299,9 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
 
         class Model:
             supports_joint_verified_av_input = True
+            # A local test double intentionally receives both modalities.
+            allow_image_upload = True
+            allow_original_audio_upload = True
             def decide(self, context):
                 step = len(calls)
                 calls.append(("decide", context))
@@ -516,6 +519,70 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
             event["kind"] == "model_action_rejected"
             and event.get("validation_keyword") == "additionalProperties"
             for event in rejected["events"]))
+
+    async def test_missing_joint_media_consent_never_advertises_raw_wav(self):
+        """Explicit transport consent cannot default to true on unknown Brains."""
+        from studio_next.native_render_evidence import ACTIVE_AV_WINDOW
+
+        schema = {"type": "object", "properties": {
+            "path": {"type": "string"},
+            "include_wav": {"type": "boolean"}},
+            "required": ["path"], "additionalProperties": False}
+        description = (
+            "Optional include_wav:true returns original PCM only with consent. "
+            "Model-selected 0-30s creative problem window: inspect bounded "
+            "decoded frames and numerical audio observations."
+        )
+
+        class LiveRead:
+            def __init__(self):
+                self.calls = []
+            async def list_tools(self):
+                return SimpleNamespace(tools=[SimpleNamespace(
+                    name=ACTIVE_AV_WINDOW, description=description,
+                    input_schema=schema)])
+            async def call_tool(self, name, arguments):
+                self.calls.append((name, arguments))
+                raise AssertionError("Unconsented media must not be dispatched")
+
+        class UnknownBrain:
+            requires_native_function_contracts = True
+            supports_joint_verified_av_input = True
+            def __init__(self, request=False):
+                self.request = request
+                self.observed = None
+            def decide_with_av(self, context, pictures, sounds):
+                raise AssertionError("No raw media was requested")
+            def decide(self, context):
+                self.observed = context
+                if self.request:
+                    return {"action": "invoke", "arguments": {
+                        "tool": ACTIVE_AV_WINDOW,
+                        "inputs": {"path": "/owned/test.mp4", "include_wav": True}},
+                        "reason": "Attempt unconsented raw media"}
+                return {"action": "finish", "arguments": {"summary": "Fixture"},
+                        "reason": "Inspect projection"}
+
+        for consents in ({}, {"allow_image_upload": True},
+                         {"allow_original_audio_upload": True}):
+            with self.subTest(consents=consents):
+                brain = UnknownBrain(request=True)
+                for key, value in consents.items():
+                    setattr(brain, key, value)
+                session = LiveRead()
+                outcome = await NativeCreativeControl(
+                    session, brain, max_turns=1,
+                    host_tool_access={ACTIVE_AV_WINDOW: "read"}).run(
+                    "Review source with unconsented model")
+                offered = brain.observed["host_native_tool_contracts"][0]
+                self.assertNotIn("include_wav", offered["input_schema"]["properties"])
+                self.assertNotIn("include_wav", offered["description"])
+                self.assertEqual(session.calls, [])
+                self.assertNotEqual(outcome["status"], "model_finished_unverified")
+                self.assertTrue(any(
+                    event["kind"] == "model_action_rejected"
+                    and event.get("validation_keyword") == "additionalProperties"
+                    for event in outcome["events"]))
 
     async def test_audio_rationale_is_bounded_historical_context_not_a_receipt(self):
         audio = wav_bytes()
