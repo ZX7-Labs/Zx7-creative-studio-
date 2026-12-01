@@ -475,11 +475,14 @@ class SourceAudioAdmissionIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     return SimpleNamespace(is_error=False, content=[
                         SimpleNamespace(type="text", text=json.dumps(value))])
                 session.call_tool = native_call
+                if missing_grant:
+                    # Trusted admission demands exact grant/catalog parity:
+                    # an absent read tool must be absent from discovery too.
+                    session.tools = [tool for tool in session.tools
+                                     if tool.name != "get_timeline"]
                 writes = {"save_project", "export_timeline", "update_text_clip"}
                 grants = {tool.name: ("write" if tool.name in writes else "read")
                           for tool in session.tools}
-                if missing_grant:
-                    del grants["get_timeline"]
                 model = ScriptedModel([decision("invoke", tool="export_timeline",
                                                 inputs={"previewOnly": False})])
                 control = NativeCreativeControl(
