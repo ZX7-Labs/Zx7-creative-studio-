@@ -97,7 +97,7 @@ jobs:
           # Retain the actual native GUI/MCP test in the next mandatory step.
           version_file="$PWD/node_modules/electron/dist/version"
           test -f "$version_file"
-          installed_version="$(tr -d '\\r\\n' < "$version_file")"
+          installed_version="$(tr -d '\r\n' < "$version_file")"
           test "${installed_version#v}" = "45.2.3"
       - name: Actual shape and keyframe GUI conflict, native save, A/V, restart
         run: |
