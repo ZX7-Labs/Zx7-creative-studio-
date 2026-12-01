@@ -1778,6 +1778,20 @@ class NativeCreativeControl:
                 "Model requested ungranted, unsearched tool or invalid inputs")
         return raw
 
+    def _visual_transport_admitted(self) -> bool:
+        """Image media egress: explicit consent or exact audited local loopback.
+
+        The existence of decide_with_images does not authorize media upload.
+        A hosted NVIDIA adapter remains remote even if it inherits the local
+        model class. Unknown subclasses never inherit loopback authority.
+        """
+        return (
+            callable(getattr(self.model, "decide_with_images", None))
+            and (
+                getattr(self.model, "allow_image_upload", False) is True
+                or (isinstance(self.model, LocalCreativeModel)
+                    and self.model.uses_local_visual_transport is True)))
+
     def _standalone_audio_transport_admitted(self) -> bool:
         """Only a positive original-WAV transport admission may receive bytes.
 
@@ -1842,9 +1856,19 @@ class NativeCreativeControl:
             context["audio_evidence"] = audio_evidence
             return await asyncio.to_thread(self.model.decide_with_audio, context, audio)
         if pictures:
-            if not callable(getattr(self.model, "decide_with_images", None)):
+            if (not self._visual_transport_admitted() or
+                    image_provenance not in (
+                        "independently_verified_export_frame",
+                        "live_editable_timeline_preview_not_verified_export",
+                        "body_source_picture_not_verified_video_export") or
+                    len(pictures) != len(hashes) or
+                    any(not isinstance(item, tuple) or len(item) != 2 or
+                        item[0] not in ("image/png", "image/jpeg") or
+                        type(item[1]) is not bytes or
+                        hashlib.sha256(item[1]).hexdigest() != expected
+                        for item, expected in zip(pictures, hashes))):
                 raise NativeCreativeControlError(
-                    "Native visual evidence requires an image-capable actual model")
+                    "Native picture requires admitted transport and matching source identity")
             context["observed_picture_sha256"] = hashes
             context["native_picture_origin"] = image_provenance
             return await asyncio.to_thread(self.model.decide_with_images, context, pictures)
