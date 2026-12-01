@@ -484,6 +484,7 @@ class SourceAudioAdmissionIntegrationTests(unittest.IsolatedAsyncioTestCase):
                                                 inputs={"previewOnly": False})])
                 control = NativeCreativeControl(
                     session, model, max_turns=1, host_tool_access=grants,
+                    host_pre_dispatch_rejections=True,
                     required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
                     host_content_revision_tools=("update_text_clip",),
                     host_capture_render_project=lambda *_: (

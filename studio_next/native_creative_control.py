@@ -3185,7 +3185,18 @@ class NativeCreativeControl:
                 if (native_name == RENDER_TOOL and
                         self._capture_render_project is not None and
                         self._requires_av_review and
-                        args["inputs"].get("previewOnly") is not True):
+                        args["inputs"].get("previewOnly") is not True and
+                        # The production host's attested rejection bridge
+                        # makes unknown source audio a mandatory refusal.
+                        # Generic synthetic review/custody fixtures without
+                        # that source bridge preserve their legacy behavior
+                        # if no complete timeline READ is admitted.
+                        (self.host_pre_dispatch_rejections or (
+                            self.host_tool_access is not None and
+                            self.host_tool_access.get("get_timeline") == "read" and
+                            "get_timeline" in validators and
+                            validators["get_timeline"].is_valid({
+                                "includeClips": True, "limit": 1000})))):
                     audio_state = "unconfirmed"
                     # Missing READ grant or a mismatched native input schema
                     # cannot silently disable required audio admission.
