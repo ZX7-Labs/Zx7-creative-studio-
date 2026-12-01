@@ -34,7 +34,7 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **29 Nov takeover/retest:** Host delivery readiness correctly invalidates after a new edit (RED→GREEN; credential-free provider eligibility). [Real matched trial #46289069035](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46289069035) FAILED: three independently decoded exports had distinct pictures but identical audible PCM; temporary technical pairs at turns 41/47, no finish. Same-track shape insertion displaced source video; pinned native contracts now disclose overwrite/overlay behavior. One-use trigger retired; genuine retest OPEN.
 
-**Installed cross-domain integration.** The live local Brain gateway previously returned a native textured EXR with an unknown MediaVault ID, although the durable graph route worked. CGI and ACES2 gateway calls now run their existing durable producer and source custody dependency together, returning the exact downstream attested source. Physical gateway verification rendered two textured EXR frames, passed them to ACES2, decoded two 10-bit PQ ProRes frames, and proved repeat and transitive withdrawal behavior without changing the saved master. 73 tests plus installed wheel proof. GLB MP4 rejects detached textures. Exact attested GLB rendered two decoded EXR frames. Standalone EXR and withdrawn grant refused.
+**Installed CGI/ACES2:** Existing MediaVault/durable graph source producer binds downstream custody; physically rendered 2 textured EXR → ACES2 → 2 decoded 10-bit PQ ProRes frames; installed wheel, 73 tests, repeat/withdrawal guards. Detached GLB textures, standalone EXR and withdrawn grant refused. Professional acceptance OPEN; full receipts ledger/index.
 
 **30 Nov history:** overlap guard `9f87316` passed 187 focused tests. Paid #46299877873 truncated at turn 25; #46340085409 timed out at turn 28, leaving only one decoded 6s H.264/AAC film, not a reviewed final pair. Full receipts remain in ledger/index.
 
@@ -50,7 +50,9 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **1 Dec scene:** #363 RED #46573844051 → real installed GUI #46573942672 2/2 and source #46573942629 4/4 GREEN. SHA-verified Electron version replaces unstable headless launch; actual GUI/save/reopen retained.
 
-**1 Dec A/V model egress:** #364–#369 joint/WAV consent; #372 installed fixture (10/10 CI). [#373](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/373) gates image bytes with explicit consent/exact loopback and SHA ([4/4 CI](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46594552888), 383 tests). [#375](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/375) rechecks final standalone/joint WAV SHA, MIME and bounded RIFF before model transport. [RED #46656702282](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46656702282): 7 adversarial failures/384 tests; [GREEN #46657287515](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46657287515): 4/4 jobs and 384/384 tests. Integrated G1 [ca5159ab](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/ca5159abef87ee2d87deb2b0bad7b948f9178d2e); full merged-head CI pending. Neural semantic listening/art/A–L OPEN.
+**1 Dec A/V egress:** #364–#369/#372: consent and installed A/V; [#373](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/373) [CI #46594552888](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46594552888): picture; [#375](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/375) [RED #46656702282](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46656702282) → [GREEN #46657287515](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46657287515): WAV, 384/384 and 4/4. Canonical `ca5159ab`. No model/art acceptance.
+
+**1 Dec native human–AI type conflict:** [#376](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/376) [RED #46665153505](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46665153505): 5 failures, Python 3.11–3.13, JSON bool/number/signed-zero edits or concurrent conflicts hidden. [GREEN #46665255341](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46665255341) 3/3 Python; native/core #46665254433, G1 #46665254464 and installed GUI #46665254539 all GREEN. Integrated [05cef0bb](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/05cef0bb4a0af594a15d30329c6f407653acc62b), not main. Focused workstream CI: 4 workflows; genuine model/art OPEN.
 
 ## Next executable work
 
@@ -60,4 +62,4 @@ G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=6356d593d41aedb4d471efa173bb94d177589d46` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=bf97a7d21fd6b580374a4ad0f35cd6c93240a40e` (Git content ID, not security attestation).
