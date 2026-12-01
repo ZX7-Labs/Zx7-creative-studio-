@@ -391,6 +391,92 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn(base64.b64encode(sound).decode()[:128], logs)
             self.assertFalse(result["artistic_quality_independently_approved"])
 
+    async def test_joint_wav_option_requires_actual_brain_and_dual_consent(self):
+        """Models cannot discover/submit unsupported raw A/V even with numeric A/V read."""
+        from studio_next.native_render_evidence import ACTIVE_AV_WINDOW
+        description = (
+            "Optional include_wav:true for <=3s returns the actual, same-export "
+            "original PCM alongside 2-4 verified picture samples, subject to "
+            "the Brain's separate audio and picture upload consents. "
+            "Model-selected 0-30s creative problem window: examine real frames "
+            "and timed numeric audio statistics."
+        )
+        schema = {"type": "object", "properties": {
+            "path": {"type": "string"},
+            "include_wav": {"type": "boolean"},
+            "bins": {"type": "integer"}},
+            "required": ["path"], "additionalProperties": False}
+
+        class NativeRead:
+            def __init__(self):
+                self.dispatched = []
+            async def list_tools(self):
+                return SimpleNamespace(tools=[SimpleNamespace(
+                    name=ACTIVE_AV_WINDOW, description=description,
+                    input_schema=schema)])
+            async def call_tool(self, name, inputs):
+                self.dispatched.append((name, inputs))
+                raise AssertionError("No observation should be selected by this fixture")
+
+        class Brain:
+            requires_native_function_contracts = True
+            supports_joint_verified_av_input = False
+            allow_image_upload = True
+            allow_original_audio_upload = True
+            def __init__(self, request_wav=False):
+                self.context = None
+                self.request_wav = request_wav
+            def decide(self, context):
+                self.context = context
+                if self.request_wav:
+                    return {"action": "invoke", "arguments": {
+                        "tool": ACTIVE_AV_WINDOW,
+                        "inputs": {"path": "/owned/verified.mp4", "include_wav": True}},
+                        "reason": "Adversarial unsupported option"}
+                return {"action": "finish", "arguments": {"summary": "Fixture"},
+                        "reason": "Just verify native capabilities"}
+
+        for support, image, original_wav, method in (
+            (False, True, True, True),
+            (True, False, True, True),
+            (True, True, False, True),
+            (True, True, True, False),
+            (True, True, True, True),
+        ):
+            with self.subTest(support=support, image=image,
+                              original_wav=original_wav, method=method):
+                model = Brain()
+                model.supports_joint_verified_av_input = support
+                model.allow_image_upload = image
+                model.allow_original_audio_upload = original_wav
+                if method:
+                    model.decide_with_av = lambda context, pictures, sounds: None
+                session = NativeRead()
+                outcome = await NativeCreativeControl(
+                    session, model, max_turns=1,
+                    host_tool_access={ACTIVE_AV_WINDOW: "read"}).run("View a source window")
+                self.assertEqual(outcome["status"], "model_finished_unverified")
+                offered = next(t for t in model.context["host_native_tool_contracts"]
+                               if t["name"] == ACTIVE_AV_WINDOW)
+                permitted = support and image and original_wav and method
+                self.assertEqual("include_wav" in offered["input_schema"]["properties"],
+                                 permitted)
+                self.assertEqual("include_wav" in offered["description"], permitted)
+                hints = model.context.get("host_declared_tool_hints", [])
+                self.assertEqual(any("include_wav" in str(t) for t in hints), permitted)
+                self.assertEqual(session.dispatched, [])
+        model = Brain(request_wav=True)
+        session = NativeRead()
+        outcome = await NativeCreativeControl(
+            session, model, max_turns=1,
+            host_tool_access={ACTIVE_AV_WINDOW: "read"}).run("Host cannot accept unsupported WAV")
+        self.assertNotEqual(outcome["status"], "model_finished_unverified")
+        self.assertEqual(session.dispatched, [])
+        self.assertTrue(any(
+            event["kind"] == "model_action_rejected"
+            and event.get("validation_keyword") == "additionalProperties"
+            for event in outcome["events"]))
+
     async def test_audio_rationale_is_bounded_historical_context_not_a_receipt(self):
         audio = wav_bytes()
         private = "MODEL-ONLY-SOUND-RATIONALE"
