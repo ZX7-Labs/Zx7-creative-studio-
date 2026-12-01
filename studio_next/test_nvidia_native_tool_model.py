@@ -56,6 +56,58 @@ def _reply(name, arguments, *, extra_calls=None):
 
 
 class NativeTypedNvidiaTransportTests(unittest.TestCase):
+    def test_omni_joint_picture_wav_requires_both_consents_and_exact_shared_source(self):
+        """Offline request formatting never certifies provider acceptance or semantics."""
+        from io import BytesIO
+        import wave
+        sound = BytesIO()
+        with wave.open(sound, "wb") as writer:
+            writer.setnchannels(1)
+            writer.setsampwidth(2)
+            writer.setframerate(16000)
+            writer.writeframes(b"\\x02\\x00" * 16000)
+        wav = sound.getvalue()
+        png = b"\\x89PNG\\r\\n\\x1a\\n" + b"safe-picture-payload"
+        digest = "a" * 64
+        context = {"brief": "Assess the same scene's picture and original sound",
+                   "native_picture_origin": "independently_verified_export_frame",
+                   "observed_picture_sha256": [hashlib.sha256(png).hexdigest()],
+                   "observed_picture_export_sha256": digest,
+                   "audio_evidence": {
+                       "export_sha256": digest,
+                       "wav_sha256": hashlib.sha256(wav).hexdigest(),
+                       "requested_start_seconds": 0,
+                       "requested_duration_seconds": 1,
+                       "observed_audio_duration_seconds": 1,
+                       "preview_downmixed_and_resampled": True,
+                       "exact_original_audio_pts_proven": False,
+                   }}
+        def make(image_ok, audio_ok):
+            return NvidiaOmniNativeToolCreativeModel(
+                NvidiaModelSettings(model_id=NVIDIA_OMNI_AUDIO_MODEL_ID),
+                system_prompt=NATIVE_DIRECT_TOOL_SYSTEM,
+                allow_image_upload=image_ok,
+                allow_original_audio_upload=audio_ok)
+        model = make(True, True)
+        self.assertTrue(model.supports_joint_verified_av_input)
+        messages = model._messages_with_audio(context, [("image/png", png)], [("audio/wav", wav)])
+        parts = messages[1]["content"]
+        self.assertEqual([p["type"] for p in parts], [
+            "text", "text", "image_url", "text", "audio_url"])
+        self.assertEqual(base64.b64decode(parts[2]["image_url"]["url"].split(",")[1]), png)
+        self.assertEqual(base64.b64decode(parts[4]["audio_url"]["url"].split(",")[1]), wav)
+        for consent in ((False, True), (True, False)):
+            with self.subTest(consent=consent), self.assertRaises(NvidiaConfigurationError):
+                make(*consent)._messages_with_audio(context, [("image/png", png)], [("audio/wav", wav)])
+        for altered in (
+            {**context, "observed_picture_export_sha256": "b" * 64},
+            {**context, "observed_picture_sha256": ["c" * 64]},
+            {**context, "native_picture_origin": "unverified_frame"},
+            {**context, "audio_evidence": {**context["audio_evidence"], "export_sha256": "b" * 64}},
+        ):
+            with self.subTest(altered=altered), self.assertRaises(NvidiaConfigurationError):
+                model._messages_with_audio(altered, [("image/png", png)], [("audio/wav", wav)])
+
     def test_real_host_schema_is_sent_as_provider_native_function_not_generic_envelope(self):
         captured = []
         class Opener:
