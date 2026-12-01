@@ -269,6 +269,72 @@ class SourceAudioAdmissionIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(any(event.get("host_application_write_acknowledged")
                                      for event in result["events"]))
 
+    async def test_silent_mixer_blocks_actual_export_and_keeps_brain_control(self):
+        """Host only refuses the export; no model-selected mix setting is changed."""
+        from studio_next.test_native_creative_control import (
+            FakeSession, ScriptedModel, decision,
+        )
+        session = FakeSession()
+        session.tools[0].input_schema["properties"]["limit"] = {"type": "integer"}
+        for name in ("get_project", "get_assets", "save_project",
+                     "export_timeline", "update_track", TIMED_FRAMES, AUDIO_ENVELOPE):
+            session.tools.append(SimpleNamespace(
+                name=name, description=name,
+                input_schema={"type": "object", "properties": {
+                    "previewOnly": {"type": "boolean"},
+                    "limit": {"type": "integer"}}}))
+        async def native_call(name, inputs):
+            session.calls.append((name, inputs))
+            if name == "get_project":
+                value = {"mcp": {"hasProject": True},
+                         "project": {"currentTimelineId": "timeline-native",
+                                     "assetCount": 2},
+                         "currentTimeline": {"id": "timeline-native", "clipCount": 2},
+                         "assetCount": 2}
+            elif name == "get_timeline":
+                value = timeline(audio=True)
+                value["tracks"][1]["volume"] = 0
+                value["masterAudio"] = {"volume": 100}
+            elif name in ("export_timeline", "update_track"):
+                raise AssertionError("Host must not export silence or change model-owned mixer")
+            else:
+                value = {"success": True}
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(value))])
+        session.call_tool = native_call
+        grants = {spec.name: (
+            "write" if spec.name in {"export_timeline", "save_project", "update_track"}
+            else "read") for spec in session.tools}
+        model = ScriptedModel([
+            decision("invoke", tool="export_timeline", inputs={"previewOnly": False}),
+            decision("search", query="native audio track mixer control"),
+        ])
+        control = NativeCreativeControl(
+            session, model, max_turns=2, catalog_mode="indexed",
+            host_tool_access=grants, host_pre_dispatch_rejections=True,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_track",),
+            host_capture_render_project=lambda *_: ("a"*64, "b"*64, "c"*64))
+        control._selectable_tools = ["export_timeline"]
+        with patch.object(NativeCreativeControl,
+                          "_source_bound_render_save_current", return_value=True):
+            result = await control.run("Preserve original WAV and deliver sound")
+        denial = next(event for event in result["events"]
+                      if event.get("validation_keyword") ==
+                      "native_export_source_audio_mixer_silenced")
+        self.assertTrue(denial["no_native_dispatch"])
+        self.assertFalse(any(name in ("export_timeline", "update_track")
+                             for name, _ in session.calls))
+        recovery = model.observed[1]
+        feedback = recovery["last_rejected_native_action_feedback"]
+        self.assertEqual(feedback["native_source_audio_timeline_state"],
+                         "mixer_silenced")
+        self.assertTrue(feedback["model_can_choose_granted_mixer_edit"])
+        self.assertFalse(feedback["model_must_choose_audio_placement_and_save"])
+        self.assertIn("get_timeline", recovery["selectable_native_tools"])
+        self.assertFalse(any(e.get("host_application_write_acknowledged")
+                             for e in result["events"]))
+
     async def test_post_write_host_read_does_not_displace_model_source_epoch(self):
         """After an actual import ACK, an explicit model project read is offered.
 
