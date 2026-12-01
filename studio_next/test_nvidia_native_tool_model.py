@@ -65,9 +65,9 @@ class NativeTypedNvidiaTransportTests(unittest.TestCase):
             writer.setnchannels(1)
             writer.setsampwidth(2)
             writer.setframerate(16000)
-            writer.writeframes(b"\\x02\\x00" * 16000)
+            writer.writeframes(b"\x02\x00" * 16000)
         wav = sound.getvalue()
-        png = b"\\x89PNG\\r\\n\\x1a\\n" + b"safe-picture-payload"
+        png = b"\x89PNG\r\n\x1a\n" + b"safe-picture-payload"
         digest = "a" * 64
         context = {"brief": "Assess the same scene's picture and original sound",
                    "native_picture_origin": "independently_verified_export_frame",
