@@ -237,7 +237,7 @@ class Session:
 class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
     async def test_joint_verified_av_inference_preserves_both_media_and_source_identity(self):
         """Only an explicitly compatible Brain can receive both source-bound inputs."""
-        picture = ("image/png", b"\\x89PNG\\r\\n\\x1a\\n" + b"picture")
+        picture = ("image/png", b"\x89PNG\r\n\x1a\n" + b"picture")
         audio = ("audio/wav", wav_bytes())
         image_sha = hashlib.sha256(picture[1]).hexdigest()
         audio_proof = receipt(audio[1])
