@@ -2234,6 +2234,13 @@ class NativeCreativeControl:
             # Stateless adapters consume media once; later metadata/native reads
             # must not erase what the model itself said when it received it.
             media_rationales: dict[str, dict] = {}
+            # Preserve the Brain's own bounded reason for BOTH first and
+            # revised source-bound observations. Latest-only modality memory
+            # previously erased first-cut listening when the second WAV
+            # arrived. Keys are trusted observed media identities, not model
+            # text or a creative decision; a repeated identical observation
+            # updates its slot instead of evicting the other export.
+            media_rationale_history: dict[tuple, dict] = {}
             delivery_ready_since = None
             previous_turn_ready = False
             for turn in range(self.max_turns):
@@ -2824,6 +2831,12 @@ class NativeCreativeControl:
                     show_tool_hints = False
                 if media_rationales:
                     context["historical_model_media_rationales"] = media_rationales
+                if media_rationale_history:
+                    # Model adapters receive only a deepcopy of this bounded
+                    # private session memory. Never serialize free-form model
+                    # rationales into the public journal or final result.
+                    context["historical_model_media_rationale_history"] = list(
+                        media_rationale_history.values())
                 # Capture trusted provenance before _infer consumes its media.
                 # Do not retain media bytes or repeat an external media upload.
                 sensory_binding = None
@@ -2935,6 +2948,29 @@ class NativeCreativeControl:
                         "host_verified_semantics": False,
                         "current_native_state_or_tool_authority": False,
                     }
+                    # Distinguish different physical exports and different
+                    # model-selected picture/sound excerpts of one export.
+                    # Neither SHA nor a rationale is independent evidence of
+                    # semantic listening, creative quality or a safe edit.
+                    source_key = (
+                        modality, binding.get("export_sha256"),
+                        binding.get("observed_export_sha256"),
+                        binding.get("body_picture_source_sha256"),
+                        binding.get("wav_sha256"),
+                        tuple(binding.get("image_sha256", ())),
+                    )
+                    if source_key in media_rationale_history:
+                        del media_rationale_history[source_key]
+                    media_rationale_history[source_key] = {
+                        **media_rationales[modality],
+                        # Six bounded observations support different segments
+                        # of first/revised work without repeatedly uploading
+                        # any source bytes or expanding the model's privileges.
+                        "reason": reason_bytes[:256].decode("utf-8", errors="ignore"),
+                        "reason_truncated": len(reason_bytes) > 256,
+                    }
+                    if len(media_rationale_history) > 6:
+                        del media_rationale_history[next(iter(media_rationale_history))]
                 if action != "search":
                     # Describing a schema, inspecting state or choosing any
                     # non-search action ends the metadata-only streak.
