@@ -42,14 +42,14 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **1 Dec G1 recovery:** `faaa45e` offers model-selectable source READs after stale-write/silent-export refusal; `a35fa62` supplies real audio/video track IDs for provider-native indexed tool placement. No host edit, grant expansion or CAS bypass. CI [#46548106348](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46548106348) **364/364 PASS**; [#46548969940](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46548969940) **365/365 PASS**. **G1 genuine audible reviewed-revision pair OPEN.**
 
-**1 Dec source custody:** [Draft PR #357](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/357) reproduces relocated-media same-size/symlink escapes ([RED #46559263526](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46559263526), 2/10 expected failures) and fixes source SHA/rights revalidation before OTIO publication (`c3a581b`; [GREEN #46559492137](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46559492137), 10/10 physical cases, 4/4 CI). Model/rights/professional acceptance and future media mutation remain open.
+**1 Dec source custody:** [PR #357](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/357) RED [#46559263526](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46559263526): 2 media swap/symlink failures. GREEN [#46559492137](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46559492137): 10/10 physical OTIO, 4/4 CI. No-follow source SHA/rights rechecked before relink publication; neural/artistic acceptance OPEN.
 
 ## Next executable work
 
-G1 authentic original picture+sound, timed semantic A/V review/revision, human co-edit, G2 comparison, A–L release remain OPEN. Next: inspect source-aware producer/history paths; validate a source-preserving, model-selected review and terminal finish under bounded native grants. Compare offline before an explicitly approved, one-use real-model trial. No unauthorized paid/private inference, host-scripted artistry or weakened native custody.
+G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A–L release OPEN. Inspect source producer/history; qualify source-preserving model-selected native revision, review and finish with existing grants. Offline matched comparison before any separately approved one-use genuine model trial. No private/paid inference or host-selected artistry.
 
 ## Update protocol
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=0b5695091dda3513a7f7444650cc67d6ae94bb86` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=505ecb716f393530a2db465d34c376aee46a4e5b` (Git content ID, not security attestation).
