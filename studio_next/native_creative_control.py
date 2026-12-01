@@ -21,7 +21,7 @@ import secrets
 import time
 from typing import Any
 
-from .providers import LocalModelOutputError
+from .providers import LocalCreativeModel, LocalModelOutputError
 from .body_picture_observation import TOOL as BODY_PICTURE_TOOL, validate_picture_receipt
 from .body_editor_client import (
     host_pre_dispatch_rejection, HOST_REJECTION_FEEDBACK,
@@ -1778,6 +1778,21 @@ class NativeCreativeControl:
                 "Model requested ungranted, unsearched tool or invalid inputs")
         return raw
 
+    def _standalone_audio_transport_admitted(self) -> bool:
+        """Only a positive original-WAV transport admission may receive bytes.
+
+        LocalCreativeModel's validated loopback settings are distinct from the
+        hosted NVIDIA subclass. Unknown adapters need an explicit audio upload
+        grant; a callable inherited method never implies media authority.
+        """
+        return (
+            getattr(self.model, "supports_source_bound_wav_input", False) is True
+            and callable(getattr(self.model, "decide_with_audio", None))
+            and (
+                getattr(self.model, "allow_original_audio_upload", False) is True
+                or (isinstance(self.model, LocalCreativeModel)
+                    and self.model.uses_local_original_audio_transport is True)))
+
     def _joint_av_transport_admitted(self) -> bool:
         """Explicit picture+WAV adapter authority at both model and media boundaries.
 
@@ -1821,8 +1836,9 @@ class NativeCreativeControl:
             context["audio_evidence"] = audio_evidence
             return await asyncio.to_thread(self.model.decide_with_av, context, pictures, audio)
         if audio:
-            if not callable(getattr(self.model, "decide_with_audio", None)):
-                raise NativeCreativeControlError("Real audio requires an audio-capable model interface")
+            if not self._standalone_audio_transport_admitted():
+                raise NativeCreativeControlError(
+                    "Real audio requires an explicitly admitted audio-capable model interface")
             context["audio_evidence"] = audio_evidence
             return await asyncio.to_thread(self.model.decide_with_audio, context, audio)
         if pictures:
@@ -2272,14 +2288,10 @@ class NativeCreativeControl:
                 audio_excerpt_pending = (
                     self.catalog_mode == "indexed" and
                     self._requires_av_review and
-                    # A callable inherited stub (such as visual-only NVIDIA)
-                    # does not mean that a model can actually consume WAV.
-                    getattr(self.model, "supports_source_bound_wav_input", False) is True and
-                    callable(getattr(self.model, "decide_with_audio", None)) and
-                    # An Omni cloud adapter without an explicit one-use WAV
-                    # upload grant must never be offered this route. Local
-                    # models have no cloud-upload policy property.
-                    getattr(self.model, "allow_original_audio_upload", True) is True and
+                    # This is a model-selectable READ only after verified
+                    # local loopback admission or explicit cloud audio consent.
+                    # Never promote an absent flag or inherited audio stub.
+                    self._standalone_audio_transport_admitted() and
                     raw_audio_reader in self.tools and
                     self.host_tool_access is not None and
                     self.host_tool_access.get(raw_audio_reader) == "read" and

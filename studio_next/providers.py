@@ -142,6 +142,18 @@ class LocalCreativeModel:
         # tokenizer. An absent count is unknown; never represent it as zero.
         self.last_call_usage = None
 
+    @property
+    def uses_local_original_audio_transport(self) -> bool:
+        """Differentiate the audited loopback settings from hosted subclasses.
+
+        NVIDIA inherits LocalCreativeModel's methods but uses distinct
+        NvidiaModelSettings and a credentialed remote _open_request. A plain
+        class-level 'local' flag would incorrectly grant cloud audio egress.
+        LocalModelSettings.__post_init__ restricts its URL to loopback HTTP.
+        This is transport-admission evidence, not an OS network sandbox.
+        """
+        return type(self.settings) is LocalModelSettings
+
     def _open_request(self, payload):
         """Default strictly-local transport; cloud adapters override explicitly."""
         data=json.dumps(payload,ensure_ascii=False).encode("utf-8")

@@ -187,7 +187,27 @@ class AuditoryModelTransport(unittest.TestCase):
             net.assert_not_called()
 
 
+    def test_local_original_wav_transport_does_not_inherit_into_cloud_adapter(self):
+        from studio_next.nvidia_model import NvidiaCreativeModel, NvidiaModelSettings
+        from studio_next.local_native_structured_model import LocalNativeStructuredCreativeModel
+
+        local = self.model
+        structured = LocalNativeStructuredCreativeModel(
+            LocalModelSettings(model_id="local-test"), system_prompt="Local only")
+        cloud = NvidiaCreativeModel(NvidiaModelSettings())
+        self.assertTrue(local.uses_local_original_audio_transport)
+        self.assertTrue(structured.uses_local_original_audio_transport)
+        self.assertFalse(cloud.uses_local_original_audio_transport)
+        self.assertTrue(NativeCreativeControl(Session(wav_bytes()), local)
+                        ._standalone_audio_transport_admitted())
+        self.assertFalse(NativeCreativeControl(Session(wav_bytes()), cloud)
+                         ._standalone_audio_transport_admitted())
+
+
 class ScriptedAudioModel:
+    # Explicitly admitted in-process test fixture; never a remote model.
+    supports_source_bound_wav_input = True
+    allow_original_audio_upload = True
     settings=SimpleNamespace(model_id="fixture-NOT-neural")
     def __init__(self):self.decisions=0;self.audio_input=None
     def decide(self,context):
