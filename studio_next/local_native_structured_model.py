@@ -68,6 +68,12 @@ class LocalNativeStructuredCreativeModel(LocalCreativeModel):
         return (type(self) is LocalNativeStructuredCreativeModel and
                 type(self.settings) is LocalModelSettings)
 
+    @property
+    def uses_local_visual_transport(self) -> bool:
+        """Allow only this exact built-in structured loopback, not remote subclasses."""
+        return (type(self) is LocalNativeStructuredCreativeModel and
+                type(self.settings) is LocalModelSettings)
+
     @staticmethod
     def _encode_context(context):
         return json.dumps(context, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
