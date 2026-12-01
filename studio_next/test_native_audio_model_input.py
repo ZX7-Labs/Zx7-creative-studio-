@@ -245,6 +245,8 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
 
         class JointBrain:
             supports_joint_verified_av_input = True
+            allow_image_upload = True
+            allow_original_audio_upload = True
             def decide(self, context):
                 raise AssertionError("Joint input must not silently downgrade to text")
             def decide_with_av(self, context, pictures, sounds):
@@ -268,6 +270,33 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(context["native_picture_origin"], "independently_verified_export_frame")
         self.assertEqual(controller._last_images, [])
         self.assertEqual(controller._last_audio, [])
+
+        class MissingConsentJointBrain:
+            supports_joint_verified_av_input = True
+            def decide_with_av(self, context, pictures, sounds):
+                raise AssertionError("A missing media consent must never deliver bytes")
+            def decide(self, context):
+                raise AssertionError("A rejected media delivery cannot turn into text")
+
+        # Defense in depth: even if an untrusted native response contains
+        # valid SHA-bound A/V bytes, do not deliver them to a Brain that has
+        # no explicit consent at the final model transport boundary.
+        for consent in ({}, {"allow_image_upload": True},
+                        {"allow_original_audio_upload": True}):
+            with self.subTest(consent=consent):
+                model = MissingConsentJointBrain()
+                for field, value in consent.items():
+                    setattr(model, field, value)
+                denied = NativeCreativeControl(Session(audio[1]), model)
+                denied._last_images = [picture]
+                denied._last_hashes = [image_sha]
+                denied._last_image_provenance = "independently_verified_export_frame"
+                denied._last_audio = [audio]
+                denied._last_audio_evidence = audio_proof
+                with self.assertRaisesRegex(NativeCreativeControlError, "Joint A/V"):
+                    await denied._infer({"brief": "Never leak unconsented media"})
+                self.assertEqual(denied._last_images, [])
+                self.assertEqual(denied._last_audio, [])
 
         class NoJointBrain:
             supports_joint_verified_av_input = False
