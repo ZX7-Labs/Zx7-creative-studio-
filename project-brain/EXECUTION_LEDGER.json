@@ -1,7 +1,7 @@
 {
  "schema_version": "zx7.execution-ledger.v1",
  "purpose": "Source-linked technical ledger; not live status or creative acceptance.",
- "snapshot": {"observed_utc":"2026-11-29","github_main_at_audit":"716c226ab7cb24e5a662229d951bf7f8bc17a28f","notes":"c241d74d: 30/30 CI; artifact 15283528322, 1842 tests (33 skipped)."},
+ "snapshot": {"observed_utc":"2026-12-01","github_main_at_audit":"900a321cc26c952a624287c549abf27b495cf49a","notes":"c241d74d: 30/30 CI; artifact 15283528322, 1842 tests (33 skipped)."},
  "claims_policy": {"fixed_requirements_source":"docs/BUILD_BLUEPRINT.md","canonical_original_scope":"CAPABILITIES.md","owner_strategy":"project-brain/BRIEF.md","human_current_status":"project-brain/STATE.md","physical_evidence":"project-brain/EVIDENCE/INDEX.md","failure_diagnosis":"project-brain/EVIDENCE/FAILURE_REGISTER.md","no_accepted_fields_without_independent_proof":true,"raw_logs_not_stored_here":true,"acceptance_levels":["source_present","offline_contract_tested","physical_native_tested","genuine_model_verified","independently_professionally_accepted"],"future_acceptance_protocol":"Structural checker allows a future field ACCEPTED/G1 ACCEPTED only with linked exact 40-char source SHA, report_url, named reviewer and scope. Genuine model retest PASSED needs exact run URL, 40-char source SHA, same_task_as original failure ID and 64-char artifact digest. These are receipt shapes, not independent verification that claims are true."},
  "product": "NOT_COMPLETE",
  "domains": [
@@ -513,5 +513,6 @@
   "g1_wav_transport_20261201":{"pr":369,"merge":"440ee091924998a1bfe977fd54bc2277dc19eef1"},
   "g1_installed_av_fixture_20261201":{"pr":372,"red":46588912674,"green":46589365217,"scope":"TECHNICAL_ONLY"}
 ,
- "g1_visual_transport_20261201": {"pr":373,"code":"e4be826f9260ce79762a835299016914998ef60e","merged":"bd415019c52b6bfec4ea383d253e38c650d855a1","ci":46594552888,"jobs":"4/4","tests":"383/383","scope":"Image egress requires explicit consent or exact loopback and verified SHA","art":"OPEN"}
+ "g1_visual_transport_20261201": {"pr":373,"code":"e4be826f9260ce79762a835299016914998ef60e","merged":"bd415019c52b6bfec4ea383d253e38c650d855a1","ci":46594552888,"jobs":"4/4","tests":"383/383","scope":"Image egress requires explicit consent or exact loopback and verified SHA","art":"OPEN"},
+ "g1_final_model_wav_handoff_20261201": {"pr":375,"red":{"source":"ef1a847bf4014466f081bf892ebef5fdf77f53b6","run":46656702282,"job":142675012849,"tests":384,"new_adversarial_failures":7},"green":{"source":"0438d54329ddddcaed0d7d560cbe11841cef756b","run":46657287515,"job":142677048379,"workflow_jobs":"4/4 SUCCESS","source_native_tests":"384/384 PASS"},"merged_into_g1":"ca5159abef87ee2d87deb2b0bad7b948f9178d2e","scope":"FINAL_MODEL_WAV_EGRESS_SOURCE_CUSTODY_ONLY","claim":"Host rehashes one original bounded WAV at final standalone/joint Brain transport against attested export+WAV digest, rejects mismatch/MIME/absent proof; no native write or grant change","open":"Genuine neural semantic listening, reviewed intentional A/V revision, human coedit, independent A–L professional acceptance; postmerge physical CI not yet accepted"}
 }
