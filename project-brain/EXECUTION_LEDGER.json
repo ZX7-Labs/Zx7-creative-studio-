@@ -1377,34 +1377,13 @@
   "candidate": "Keep the client streams and physical report after timeout, recording an incomplete export separately and preserving failure. Replace a duplicate provider context field only when one identical complete native-read cache entry is present.",
   "verification": "Candidate-specific offline CI pending. Genuine creative acceptance remains open."
  },
- "g1_compact_read_terminal_20261130": {
-  "run_id": 46347371820,
-  "source": "cb25e04c7aa270d579226c31b4328e83d36083ac",
-  "canonical_parent": "e7df6c9fe6334d118e15741c56fe4469015d747b",
-  "terminal": "FAILED_MODEL_DECISION_TURN_18",
-  "artifact": {
-   "id": 15344812888,
-   "upload_log_zip_sha256": "d741d49238180b4d8b5be68d5aa6551ddd2639e4b364b87b2ba39aad5aec38b1",
-   "independent_zip_audit": "SHA256_AND_CRC_PASS"
-  },
-  "observed": "Original video/WAV copied byte-identically into native project. Saved timeline: 2 original video clips, zero audio. Physical first cut: H264 VIDEO ONLY, no audio stream. Original-visible flag NOT_EVALUATED after audio failure, NOT proof of lost video. Two audio placements correctly rejected by stale model-observation fence; terminal NVIDIA HTTP 502 at turn 18.",
-  "canonical_check_runs": {
-   "success": 57,
-   "skipped_real_model": 2,
-   "failure": 1,
-   "failure_cause": "Europe PMC connect_or_headers:timeout"
-  },
-  "original_video_sha256": "ea0737ff253bdecd3d730701e6700b04ded8a024eed7715f561a76174f76084d",
-  "original_wav_sha256": "103b054933f3e960254398639014a8c69caeba950f2dc9c7ca4c4a99d86691c6",
-  "silent_export_sha256": "119f07cc35325ad11a9c6d7beac225c7a16345e36f0b7ab73c7559c9e0b162b6",
-  "offline_guard": {"source": "3ebe0632bba402e9e4158e36bc70e71afc274518", "workflow_run": 46482526524, "native_source_contract_tests": "362_OF_362_PASS", "mechanism": "Host-only current complete active timeline requires source audio on active native audio track before strict AV render; unknown/missing refuses write; no host-selected edits, no semantic hearing"},
-  "scope": "No accepted reviewed pair, no independent semantic or professional acceptance. Trial child adds only one-use workflow and JSON; not integrated into PR code."
- },
+ "g1_compact_read_terminal_20261130": {"run_id":46347371820,"source":"cb25e04c7aa270d579226c31b4328e83d36083ac","canonical_parent":"e7df6c9fe6334d118e15741c56fe4469015d747b","terminal":"FAILED_MODEL_DECISION_TURN_18","artifact":{"id":15344812888,"upload_log_zip_sha256":"d741d49238180b4d8b5be68d5aa6551ddd2639e4b364b87b2ba39aad5aec38b1","independent_zip_audit":"SHA256_AND_CRC_PASS"},"observed":"WAV/video preserved; 2 video, 0 audio clips; H264 only. Two stale audio writes denied, HTTP502 turn18; original_visible NOT_EVALUATED. Full report: EVIDENCE/INDEX.md.","canonical_check_runs":{"success":57,"skipped_real_model":2,"failure":1,"failure_cause":"Europe PMC connect_or_headers:timeout"},"original_video_sha256":"ea0737ff253bdecd3d730701e6700b04ded8a024eed7715f561a76174f76084d","original_wav_sha256":"103b054933f3e960254398639014a8c69caeba950f2dc9c7ca4c4a99d86691c6","silent_export_sha256":"119f07cc35325ad11a9c6d7beac225c7a16345e36f0b7ab73c7559c9e0b162b6","offline_guard":{"source":"3ebe0632bba402e9e4158e36bc70e71afc274518","workflow_run":46482526524,"native_source_contract_tests":"362_OF_362_PASS","mechanism":"Host-only current complete active timeline requires source audio on active native audio track before strict AV render; unknown/missing refuses write; no host-selected edits, no semantic hearing"},"scope":"No accepted reviewed pair, no independent semantic or professional acceptance. Trial child adds only one-use workflow and JSON; not integrated into PR code."},
  "g1_identity_audio_track_recovery_20261201": {
   "commits": ["faaa45eb46240d20d1c2e7e401bf27f0b17d2a1b", "a35fa629849f293b6eeca5df18dfdc10b71dbeb7"],
   "tests": "364/364_AND_365/365_PASS",
   "mechanism": "Model-selected stale/audio recovery READ; source-attested indexed audio/video track IDs; unchanged native CAS/grants, no host creative edits",
   "ci": "57_PASS_2_PAID_SKIPPED_1_RUNNING",
   "status": "G1_REVIEWED_AV_PAIR_OPEN"
- }
+ },
+ "g1_relinked_otio_publish_custody_20261201": {"pr":357,"red":46559263526,"green":46559492137,"source":"c3a581b64701e528872e76de6cd81ddb9f62bf72","verified":"10/10 physical OTIO; 4/4 source CI","status":"DRAFT_TECHNICAL_ONLY; see EVIDENCE/INDEX.md"}
 }

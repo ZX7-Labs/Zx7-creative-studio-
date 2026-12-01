@@ -23,6 +23,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
 
 from .media_vault import MediaVault, sha256_file
+from .studio_owner_delivery import _sha256_beneath_directory
 
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 _RIGHTS = frozenset(("owner_supplied","generated_original","appropriately_licensed"))
@@ -162,6 +163,9 @@ def relink_verified_otio(source,workspace,old_workspace,output):
     if not clips:
         raise ValueError("Empty timeline has no proven source footage")
     relinked=[]
+    # Retain exact original path, checksum, size and rights for a second
+    # directory-fd-bound physical check at the publication boundary.
+    verified_media={}
     for clip in clips:
         if not isinstance(clip,otio.schema.Clip) or not isinstance(
                 clip.media_reference,otio.schema.ExternalReference):
@@ -187,9 +191,14 @@ def relink_verified_otio(source,workspace,old_workspace,output):
                 tuple(Path(source_path).parts)):
             raise ValueError("Original clip identity disagrees with its source file URL")
         new_source=_inside(root,root/previous)
-        if sha256_file(new_source)!=declared_hash:
+        source_size=new_source.stat().st_size
+        # Reuse the host-owned, O_NOFOLLOW directory-fd source verifier;
+        # hashing a resolved pathname here would be vulnerable to a swapped
+        # parent symlink between admission and the actual file open.
+        if _sha256_beneath_directory(root,list(previous.parts),source_size)!=declared_hash:
             raise ValueError("Reconstructed footage differs from original editor SHA256")
         _original_custody_for(new_source,root,declared_hash,rights)
+        verified_media[(previous,declared_hash,rights)]=source_size
         reference.target_url=new_source.as_uri()
         relinked.append({
             "name":clip.name,"source_sha256":declared_hash,
@@ -228,6 +237,17 @@ def relink_verified_otio(source,workspace,old_workspace,output):
             raise RuntimeError("Original artistic timeline was changed during relocation")
         if sha256_file(report_file)!=report_sha:
             raise RuntimeError("Verified relocation identity changed before publication")
+        # The restored sources were checked before OTIO serialization. That
+        # work can race with a different writer: do not publish an editable
+        # relink pointing at media which changed after its earlier approval.
+        # Verify every original path through the same pinned, no-follow FD
+        # chain, then repeat custody lookup; no source bytes are rewritten.
+        for (relative,expected_sha,rights),source_bytes in verified_media.items():
+            current=_inside(root,root/relative)
+            if _sha256_beneath_directory(
+                    root,list(relative.parts),source_bytes)!=expected_sha:
+                raise RuntimeError("Original media changed during relocation")
+            _original_custody_for(current,root,expected_sha,rights)
         # Lexical link creation is atomic, unlike overwriting a pre-existing
         # accepted director cut with os.replace.
         os.link(temporary,destination,follow_symlinks=False)
