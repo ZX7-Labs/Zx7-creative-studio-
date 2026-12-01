@@ -413,6 +413,62 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(NativeCreativeControlError, "Joint|Cross-modal"):
             await other._infer({"brief": "Cannot combine these modalities"})
 
+    async def test_final_model_wav_handoff_refuses_changed_bytes_or_source_receipt(self):
+        """Even a consenting Brain must not receive WAV bytes that lost source binding.
+
+        Model adapters are replaceable: an unknown consenting adapter may not
+        enforce the producer SHA. The trusted BODY must recheck before egress,
+        for standalone audio and joint picture+audio alike. No inference call
+        or fallback text dispatch may occur on a custody failure.
+        """
+        original = wav_bytes()
+        frame = ("image/png", b"\x89PNG\r\n\x1a\n" + b"source-bound-frame")
+        frame_sha = hashlib.sha256(frame[1]).hexdigest()
+        invalid = (
+            ("stale_digest", ("audio/wav", original),
+             {**receipt(original), "wav_sha256": "f" * 64}),
+            ("same_length_changed_pcm", ("audio/wav", original[:-2] + b"\x01\x00"),
+             receipt(original)),
+            ("relabelled_wav", ("audio/mpeg", original), receipt(original)),
+            ("missing_receipt", ("audio/wav", original), None),
+        )
+        for joint in (False, True):
+            for label, sound, evidence in invalid:
+                with self.subTest(joint=joint, failure=label):
+                    forwarded = []
+
+                    class ConsentingModel:
+                        supports_source_bound_wav_input = True
+                        supports_joint_verified_av_input = True
+                        allow_original_audio_upload = True
+                        allow_image_upload = True
+
+                        def decide(self, context):
+                            raise AssertionError("No fallback to unverified text inference")
+
+                        def decide_with_audio(self, context, received):
+                            forwarded.append(("audio", received))
+
+                        def decide_with_av(self, context, pictures, received):
+                            forwarded.append(("av", pictures, received))
+
+                    controller = NativeCreativeControl(
+                        Session(original), ConsentingModel())
+                    controller._last_audio = [sound]
+                    controller._last_audio_evidence = evidence
+                    if joint:
+                        controller._last_images = [frame]
+                        controller._last_hashes = [frame_sha]
+                        controller._last_image_provenance = (
+                            "independently_verified_export_frame")
+                    with self.assertRaisesRegex(
+                            NativeCreativeControlError,
+                            "WAV|audio|source|Joint A/V"):
+                        await controller._infer({"brief": "Inspect authentic media"})
+                    self.assertEqual(forwarded, [])
+                    self.assertEqual(controller._last_audio, [])
+                    self.assertEqual(controller._last_images, [])
+
     async def test_one_model_selected_joint_native_read_reaches_brain_without_automatic_edits(self):
         """Complete SDK-shaped controller cycle: verify -> select A/V -> joint decision."""
         from studio_next.native_render_evidence import ACTIVE_AV_WINDOW
