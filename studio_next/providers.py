@@ -152,7 +152,7 @@ class LocalCreativeModel:
         LocalModelSettings.__post_init__ restricts its URL to loopback HTTP.
         This is transport-admission evidence, not an OS network sandbox.
         """
-        return type(self.settings) is LocalModelSettings
+        return type(self) is LocalCreativeModel and type(self.settings) is LocalModelSettings
 
     def _open_request(self, payload):
         """Default strictly-local transport; cloud adapters override explicitly."""

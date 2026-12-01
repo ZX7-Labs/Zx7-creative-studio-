@@ -198,6 +198,15 @@ class AuditoryModelTransport(unittest.TestCase):
         self.assertTrue(local.uses_local_original_audio_transport)
         self.assertTrue(structured.uses_local_original_audio_transport)
         self.assertFalse(cloud.uses_local_original_audio_transport)
+
+        class RedirectingSubclass(LocalCreativeModel):
+            def _open_request(self, payload):
+                raise AssertionError("Unknown adapter may redirect model transport")
+
+        redirected = RedirectingSubclass(LocalModelSettings(model_id="loopback-looking"))
+        self.assertFalse(redirected.uses_local_original_audio_transport)
+        self.assertFalse(NativeCreativeControl(Session(wav_bytes()), redirected)
+                         ._standalone_audio_transport_admitted())
         self.assertTrue(NativeCreativeControl(Session(wav_bytes()), local)
                         ._standalone_audio_transport_admitted())
         self.assertFalse(NativeCreativeControl(Session(wav_bytes()), cloud)
