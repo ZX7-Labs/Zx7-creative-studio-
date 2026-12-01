@@ -1159,7 +1159,7 @@ class EditorMCPTests(unittest.IsolatedAsyncioTestCase):
             writer.setnchannels(1)
             writer.setsampwidth(2)
             writer.setframerate(16000)
-            writer.writeframes(b"\\x01\\x00" * 16000)
+            writer.writeframes(b"\x01\x00" * 16000)
         wav = sound.getvalue()
 
         def verify(path, expected=None):
