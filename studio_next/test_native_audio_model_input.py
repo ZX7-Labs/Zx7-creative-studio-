@@ -235,6 +235,49 @@ class Session:
 
 
 class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_joint_verified_av_inference_preserves_both_media_and_source_identity(self):
+        """Only an explicitly compatible Brain can receive both source-bound inputs."""
+        picture = ("image/png", b"\\x89PNG\\r\\n\\x1a\\n" + b"picture")
+        audio = ("audio/wav", wav_bytes())
+        image_sha = hashlib.sha256(picture[1]).hexdigest()
+        audio_proof = receipt(audio[1])
+        calls = []
+
+        class JointBrain:
+            supports_joint_verified_av_input = True
+            def decide_with_av(self, context, pictures, sounds):
+                calls.append((context, pictures, sounds))
+                return {"action": "finish", "arguments": {"summary": "Fixture only"},
+                        "reason": "Only transport tested"}
+
+        controller = NativeCreativeControl(Session(audio[1]), JointBrain())
+        controller._last_images = [picture]
+        controller._last_hashes = [image_sha]
+        controller._last_image_provenance = "independently_verified_export_frame"
+        controller._last_audio = [audio]
+        controller._last_audio_evidence = audio_proof
+        await controller._infer({"brief": "Review this exact picture and sound"})
+        self.assertEqual(len(calls), 1)
+        context, pictures, sounds = calls[0]
+        self.assertEqual(pictures, [picture])
+        self.assertEqual(sounds, [audio])
+        self.assertEqual(context["audio_evidence"]["export_sha256"], "a" * 64)
+        self.assertEqual(context["observed_picture_sha256"], [image_sha])
+        self.assertEqual(context["native_picture_origin"], "independently_verified_export_frame")
+        self.assertEqual(controller._last_images, [])
+        self.assertEqual(controller._last_audio, [])
+
+        class NoJointBrain:
+            supports_joint_verified_av_input = False
+        other = NativeCreativeControl(Session(audio[1]), NoJointBrain())
+        other._last_images = [picture]
+        other._last_hashes = [image_sha]
+        other._last_image_provenance = "independently_verified_export_frame"
+        other._last_audio = [audio]
+        other._last_audio_evidence = audio_proof
+        with self.assertRaisesRegex(NativeCreativeControlError, "joint|Cross-modal"):
+            await other._infer({"brief": "Cannot combine these modalities"})
+
     async def test_audio_rationale_is_bounded_historical_context_not_a_receipt(self):
         audio = wav_bytes()
         private = "MODEL-ONLY-SOUND-RATIONALE"
