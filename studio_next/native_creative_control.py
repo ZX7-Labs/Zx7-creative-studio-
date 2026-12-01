@@ -1841,6 +1841,51 @@ class NativeCreativeControl:
                     not isinstance(_field(x, "input_schema", _field(x, "inputSchema")), dict)
                     for x in available)):
             raise NativeCreativeControlError("Actual host-granted editor schemas are required")
+        # The host's actual source-pinned sensor exposes optional include_wav
+        # even to visual-only and nonconsented creative Brains. Advertising
+        # that option in the model's direct typed function schema invites an
+        # impossible joint-media model turn after a valid native READ.
+        # Restrict only the MODEL'S admitted schema/description. This does not
+        # modify the original MCP tool, host grant, or numeric A/V sensor.
+        joint_av_admitted = (
+            getattr(self.model, "supports_joint_verified_av_input", False) is True
+            and callable(getattr(self.model, "decide_with_av", None))
+            and getattr(self.model, "allow_image_upload", True) is True
+            and getattr(self.model, "allow_original_audio_upload", True) is True)
+        if not joint_av_admitted:
+            narrowed = []
+            for native in available:
+                if _field(native, "name") != ACTIVE_AV_WINDOW:
+                    narrowed.append(native)
+                    continue
+                current = _field(native, "input_schema",
+                                 _field(native, "inputSchema"))
+                props = current.get("properties") if isinstance(current, dict) else None
+                if not isinstance(props, dict) or "include_wav" not in props:
+                    narrowed.append(native)
+                    continue
+                if "include_wav" in current.get("required", ()):
+                    raise NativeCreativeControlError(
+                        "Unusable mandatory joint WAV source contract")
+                schema = copy.deepcopy(current)
+                schema["properties"].pop("include_wav")
+                description = _field(native, "description", "")
+                if not isinstance(description, str):
+                    raise NativeCreativeControlError(
+                        "Native audiovisual tool description is unavailable")
+                if "include_wav" in description:
+                    standard = "Model-selected 0-30s creative problem window:"
+                    if standard not in description:
+                        raise NativeCreativeControlError(
+                            "Source A/V tool description cannot be safely narrowed")
+                    description = description[description.index(standard):]
+                    if "include_wav" in description:
+                        raise NativeCreativeControlError(
+                            "Unavailable original WAV still advertised to model")
+                narrowed.append({"name": ACTIVE_AV_WINDOW,
+                                 "description": description,
+                                 "input_schema": schema})
+            available = narrowed
         self.tools = {_field(x, "name"): x for x in available}
         if len(self.tools) != len(available):
             raise NativeCreativeControlError("Native editor has duplicate operation identities")
