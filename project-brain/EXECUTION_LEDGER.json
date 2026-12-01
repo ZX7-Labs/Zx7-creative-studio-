@@ -628,5 +628,6 @@
     "scope": "TECHNICAL_SOURCE_INTEGRITY_ONLY",
     "open": "After-return mutation, independent security, G1 true neural A/V revision and A-L acceptance"
   },
-  "native_scene_electron_ci_20261201": {"pr":363,"red":46573844051,"green":[46573942672,46573942629],"merge":"ee2e1ffea1f7a7d6f6929121ac17924f628ade57","scope":"SHA-backed Electron 45.2.3 identity and real GUI/MCP proof","neural":"OPEN"}
+  "native_scene_electron_ci_20261201": {"pr":363,"red":46573844051,"green":[46573942672,46573942629],"merge":"ee2e1ffea1f7a7d6f6929121ac17924f628ade57","scope":"SHA-backed Electron 45.2.3 identity and real GUI/MCP proof","neural":"OPEN"},
+  "g1_joint_source_bound_av_20261201": {"pr":364,"merge":"5d23e150761cce0e1e4ad7b8d4753bbdafa9c60e","ci":[46576003157,46576003165,46576003176,46576003360],"scope":"TECHNICAL_JOINT_AV_ONLY","genuine_model":"OPEN"}
 }
