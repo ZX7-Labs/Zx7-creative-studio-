@@ -92,6 +92,10 @@ class SourceAudioPreexportTests(unittest.TestCase):
         self.assertEqual(self.state(a), "mixer_silenced")
 
         a = timeline()
+        a["tracks"][1]["visible"] = False
+        self.assertEqual(self.state(a), "mixer_silenced")
+
+        a = timeline()
         a["masterAudio"] = {"volume": 0}
         self.assertEqual(self.state(a), "mixer_silenced")
 
