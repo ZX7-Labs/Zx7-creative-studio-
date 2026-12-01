@@ -2,7 +2,7 @@ name: ZX7 G1 — Native Creative Revision and Collaboration Review
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'workstream/**']
     paths:
       - 'studio_next/native_creative_revision.py'
       - 'studio_next/test_native_creative_revision.py'

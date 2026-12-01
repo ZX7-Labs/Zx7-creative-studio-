@@ -123,6 +123,39 @@ class NativeRevisionTests(unittest.TestCase):
         self.assertNotIn("private proprietary parameter", json.dumps(output))
         self.assertNotIn("[1, 9, 3]", json.dumps(output))
 
+    def test_native_json_scalar_types_cannot_disappear_from_saved_revision_diff(self):
+        # JSON booleans and numbers are distinct native values, even when
+        # Python regards True == 1 and 1 == 1.0. Losing a type change can
+        # hide a render-affecting native edit from human review.
+        for original, revised in ((1, True), (True, 1), (1, 1.0),
+                                  (0.0, -0.0)):
+            with self.subTest(original=repr(original), revised=repr(revised)):
+                before = example()
+                after = deepcopy(before)
+                before["timelines"][0]["clips"][0]["keyframes"]["opacity"][1]["value"] = original
+                after["timelines"][0]["clips"][0]["keyframes"]["opacity"][1]["value"] = revised
+                output = compare_native_revisions(self.save(before), self.save(after))
+                changed = [c for c in output["changes"] if c["kind"] == "clip"]
+                self.assertEqual(output["status"], "differences_observed")
+                self.assertEqual(len(changed), 1)
+                self.assertEqual(changed[0]["changed_fields"], ["/keyframes/opacity"])
+                self.assertNotEqual(changed[0]["before_sha256"], changed[0]["after_sha256"])
+                self.assertTrue(output["impact"]["source_custody_or_render_review_required"])
+
+    def test_concurrent_human_type_change_conflicts_with_ai_value_edit(self):
+        base = example()
+        base["timelines"][0]["clips"][1]["transform"]["gain"] = 1
+        human, ai = deepcopy(base), deepcopy(base)
+        human["timelines"][0]["clips"][1]["transform"]["gain"] = True
+        ai["timelines"][0]["clips"][1]["transform"]["gain"] = 0.75
+        result = review_native_collaboration(
+            self.save(base), self.save(human), self.save(ai))
+        self.assertEqual(result["status"], "conflicting_changes")
+        self.assertEqual(result["human_changed_objects"], 1)
+        self.assertEqual(result["ai_changed_objects"], 1)
+        self.assertEqual(result["intersections"][0]["kind"], "same_field_conflict")
+        self.assertFalse(result["automatic_merge_permitted"])
+
     def test_three_way_disjoint_native_objects_do_not_claim_merge_authority(self):
         base = example()
         human, ai = deepcopy(base), deepcopy(base)

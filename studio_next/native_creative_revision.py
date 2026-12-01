@@ -124,9 +124,31 @@ def _path(parent, key):
     return parent + "/" + _field_token(key)
 
 
+def _same_native_json_value(before, after):
+    """Compare native JSON values without Python's bool/number coercion.
+
+    JSON separates boolean and numeric types, and actual serialized native
+    state may distinguish integral, fractional and signed-zero values. No
+    approximation or normalized text is permitted in loss-aware edit review.
+    """
+    if type(before) is not type(after):
+        return False
+    if type(before) is dict:
+        return (before.keys() == after.keys() and
+                all(_same_native_json_value(value, after[key])
+                    for key, value in before.items()))
+    if type(before) is list:
+        return (len(before) == len(after) and
+                all(_same_native_json_value(left, right)
+                    for left, right in zip(before, after)))
+    if type(before) is float and before == after == 0.0:
+        return math.copysign(1.0, before) == math.copysign(1.0, after)
+    return before == after
+
+
 def _changed_fields(before, after, *, prefix="", depth=0):
     """Change paths only; arrays, opaque properties and actual text remain private."""
-    if before == after:
+    if _same_native_json_value(before, after):
         return []
     if depth >= _MAX_DEPTH:
         return [prefix or "/"]
@@ -267,7 +289,7 @@ def _changes(base, after):
     for key in sorted(base.records.keys() | after.records.keys()):
         left = base.records.get(key, _MISSING)
         right = after.records.get(key, _MISSING)
-        if left is not _MISSING and right is not _MISSING and left == right:
+        if left is not _MISSING and right is not _MISSING and _same_native_json_value(left, right):
             continue
         if len(changed) >= _MAX_CHANGES:
             raise NativeRevisionReviewError("Excessive native changes; do not truncate evidence")
