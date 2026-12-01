@@ -58,6 +58,16 @@ def _bind_selected_native_inputs(schema, selected, contracts):
 class LocalNativeStructuredCreativeModel(LocalCreativeModel):
     requires_indexed_native_function_contracts = True
 
+    @property
+    def uses_local_original_audio_transport(self) -> bool:
+        """Only this installed structured adapter with validated loopback settings.
+
+        An unknown subclass could override HTTP dispatch while retaining
+        LocalModelSettings; never infer local transport solely from inheritance.
+        """
+        return (type(self) is LocalNativeStructuredCreativeModel and
+                type(self.settings) is LocalModelSettings)
+
     @staticmethod
     def _encode_context(context):
         return json.dumps(context, ensure_ascii=False, allow_nan=False, separators=(",", ":"))

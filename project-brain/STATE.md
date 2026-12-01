@@ -50,7 +50,7 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **1 Dec scene:** #363 RED #46573844051 → real installed GUI #46573942672 2/2 and source #46573942629 4/4 GREEN. SHA-verified Electron version replaces unstable headless launch; actual GUI/save/reopen retained.
 
-**1 Dec A/V:** #364 joint PNG/WAV; #366 consent; #367 source description regression repaired (installer 4/4, atomic 3/3, SDK; details in [EVIDENCE](EVIDENCE/INDEX.md)). [#368](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/368) denies absent picture/WAV model consent at schema and actual dispatch; RED #46584990547 → GREEN #46585390099 (4/4), source `853d9752`. Native grants unchanged. Europe PMC live failed twice; genuine neural/art OPEN.
+**1 Dec A/V:** #364 joint output, #366 consent, #367 installed repair. #368 strict dual-consent RED→GREEN, merged `01c5b670`. #369 standalone original-WAV transport RED #46586650829 → GREEN #46587820146 (4/4), local allowed and unknown remote refused; source `b610855`, integration pending. Previous CI/negative details in [evidence](EVIDENCE/INDEX.md). No grants widened; neural/art, G2 and A–L release OPEN.
 
 ## Next executable work
 
@@ -60,4 +60,4 @@ G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=178649c49a7b3b47fbdc802fb75729fb7a6c7dd3` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=b719bce2634d9a6a99c66bdb7034261b9595edb5` (Git content ID, not security attestation).

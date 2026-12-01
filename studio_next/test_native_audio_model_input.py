@@ -187,7 +187,36 @@ class AuditoryModelTransport(unittest.TestCase):
             net.assert_not_called()
 
 
+    def test_local_original_wav_transport_does_not_inherit_into_cloud_adapter(self):
+        from studio_next.nvidia_model import NvidiaCreativeModel, NvidiaModelSettings
+        from studio_next.local_native_structured_model import LocalNativeStructuredCreativeModel
+
+        local = self.model
+        structured = LocalNativeStructuredCreativeModel(
+            LocalModelSettings(model_id="local-test"), system_prompt="Local only")
+        cloud = NvidiaCreativeModel(NvidiaModelSettings())
+        self.assertTrue(local.uses_local_original_audio_transport)
+        self.assertTrue(structured.uses_local_original_audio_transport)
+        self.assertFalse(cloud.uses_local_original_audio_transport)
+
+        class RedirectingSubclass(LocalCreativeModel):
+            def _open_request(self, payload):
+                raise AssertionError("Unknown adapter may redirect model transport")
+
+        redirected = RedirectingSubclass(LocalModelSettings(model_id="loopback-looking"))
+        self.assertFalse(redirected.uses_local_original_audio_transport)
+        self.assertFalse(NativeCreativeControl(Session(wav_bytes()), redirected)
+                         ._standalone_audio_transport_admitted())
+        self.assertTrue(NativeCreativeControl(Session(wav_bytes()), local)
+                        ._standalone_audio_transport_admitted())
+        self.assertFalse(NativeCreativeControl(Session(wav_bytes()), cloud)
+                         ._standalone_audio_transport_admitted())
+
+
 class ScriptedAudioModel:
+    # Explicitly admitted in-process test fixture; never a remote model.
+    supports_source_bound_wav_input = True
+    allow_original_audio_upload = True
     settings=SimpleNamespace(model_id="fixture-NOT-neural")
     def __init__(self):self.decisions=0;self.audio_input=None
     def decide(self,context):
@@ -655,6 +684,35 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn(private, json.dumps(result))
             self.assertEqual(session.calls, 2)
             self.assertFalse(result["artistic_quality_independently_approved"])
+
+    async def test_unknown_original_wav_adapter_requires_positive_transport_authority(self):
+        """Standalone WAV must not reach an unknown or explicitly denied adapter."""
+        audio = ("audio/wav", wav_bytes())
+        valid_receipt = receipt(audio[1])
+        requests = []
+
+        class UnknownSoundBrain:
+            supports_source_bound_wav_input = True
+            def decide(self, context):
+                raise AssertionError("There is no fallback to text inference")
+            def decide_with_audio(self, context, sounds):
+                requests.append(sounds)
+                return {"action": "finish", "arguments": {"summary": "No right to hear"},
+                        "reason": "Unsafe fixture"}
+
+        for policy in ({}, {"allow_original_audio_upload": False}):
+            with self.subTest(policy=policy):
+                brain = UnknownSoundBrain()
+                for key, value in policy.items():
+                    setattr(brain, key, value)
+                controller = NativeCreativeControl(Session(audio[1]), brain)
+                controller._last_audio = [audio]
+                controller._last_audio_evidence = valid_receipt
+                with self.assertRaisesRegex(
+                        NativeCreativeControlError, "Real audio requires"):
+                    await controller._infer({"brief": "No implicit permission for original WAV"})
+                self.assertEqual(controller._last_audio, [])
+                self.assertEqual(requests, [])
 
     async def test_audio_reaches_next_model_turn_with_sha_bound_custody(self):
         audio=wav_bytes()
