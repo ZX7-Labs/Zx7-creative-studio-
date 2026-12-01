@@ -1149,6 +1149,81 @@ class EditorMCPTests(unittest.IsolatedAsyncioTestCase):
                                 export_verifier=verifier,
                                 frame_observer=frames, audio_timeline_observer=audio)
 
+    async def test_joint_verified_av_read_is_one_atomic_source_bound_picture_wav_observation(self):
+        """A selected read must not mix unrelated pictures, sound or grants."""
+        import io
+        import wave
+        digest = "e" * 64
+        sound = io.BytesIO()
+        with wave.open(sound, "wb") as writer:
+            writer.setnchannels(1)
+            writer.setsampwidth(2)
+            writer.setframerate(16000)
+            writer.writeframes(b"\\x01\\x00" * 16000)
+        wav = sound.getvalue()
+
+        def verify(path, expected=None):
+            return {"physical_export_verified": True, "native_export_sha256": digest}
+
+        def frame(path, verified_sha256, at_seconds):
+            png = b"sample-picture-" + str(at_seconds).encode()
+            return png, {"export_sha256": verified_sha256,
+                         "png_sha256": hashlib.sha256(png).hexdigest(),
+                         "sampled_video_seconds_requested": at_seconds}
+
+        def timeline(path, verified_sha256, start_seconds, duration_seconds, bins):
+            return {"kind": "verified_native_editor_audio_temporal_envelope",
+                    "export_sha256": verified_sha256, "requested_start_seconds": start_seconds,
+                    "requested_duration_seconds": duration_seconds,
+                    "preview_sample_rate": 8000, "observed_pcm_samples": 8000,
+                    "preview_pcm_sha256": "a" * 64, "intervals": [{} for _ in range(bins)]}
+
+        def original(path, verified_sha256, start_seconds, duration_seconds):
+            return wav, {"kind": "verified_native_editor_bounded_audio_excerpt",
+                         "export_sha256": verified_sha256, "wav_sha256": hashlib.sha256(wav).hexdigest(),
+                         "requested_start_seconds": start_seconds,
+                         "requested_duration_seconds": duration_seconds,
+                         "observed_audio_duration_seconds": duration_seconds,
+                         "preview_downmixed_and_resampled": True,
+                         "exact_original_audio_pts_proven": False}
+
+        query = {"path": "/trusted/joint.mp4", "start_seconds": 0,
+                 "duration_seconds": 1, "frame_seconds": [0.2, 0.8],
+                 "bins": 4, "include_wav": True}
+
+        async def check(session):
+            tools = {t.name: t for t in (await session.list_tools()).tools}
+            self.assertEqual(tools["zx7_observe_verified_export_av_window"].input_schema[
+                "properties"]["include_wav"]["type"], "boolean")
+            self.assertTrue((await session.call_tool(
+                "zx7_observe_verified_export_av_window", query)).is_error)
+            self.assertFalse((await session.call_tool(
+                "zx7_verify_native_export", {"path": query["path"]})).is_error)
+            result = await session.call_tool("zx7_observe_verified_export_av_window", query)
+            self.assertFalse(result.is_error, result)
+            self.assertEqual([b.type for b in result.content], ["text", "image", "image", "audio"])
+            proof = json.loads(result.content[0].text)
+            self.assertEqual(proof["source_bound_wav"]["export_sha256"], digest)
+            self.assertEqual(proof["source_bound_wav"]["wav_sha256"], hashlib.sha256(wav).hexdigest())
+            self.assertEqual(proof["audio_timeline"]["export_sha256"], digest)
+            self.assertEqual(base64.b64decode(result.content[-1].data), wav)
+            self.assertFalse(proof["human_or_artistic_quality_approved"])
+            self.assertTrue((await session.call_tool(
+                "zx7_observe_verified_export_av_window",
+                {**query, "duration_seconds": 3.5, "frame_seconds": [0.2, 3.2]})).is_error)
+            self.assertFalse(any(row["method"] == "tools/call" for row in self.requests))
+        await self.with_session(check, export_verifier=verify, frame_observer=frame,
+                                audio_timeline_observer=timeline, audio_observer=original)
+
+        async def not_granted(session):
+            schema = {t.name: t for t in (await session.list_tools()).tools}
+            self.assertNotIn("include_wav", schema[
+                "zx7_observe_verified_export_av_window"].input_schema["properties"])
+            self.assertTrue((await session.call_tool(
+                "zx7_observe_verified_export_av_window", query)).is_error)
+        await self.with_session(not_granted, export_verifier=verify, frame_observer=frame,
+                                audio_timeline_observer=timeline)
+
     async def test_selected_av_window_never_returns_partial_media_on_bad_sound(self):
         name = "zx7_observe_verified_export_av_window"
         calls = []
