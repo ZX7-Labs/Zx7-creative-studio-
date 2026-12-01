@@ -439,95 +439,7 @@
    "failure_register": "project-brain/EVIDENCE/INDEX.md"
   }
  ],
- "open_gates": [
-  {
-   "id": "G1-AUTONOMY",
-   "priority": 1,
-   "state": "OPEN_CRITICAL",
-   "owner_outcome": "Genuine Brain creates original artistic picture AND sound with independent choices, native version and physical conformant output",
-   "success": "actual model decisions and first conforming editable saved native export; neither scripted plan nor claimed success",
-   "requirements": [
-    "C",
-    "G",
-    "I",
-    "J"
-   ],
-   "blocking_authorization": "bounded synthetic NVIDIA G1 authorized on 2026-11-22; private egress still prohibited"
-  },
-  {
-   "id": "G1-OBSERVE-REVISE",
-   "priority": 2,
-   "state": "OPEN_CRITICAL",
-   "owner_outcome": "Meaningful semantic time-aligned image/audio review and targeted model-authored improved revision",
-   "success": "two separately decoded conforming source-attested picture+sound outputs, different intentional edit, native reopen and independent critique",
-   "requirements": [
-    "C",
-    "G",
-    "J"
-   ],
-   "blocking_authorization": "bounded synthetic NVIDIA G1 authorized; local model optional; private egress prohibited"
-  },
-  {
-   "id": "G1-HUMAN",
-   "priority": 3,
-   "state": "OPEN",
-   "owner_outcome": "Human changes the same live native project, AI sees current head, continues without lost manual edits",
-   "success": "actual human-operable co-edit and saved/reopened untouched source plus conflict/rollback",
-   "requirements": [
-    "B",
-    "C",
-    "I",
-    "K"
-   ]
-  },
-  {
-   "id": "G2-FABRIC-COMPARISON",
-   "priority": 4,
-   "state": "EXPERIMENT_UNRUN",
-   "owner_outcome": "Measure whether minimal adaptive fabric earns its complexity vs existing native tools and sandboxed code",
-   "success": "held-out A/B/C creative/economic/fidelity/security outcomes across video, motion, 3D, audio",
-   "requirements": [
-    "C",
-    "D",
-    "E",
-    "G",
-    "J"
-   ]
-  },
-  {
-   "id": "G3-AL",
-   "priority": 5,
-   "state": "OPEN",
-   "owner_outcome": "Full professional A–L fields in one native source-aware production system",
-   "success": "domain-specific real editable results, physical evidence and independent professional acceptance",
-   "requirements": [
-    "A",
-    "B",
-    "C",
-    "D",
-    "E",
-    "F",
-    "G",
-    "H",
-    "I",
-    "J",
-    "K",
-    "L"
-   ]
-  },
-  {
-   "id": "G4-RELEASE",
-   "priority": 6,
-   "state": "OPEN",
-   "owner_outcome": "Safe installed owner product, legally correct self-hostable distribution, usable human UX and independent security/art review",
-   "success": "cold install, A–L acceptance, rights/license, benchmark, privacy, reliability, multi-genre owner studies",
-   "requirements": [
-    "A",
-    "K",
-    "L"
-   ]
-  }
- ],
+ "open_gates": [{"id":"G1-AUTONOMY","priority":1,"state":"OPEN_CRITICAL","owner_outcome":"Genuine Brain creates original artistic picture AND sound with independent choices, native version and physical conformant output","success":"actual model decisions and first conforming editable saved native export; neither scripted plan nor claimed success","requirements":["C","G","I","J"],"blocking_authorization":"bounded synthetic NVIDIA G1 authorized on 2026-11-22; private egress still prohibited"},{"id":"G1-OBSERVE-REVISE","priority":2,"state":"OPEN_CRITICAL","owner_outcome":"Meaningful semantic time-aligned image/audio review and targeted model-authored improved revision","success":"two separately decoded conforming source-attested picture+sound outputs, different intentional edit, native reopen and independent critique","requirements":["C","G","J"],"blocking_authorization":"bounded synthetic NVIDIA G1 authorized; local model optional; private egress prohibited"},{"id":"G1-HUMAN","priority":3,"state":"OPEN","owner_outcome":"Human changes the same live native project, AI sees current head, continues without lost manual edits","success":"actual human-operable co-edit and saved/reopened untouched source plus conflict/rollback","requirements":["B","C","I","K"]},{"id":"G2-FABRIC-COMPARISON","priority":4,"state":"EXPERIMENT_UNRUN","owner_outcome":"Measure whether minimal adaptive fabric earns its complexity vs existing native tools and sandboxed code","success":"held-out A/B/C creative/economic/fidelity/security outcomes across video, motion, 3D, audio","requirements":["C","D","E","G","J"]},{"id":"G3-AL","priority":5,"state":"OPEN","owner_outcome":"Full professional A–L fields in one native source-aware production system","success":"domain-specific real editable results, physical evidence and independent professional acceptance","requirements":["A","B","C","D","E","F","G","H","I","J","K","L"]},{"id":"G4-RELEASE","priority":6,"state":"OPEN","owner_outcome":"Safe installed owner product, legally correct self-hostable distribution, usable human UX and independent security/art review","success":"cold install, A–L acceptance, rights/license, benchmark, privacy, reliability, multi-genre owner studies","requirements":["A","K","L"]}],
  "open_prs_needing_overlap_review": [{"number":288,"head":"cd6ff58b7882e6d961af51169d6976e93cd47060","status":"OPEN_DRAFT","meaning":"historical Qwen local model trial proposal","url":"https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/288"},{"number":236,"head":"22ae43d9dffac341155aba887a2947a1f133661c","status":"OPEN_DRAFT","meaning":"host-observed source/timeline affordances; compare exact current code","url":"https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/236"},{"number":202,"head":"ab411623ae2f1ad22214f7512508e74fc70c7fc3","status":"OPEN_NON_DRAFT","meaning":"live native object identity fencing; compare exact current code","url":"https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/202"}],
  "historical_artifact_retention": {"verified_at":"2026-11-15","records":[{"run":42711402879,"artifact_id":13722569378,"scheduled_expires_utc":"2026-11-24T00:30:23Z","expired_at_check":false},{"run":42754872382,"artifact_id":13735184585,"scheduled_expires_utc":"2026-11-17T04:33:33Z","expired_at_check":false},{"run":43680525717,"artifact_id":14148286780,"scheduled_expires_utc":"2026-11-22T05:20:24Z","expired_at_check":false}],"policy":"GitHub artifact links are time-limited. Do NOT claim full trace bytes in Markdown or copy private media/keys into public repository. Arrange separately authorized safe retention where needed."},
  "update_protocol": {"when":"only after meaningful source change, negative run, owner delta, or changed acceptance status","requirements":["refresh live main/PRs/runs before editing snapshot","retain exact SHA, PR, run/job/artifact refs and first negative outcomes","separate implemented technical foundations from creative/independent acceptance","mark merged source fix separately from post-fix real model retest","do not infer completion from passing CI or JSON fields","preserve old records in Git and EVIDENCE/INDEX","do not paste actual private inputs, keys, or whole raw traces in public Git","When a genuine source-linked model experiment actually passes, retain the original failed result and add a verified comparable retest receipt; never leave an immutable NOT_ACCEPTED hard stop.","When a field passes independently, update its evidence shape and require independent human/technical review of the underlying linked artifact; CI tests cannot themselves authenticate reviewer identity."],"next_action":"Use measured compositional route for real-model matched G2 experiment only with valid bounded scope and comparable native outputs; do not conflate synthetic speech recognition with music comprehension. Verify genuine current-project completion, human coedit and independent quality."},
@@ -591,43 +503,9 @@
  "g1_native_mixer_source_audibility_20261201": {"pr":358,"red":46561138455,"green":46561830411,"merge":"d62d063409926ca24bd256df8b6b29e2385364c5","status":"374_NATIVE_4_CI; TECHNICAL_ONLY"},
  "g1_final_saved_audio_mixer_custody_20261201": {"pr":359,"red":46563719340,"red_expected_failures":4,"intermediate":46563970047,"green_offline":46564202493,"green_source":46564202645,"green_ci":"5_OF_5_JOBS_SUCCESS","merge":"d0634d8c57c4793598e412acfbaf98173d6d801d","scope":"Saved original WAV admission rejects silent/invalid mixer; actual neural and artistic acceptance OPEN"},
  "g1_saved_original_wav_reverse_window_20261201": {"pr":360,"red":46565761855,"red_expected_failures":7,"green_offline":46565920786,"green_source":46565920710,"green_jobs":"5/5","merge":"b9282c0e51d1f1d4f3bd0fc99fd7d67cf7d6ffba","observed":"Velorn excludes reversed/unplayable audio; bounded final WAV custody now rejects false originals","open":"G1 genuine model A/V pair, semantic hearing, professional approval"},
-  "g1_otio_final_link_media_custody_20261201": {
-    "pr": 361,
-    "base": "3f93acb76bb4d7adebe8ada94e7f825a5de0a924",
-    "red": {
-      "source": "0cca89f7eeb0a2ebecf292340ba8bd770aeab5ba",
-      "run": 46568966470,
-      "observation": "10/11 physical OTIO cases; one newly reproduced false acceptance from same-size source substitution at final os.link"
-    },
-    "green": {
-      "source": "deaf458554089d4fe45a1c3729b43f9601b607c1",
-      "run": 46569257435,
-      "observed": "Targeted 11/11 physical OTIO cases and 4/4 exact-head source/native CI jobs SUCCESS"
-    },
-    "merged_into_g1": "e0d7369be6a9207eb7ee9bb71b9598243f581395",
-    "scope": "Rehash and rights-verify original media after final OTIO link; remove only unchanged newly published candidate on failure; preserve competing edits",
-    "limitations": "After-return source mutation, independent security review, real model A/V revision and A-L professional acceptance remain OPEN"
-  },
-  "g1_mlt_final_link_cas_custody_20261201": {
-    "pr": 362,
-    "base": "7ec98c9a2ced9a9277c6e8a5ab3e9fa62a6de80b",
-    "test_only": "d4d2b7a7fe8a72e4876241caf21d0b6844119147",
-    "red_run": {
-      "id": 46569963962,
-      "conclusion": "CANCELLED_SUPERSEDED_NOT_RED_VERIFIED"
-    },
-    "fix": "aa4acbb5def571409779ba23a810b7805f2be3e1",
-    "green_run": {
-      "id": 46570091866,
-      "conclusion": "SUCCESS",
-      "jobs": "4/4",
-      "coverage": "Real physical FFmpeg/MLT source relink and adversarial last-link CAS mutation"
-    },
-    "integrated": "6397258496e2109fbbdf075e0cc4ab2c522cc902",
-    "mechanism": "After exclusive MLT output link, no-follow source SHA and current active MediaVault rights recheck; on failure withdraw only unchanged output owned by operation",
-    "scope": "TECHNICAL_SOURCE_INTEGRITY_ONLY",
-    "open": "After-return mutation, independent security, G1 true neural A/V revision and A-L acceptance"
-  },
+  "g1_otio_final_link_media_custody_20261201": {"pr":361,"base":"3f93acb76bb4d7adebe8ada94e7f825a5de0a924","red":{"source":"0cca89f7eeb0a2ebecf292340ba8bd770aeab5ba","run":46568966470,"observation":"10/11 physical OTIO cases; one newly reproduced false acceptance from same-size source substitution at final os.link"},"green":{"source":"deaf458554089d4fe45a1c3729b43f9601b607c1","run":46569257435,"observed":"Targeted 11/11 physical OTIO cases and 4/4 exact-head source/native CI jobs SUCCESS"},"merged_into_g1":"e0d7369be6a9207eb7ee9bb71b9598243f581395","scope":"Rehash and rights-verify original media after final OTIO link; remove only unchanged newly published candidate on failure; preserve competing edits","limitations":"After-return source mutation, independent security review, real model A/V revision and A-L professional acceptance remain OPEN"},
+  "g1_mlt_final_link_cas_custody_20261201": {"pr":362,"base":"7ec98c9a2ced9a9277c6e8a5ab3e9fa62a6de80b","test_only":"d4d2b7a7fe8a72e4876241caf21d0b6844119147","red_run":{"id":46569963962,"conclusion":"CANCELLED_SUPERSEDED_NOT_RED_VERIFIED"},"fix":"aa4acbb5def571409779ba23a810b7805f2be3e1","green_run":{"id":46570091866,"conclusion":"SUCCESS","jobs":"4/4","coverage":"Real physical FFmpeg/MLT source relink and adversarial last-link CAS mutation"},"integrated":"6397258496e2109fbbdf075e0cc4ab2c522cc902","mechanism":"After exclusive MLT output link, no-follow source SHA and current active MediaVault rights recheck; on failure withdraw only unchanged output owned by operation","scope":"TECHNICAL_SOURCE_INTEGRITY_ONLY","open":"After-return mutation, independent security, G1 true neural A/V revision and A-L acceptance"},
   "native_scene_electron_ci_20261201": {"pr":363,"red":46573844051,"green":[46573942672,46573942629],"merge":"ee2e1ffea1f7a7d6f6929121ac17924f628ade57","scope":"SHA-backed Electron 45.2.3 identity and real GUI/MCP proof","neural":"OPEN"},
-  "g1_joint_source_bound_av_20261201": {"pr":364,"merge":"5d23e150761cce0e1e4ad7b8d4753bbdafa9c60e","ci":[46576003157,46576003165,46576003176,46576003360],"scope":"TECHNICAL_JOINT_AV_ONLY","genuine_model":"OPEN"}
+  "g1_joint_source_bound_av_20261201": {"pr":364,"merge":"5d23e150761cce0e1e4ad7b8d4753bbdafa9c60e","ci":[46576003157,46576003165,46576003176,46576003360],"scope":"TECHNICAL_JOINT_AV_ONLY","genuine_model":"OPEN"},
+  "g1_joint_wav_model_affordance_20261201": {"pr":366,"red":46577599431,"red_false":5,"first_fix":46577974681,"fix_error":"Python-local copy shadow","green":46578326403,"green_jobs":"4/4","merge":"83bc739ef9be2a0ecf9d9448f3c719505f1c48ad","scope":"Model-visible joint raw WAV only if compatible Brain+dual consent; native MCP unchanged","neural":"OPEN"}
 }

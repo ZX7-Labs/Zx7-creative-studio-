@@ -50,7 +50,7 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **1 Dec scene:** #363 RED #46573844051 → real installed GUI #46573942672 2/2 and source #46573942629 4/4 GREEN. SHA-verified Electron version replaces unstable headless launch; actual GUI/save/reopen retained.
 
-**1 Dec joint A/V:** [#364](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/364) 4/4 exact-head workflows GREEN. Model-selected same-export PNG+timed audio+decoded WAV, explicit dual-consent Omni offline. Hosted/semantic creative approval OPEN.
+**1 Dec joint A/V:** [#364](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/364) same-export PNG+WAV 4/4 GREEN; [#366](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/366) Brain-only raw WAV option [RED 5](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46577599431) → [4/4 GREEN](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46578326403). Dual consent required, native grants unchanged; neural/art OPEN.
 
 ## Next executable work
 
@@ -60,4 +60,4 @@ G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=28ae6c9b7a6d3d18c77d6ddd3d0062a1bf81fbee` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=45b9a7b14b75f958ebaf992866a5691593992ee7` (Git content ID, not security attestation).
