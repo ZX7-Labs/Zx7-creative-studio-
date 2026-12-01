@@ -1198,6 +1198,8 @@ class EditorMCPTests(unittest.IsolatedAsyncioTestCase):
             tools = {t.name: t for t in (await session.list_tools()).tools}
             self.assertEqual(tools["zx7_observe_verified_export_av_window"].input_schema[
                 "properties"]["include_wav"]["type"], "boolean")
+            self.assertIn("include_wav:true",
+                          tools["zx7_observe_verified_export_av_window"].description)
             self.assertTrue((await session.call_tool(
                 "zx7_observe_verified_export_av_window", query)).is_error)
             self.assertFalse((await session.call_tool(
@@ -1229,6 +1231,8 @@ class EditorMCPTests(unittest.IsolatedAsyncioTestCase):
             schema = {t.name: t for t in (await session.list_tools()).tools}
             self.assertNotIn("include_wav", schema[
                 "zx7_observe_verified_export_av_window"].input_schema["properties"])
+            self.assertNotIn("include_wav:true",
+                             schema["zx7_observe_verified_export_av_window"].description)
             self.assertTrue((await session.call_tool(
                 "zx7_observe_verified_export_av_window", query)).is_error)
         await self.with_session(not_granted, export_verifier=verify, frame_observer=frame,
