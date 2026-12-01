@@ -814,6 +814,93 @@ class ActualNativeAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(session.calls, 2)
             self.assertFalse(result["artistic_quality_independently_approved"])
 
+    async def test_two_distinct_source_bound_wav_model_reasons_survive_second_export(self):
+        # A genuine Brain needs its own first-cut listening observation when it
+        # reviews the changed cut. The existing latest-only modality slot erases
+        # the first reason after the second WAV arrives. This is in-process
+        # transport/context proof, not semantic hearing or creative acceptance.
+        first, second = wav_bytes(), wav_bytes().replace(b"\\x10\\x03", b"\\x14\\x03")
+        first_export, second_export = "a" * 64, "b" * 64
+        first_reason, second_reason = "FIRST-CUT-ACOUSTIC-OBSERVATION", "REVISED-CUT-ACOUSTIC-OBSERVATION"
+        paths = {"/host/first.mp4": (first_export, first),
+                 "/host/revised.mp4": (second_export, second)}
+
+        class TwoExportSession(Session):
+            async def call_tool(self, name, inputs):
+                self.calls += 1
+                export_id, raw = paths[inputs["path"]]
+                if name == "zx7_verify_native_export":
+                    return SimpleNamespace(is_error=False, content=[SimpleNamespace(
+                        type="text", text=json.dumps({
+                            "physical_export_verified": True,
+                            "native_export_sha256": export_id,
+                            "human_or_artistic_quality_approved": False}))])
+                evidence = receipt(raw)
+                evidence["export_sha256"] = export_id
+                return SimpleNamespace(is_error=False, content=[
+                    SimpleNamespace(type="text", text=json.dumps(evidence)),
+                    SimpleNamespace(type="audio", mime_type="audio/wav",
+                                    data=base64.b64encode(raw).decode())])
+
+        class TwoExportBrain:
+            supports_source_bound_wav_input = True
+            allow_original_audio_upload = True
+            settings = SimpleNamespace(model_id="in-process-two-export-fixture-NOT-neural")
+            def __init__(self):
+                self.step = 0
+                self.final_context = None
+            def decide(self, context):
+                step = self.step
+                self.step += 1
+                if step in (0, 1, 3):
+                    path = "/host/first.mp4" if step != 3 else "/host/revised.mp4"
+                    tool = ("zx7_verify_native_export" if step == 0
+                            else "zx7_observe_verified_export_audio")
+                    return {"action": "invoke", "arguments": {"tool": tool,
+                        "inputs": {"path": path}}, "reason": "model selects a real host read"}
+                if step == 5:
+                    self.final_context = context
+                    return {"action": "finish", "arguments": {"summary": "Fixture complete"},
+                            "reason": "check both model-conditioned source reviews"}
+                raise AssertionError("Unexpected additional model decision")
+            def decide_with_audio(self, context, sounds):
+                step = self.step
+                self.step += 1
+                if step == 2:
+                    self.first_sound = sounds
+                    return {"action": "invoke", "arguments": {
+                        "tool": "zx7_verify_native_export",
+                        "inputs": {"path": "/host/revised.mp4"}}, "reason": first_reason}
+                if step == 4:
+                    self.second_sound = sounds
+                    return {"action": "describe", "arguments": {
+                        "tool": "zx7_observe_verified_export_audio"}, "reason": second_reason}
+                raise AssertionError("Audio was delivered on the wrong turn")
+
+        brain = TwoExportBrain()
+        with tempfile.TemporaryDirectory() as root:
+            journal = Path(root) / "private.jsonl"
+            result = await NativeCreativeControl(
+                TwoExportSession(first), brain, max_turns=6,
+                receipt_path=journal).run("Review both versions of a native soundtrack")
+            self.assertEqual(result["status"], "model_finished_unverified")
+            self.assertEqual(brain.first_sound, [("audio/wav", first)])
+            self.assertEqual(brain.second_sound, [("audio/wav", second)])
+            self.assertEqual(brain.final_context[
+                "historical_model_media_rationales"]["audio"]["reason"], second_reason)
+            history = brain.final_context["historical_model_media_rationale_history"]
+            self.assertEqual([entry["reason"] for entry in history],
+                             [first_reason, second_reason])
+            self.assertEqual([entry["export_sha256"] for entry in history],
+                             [first_export, second_export])
+            self.assertTrue(all(entry["host_verified_semantics"] is False
+                                and entry["current_native_state_or_tool_authority"] is False
+                                for entry in history))
+            for secret in (first_reason, second_reason):
+                self.assertNotIn(secret, journal.read_text())
+                self.assertNotIn(secret, json.dumps(result))
+            self.assertFalse(result["artistic_quality_independently_approved"])
+
     async def test_unknown_original_wav_adapter_requires_positive_transport_authority(self):
         """Standalone WAV must not reach an unknown or explicitly denied adapter."""
         audio = ("audio/wav", wav_bytes())
