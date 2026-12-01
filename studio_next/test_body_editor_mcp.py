@@ -1070,6 +1070,118 @@ class EditorMCPTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("oversized", invalid.content[0].text.lower())
         await self.with_session(check, export_verifier=verifier, frame_observer=observer)
 
+    async def test_selected_window_can_return_same_export_original_frames_and_wav(self):
+        """One bounded model-selected read returns real binary picture AND sound."""
+        name = "zx7_observe_verified_export_av_window"
+        digest = "a" * 64
+        pcm = b"RIFF" + b"\\x00" * 40 + b"PCM-bytes" * 6
+        observed = []
+        def verifier(path, expected=None):
+            return {"physical_export_verified": True, "native_export_sha256": digest}
+        def frame(path, verified_sha256, at_seconds):
+            observed.append(("frame", at_seconds))
+            png = b"\\x89PNG\\r\\n\\x1a\\n" + str(at_seconds).encode()
+            return png, {"export_sha256": verified_sha256,
+                         "png_sha256": hashlib.sha256(png).hexdigest(),
+                         "sampled_video_seconds_requested": at_seconds}
+        def envelope(path, verified_sha256, start_seconds, duration_seconds, bins):
+            return {"kind": "verified_native_editor_audio_temporal_envelope",
+                    "export_sha256": verified_sha256,
+                    "requested_start_seconds": start_seconds,
+                    "requested_duration_seconds": duration_seconds,
+                    "preview_sample_rate": 8000, "observed_pcm_samples": 8000,
+                    "preview_pcm_sha256": "b" * 64,
+                    "intervals": [{"rms_dbfs": -20.0} for _ in range(bins)]}
+        def original_wav(path, verified_sha256, start_seconds, duration_seconds):
+            observed.append(("wav", start_seconds, duration_seconds))
+            return pcm, {"kind": "verified_native_editor_bounded_audio_excerpt",
+                         "export_sha256": verified_sha256,
+                         "wav_sha256": hashlib.sha256(pcm).hexdigest(),
+                         "requested_start_seconds": start_seconds,
+                         "requested_duration_seconds": duration_seconds,
+                         "observed_audio_duration_seconds": duration_seconds,
+                         "preview_downmixed_and_resampled": True,
+                         "exact_original_audio_pts_proven": False}
+        query = {"path": "/trusted/combined.mp4", "start_seconds": 0,
+                 "duration_seconds": 1, "frame_seconds": [0.2, 0.8],
+                 "bins": 4, "include_original_wav": True}
+        async def check(session):
+            catalog = {t.name: t for t in (await session.list_tools()).tools}
+            self.assertEqual(catalog[name].input_schema["properties"][
+                "include_original_wav"]["type"], "boolean")
+            self.assertTrue((await session.call_tool(name, query)).is_error)
+            self.assertFalse((await session.call_tool("zx7_verify_native_export",
+                {"path": query["path"]})).is_error)
+            result = await session.call_tool(name, query)
+            self.assertFalse(result.is_error, result)
+            self.assertEqual([c.type for c in result.content],
+                             ["text", "image", "image", "audio"])
+            proof = json.loads(result.content[0].text)
+            self.assertEqual(proof["export_sha256"], digest)
+            self.assertTrue(proof["original_wav_included"])
+            self.assertEqual(proof["audio_excerpt"]["wav_sha256"],
+                             hashlib.sha256(pcm).hexdigest())
+            self.assertEqual(proof["audio_excerpt"]["export_sha256"], digest)
+            self.assertEqual(base64.b64decode(result.content[-1].data), pcm)
+            self.assertEqual(observed, [("frame", 0.2), ("frame", 0.8), ("wav", 0, 1)])
+            for invalid in (
+                {**query, "duration_seconds": 4},
+                {**query, "include_original_wav": "yes"},
+            ):
+                self.assertTrue((await session.call_tool(name, invalid)).is_error)
+        await self.with_session(check, export_verifier=verifier,
+            frame_observer=frame, audio_timeline_observer=envelope,
+            audio_observer=original_wav)
+
+        async def no_audio(session):
+            self.assertTrue((await session.call_tool("zx7_verify_native_export",
+                {"path": query["path"]})).is_error is False)
+            refused = await session.call_tool(name, query)
+            self.assertTrue(refused.is_error)
+            self.assertEqual(len(refused.content), 1)
+        await self.with_session(no_audio, export_verifier=verifier,
+                                frame_observer=frame, audio_timeline_observer=envelope)
+
+    async def test_combined_window_bad_raw_wav_never_releases_partial_images(self):
+        digest = "c" * 64
+        def verifier(path, expected=None):
+            return {"physical_export_verified": True, "native_export_sha256": digest}
+        def frame(path, verified_sha256, at_seconds):
+            png = b"\\x89PNG\\r\\n\\x1a\\n" + str(at_seconds).encode()
+            return png, {"export_sha256": digest,
+                         "png_sha256": hashlib.sha256(png).hexdigest(),
+                         "sampled_video_seconds_requested": at_seconds}
+        def envelope(path, verified_sha256, start_seconds, duration_seconds, bins):
+            return {"kind": "verified_native_editor_audio_temporal_envelope",
+                    "export_sha256": digest,
+                    "requested_start_seconds": start_seconds,
+                    "requested_duration_seconds": duration_seconds,
+                    "preview_sample_rate": 8000, "observed_pcm_samples": 8000,
+                    "preview_pcm_sha256": "b" * 64,
+                    "intervals": [{} for _ in range(bins)]}
+        def forged_audio(path, verified_sha256, start_seconds, duration_seconds):
+            wav = b"RIFF" + b"\\x00" * 50
+            return wav, {"kind": "verified_native_editor_bounded_audio_excerpt",
+                         "export_sha256": "f" * 64,
+                         "wav_sha256": hashlib.sha256(wav).hexdigest(),
+                         "requested_start_seconds": start_seconds,
+                         "requested_duration_seconds": duration_seconds,
+                         "preview_downmixed_and_resampled": True}
+        query = {"path": "/trusted/combined.mp4", "start_seconds": 0,
+                 "duration_seconds": 1, "frame_seconds": [0.2, 0.8],
+                 "bins": 4, "include_original_wav": True}
+        async def check(session):
+            self.assertFalse((await session.call_tool("zx7_verify_native_export",
+                {"path": query["path"]})).is_error)
+            failure = await session.call_tool("zx7_observe_verified_export_av_window", query)
+            self.assertTrue(failure.is_error)
+            self.assertEqual(len(failure.content), 1)
+            self.assertTrue((await session.call_tool(
+                "zx7_observe_verified_export_av_window", query)).is_error)
+        await self.with_session(check, export_verifier=verifier,
+                                frame_observer=frame, audio_timeline_observer=envelope,
+                                audio_observer=forged_audio)
+
     async def test_selected_av_window_is_one_source_bound_model_observation(self):
         name = "zx7_observe_verified_export_av_window"
         export_sha = "3" * 64
