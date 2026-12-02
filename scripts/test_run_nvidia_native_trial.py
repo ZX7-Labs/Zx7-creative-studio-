@@ -64,6 +64,34 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             self.assertIn("prepare-native-loss-aware-extract-candidate.sh", workflow)
             self.assertIn('--integrated-editor-source "$ZX7_INTEGRATED_NATIVE_EDITOR"', workflow)
 
+    def test_resumed_revision_uses_saved_project_and_full_pair_contract(self):
+        from scripts.run_nvidia_native_trial import _TRIAL_MAX_TURNS
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            grants = root / "host.json"
+            grants.write_text(json.dumps({"allowed_tools": {"create_project": "write"}}))
+            archive, selected = root / "admitted.zip", root / "projects" / "native"
+            with patch("scripts.run_nvidia_native_trial.prepare_trial",
+                       return_value=({"state": root, "outputs": root}, grants)), patch(
+                    "scripts.run_nvidia_native_trial.restore_qualified_trial_project",
+                    return_value=selected) as restore, patch(
+                    "scripts.run_nvidia_native_trial.subprocess.run",
+                    side_effect=RuntimeError("no provider called")) as child:
+                with self.assertRaisesRegex(RuntimeError, "no provider called"):
+                    run_trial(root, model_id=_ALLOWED_MODEL, xvfb_binary="/usr/bin/Xvfb",
+                              display="127.0.0.1:95", audiovisual=True,
+                              allow_cloud_audio_diagnostics=True, resume_bundle=archive,
+                              resume_bundle_sha256="d" * 64)
+            restore.assert_called_once_with(root, archive, "d" * 64)
+            args = child.call_args.args[0]
+            self.assertEqual(args[args.index("--project") + 1], str(selected))
+            self.assertEqual(args[args.index("--max-turns") + 1], str(_TRIAL_MAX_TURNS))
+            self.assertEqual(args[args.index("--evaluation-evidence") + 1], "reviewed-av-revision")
+            self.assertIn("--record-av-project-snapshots", args)
+            self.assertNotIn("--fresh-trial-project", args)
+            self.assertEqual(json.loads(grants.read_text())["allowed_tools"], {"open_project": "write"})
+            self.assertIn("two distinct", (root / "brief.txt").read_text())
+
     def test_omni_synthetic_wav_flag_reaches_only_the_exact_authorized_native_session(self):
         from studio_next.nvidia_native_tool_model import NVIDIA_OMNI_AUDIO_MODEL_ID
 

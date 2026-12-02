@@ -91,6 +91,25 @@ class ExplicitNvidiaAudiovisualAdmissionTests(unittest.TestCase):
                     validate_av_trial_request(path, dispatch_request_id=_ID,
                         qualification=True, resume_bundle_sha256=other)
 
+    def test_resume_revision_preserves_full_acceptance_and_requires_exact_bundle(self):
+        digest = "d" * 64
+        with tempfile.TemporaryDirectory() as raw:
+            request = Path(raw) / "request.json"
+            value = dict(_VALID, resume_bundle_sha256=digest)
+            request.write_text(json.dumps(value))
+            def admit(sha):
+                return validate_workflow_av_trial_request(
+                    request, dispatch_request_id=_ID, trial_profile="resume_revision",
+                    resume_artifact_id="15611949199", resume_bundle_sha256=sha)
+            self.assertEqual(admit(digest), _ALLOWED_MODEL)
+            for sha in ("", "e" * 64):
+                with self.assertRaises(SmokeRequestError):
+                    admit(sha)
+            for changed in ({"max_turns": 20}, {"owner_media_allowed": True}):
+                request.write_text(json.dumps({**value, **changed}))
+                with self.assertRaises(SmokeRequestError):
+                    admit(digest)
+
     def test_paid_dispatch_is_pinned_to_canonical_workstream_not_main(self):
         # Owner keeps main unchanged until all A-L integration/release gates.
         # A real model may only run on the explicitly reviewed workstream.
