@@ -10,7 +10,7 @@ import unittest
 from types import SimpleNamespace
 
 from studio_next.body_editor_policy import EditorConfig, OwnerExportOffer
-from studio_next.native_render_evidence import REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR
+from studio_next.native_render_evidence import AUDIO_ENVELOPE, REVIEWED_AV_PAIR, TIMED_FRAMES
 from studio_next.native_creative_control import (
     NativeCreativeControl, _content_outside_owner_delivery_window,
 )
@@ -26,6 +26,7 @@ class OwnerNativeContentWindowTests(unittest.IsolatedAsyncioTestCase):
             "get_project": "read", "get_timeline": "read",
             "add_text_clip": "write", "save_project": "write",
             "export_timeline": "write", "check_export_readiness": "read",
+            TIMED_FRAMES: "read", AUDIO_ENVELOPE: "read",
         }
         config = EditorConfig(
             "http://127.0.0.1:19790/mcp",
@@ -93,6 +94,8 @@ class OwnerNativeContentWindowTests(unittest.IsolatedAsyncioTestCase):
                             ("export_timeline", {"type": "object", "properties": {
                                 "outputPath": {"type": "string"},
                                 "previewOnly": {"type": "boolean"}}}),
+                            (TIMED_FRAMES, {"type": "object", "properties": {}}),
+                            (AUDIO_ENVELOPE, {"type": "object", "properties": {}}),
                         )
                     ]
 
@@ -124,7 +127,7 @@ class OwnerNativeContentWindowTests(unittest.IsolatedAsyncioTestCase):
             result = await NativeCreativeControl(
                 native, model, max_turns=2, catalog_mode="indexed",
                 host_tool_access=grants,
-                required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+                required_evidence=(REVIEWED_AV_PAIR,),
                 host_content_revision_tools=("add_text_clip",),
                 host_capture_render_project=lambda *_: ("a"*64, "b"*64, "c"*64),
                 host_owner_delivery_offer=offer,
