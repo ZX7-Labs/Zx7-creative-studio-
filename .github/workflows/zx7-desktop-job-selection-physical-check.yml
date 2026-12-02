@@ -1,0 +1,45 @@
+name: ZX7 physical desktop job selection check
+on:
+  push:
+    branches: [check/desktop-job-selection-20261203]
+    paths:
+      - .github/workflows/zx7-desktop-job-selection-physical-check.yml
+permissions:
+  contents: read
+jobs:
+  real-local-desktop:
+    if: github.run_attempt == 1 && github.event.before == '19aaf3e089d1ad7ea4397edf9f400064ac462103'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Confirm exact desktop candidate and install real display and media tools
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 19aaf3e089d1ad7ea4397edf9f400064ac462103
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/zx7-desktop-job-selection-physical-check.yml
+          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
+            sudo sed -i 's#http://us-east-2.ec2.archive.ubuntu.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' /etc/apt/apt-mirrors.txt
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg inkscape python3-tk xvfb xauth
+          python -m pip install --no-cache-dir '.[production]'
+      - name: Exercise actual Tk widgets, original media, physical rendering and verified download
+        run: |
+          set -euo pipefail
+          xvfb-run -a python - <<'PY'
+          import unittest
+          target = ("studio_next.test_body_desktop.LiveNativeStudioDesktopTests."
+                    "test_real_tool_selection_media_import_production_and_verified_download")
+          suite = unittest.defaultTestLoader.loadTestsFromNames([
+              "studio_next.test_body_desktop", "studio_next.test_body_controls"])
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.wasSuccessful() or any(test.id() == target for test, _ in result.skipped):
+              raise SystemExit("Real native desktop verification was not executed successfully")
+          PY
