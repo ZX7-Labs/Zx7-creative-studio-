@@ -1,0 +1,171 @@
+name: ZX7 G1 — Independent Neural First Export Source Forensics
+on:
+  push:
+    branches: ["forensic/g1-first-neural-export-20261202"]
+    paths: [".github/workflows/zx7-g1-neural-first-export-forensic.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source-only-neural-first-export-forensic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact original model artifact without provider access
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -z "${NVIDIA_API_KEY:-}"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15637901234" > "$RUNNER_TEMP/verified-neural-meta.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          r = json.loads((Path(os.environ["RUNNER_TEMP"])/"verified-neural-meta.json").read_text())
+          if (r.get("id") != 15637901234 or r.get("expired") is not False or
+              r.get("digest") != "sha256:d513813f833330164557d67c5be4ecaf77135c8a7cd52e111cbc13e571067409" or
+              r.get("name") != "zx7-oneuse-super-vl-source-audio-frontier-av-725e404a1fed5fd42f2e85059a6a03d3cd5e6d53" or
+              type(r.get("size_in_bytes")) is not int or
+              not 0 < r["size_in_bytes"] < 32 * 1024 * 1024):
+              raise SystemExit("Unreviewed source artifact refused")
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15637901234/zip" > "$RUNNER_TEMP/verified-neural-artifact.zip"
+          printf '%s  %s\n' 'd513813f833330164557d67c5be4ecaf77135c8a7cd52e111cbc13e571067409' "$RUNNER_TEMP/verified-neural-artifact.zip" | sha256sum -c --status
+      - name: Audit native model choices and actual archived physical MP4 bytes without prompts
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import collections, hashlib, json, math, os, re
+          from pathlib import Path
+          from zipfile import ZipFile
+          root = Path(os.environ["RUNNER_TEMP"])
+          target = root / "verified-neural-artifact.zip"
+          original = "c7d68d16329ec19dac61ed71c4fa488af8f2ad6238eaa7bd26df4ee31f30bcf2"
+          expected_project = "1eb80a2ce3abac1270ff384c4d14da78bd3515a97634e54ed5e37008042dd25d"
+          expected_export = "fe0eaf543c1d558412ed7bb51c8a7fa11268b0d08b5ebf3372600fbccb540d78"
+          def unique(pairs):
+              out = {}
+              for key, value in pairs:
+                  if key in out:
+                      raise ValueError("Ambiguous JSON evidence")
+                  out[key] = value
+              return out
+          def load(data):
+              return json.loads(data.decode("utf-8"), object_pairs_hook=unique,
+                  parse_constant=lambda x: (_ for _ in ()).throw(ValueError("Nonfinite JSON")))
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+          with ZipFile(target) as z:
+              names = z.namelist()
+              if len(names) > 128 or len(names) != len(set(names)):
+                  raise SystemExit("Untrusted zip inventory")
+              def read(name, cap):
+                  info = z.getinfo(name)
+                  if not 0 < info.file_size <= cap:
+                      raise ValueError("Unbounded source entry")
+                  return z.read(info)
+              e = load(read("native-evaluation.json", 65536))
+              if (e.get("resumed_synthetic_bundle_sha256") != original or
+                  e.get("first_native_av_export_qualified") is not True or
+                  e.get("qualification_turn_cap") != 20 or
+                  e.get("qualified_export_sha256") != expected_export or
+                  e.get("native_saved_project_verified") is not True or
+                  e.get("native_project_sha256") != expected_project or
+                  e.get("verified_source_backed_video_clips") != 1 or
+                  e.get("verified_source_backed_audio_clips") != 1 or
+                  e.get("private_owner_media_sent_to_model") is not False or
+                  e.get("original_media_sent_to_model") is not False):
+                  raise ValueError("Real neural source and consent proof failed")
+              proj = [p for p in names if re.fullmatch(r"projects/[^/]+/project\.comfystudio", p)]
+              if len(proj) != 1 or sha(read(proj[0], 16 * 1024 * 1024)) != expected_project:
+                  raise ValueError("Saved model project bytes changed")
+              movies = [p for p in names if p.startswith("outputs/") and p.endswith(".mp4")]
+              if not 1 <= len(movies) <= 2:
+                  raise ValueError("Expected one or two native first-export artifacts")
+              outputs = {p: sha(read(p, 16 * 1024 * 1024)) for p in movies}
+              if set(outputs.values()) != {expected_export}:
+                  raise ValueError("Physically archived output does not match verified receipt")
+              media = e.get("decoded_real_exports")
+              if (type(media) is not list or not media or
+                  any(type(x) is not dict or x.get("sha256") != expected_export or
+                      x.get("decoded_audio_audible") is not True or
+                      x.get("synthetic_trial_delivery_profile_compliant") is not True
+                      for x in media)):
+                  raise ValueError("Host-independent A/V decode evidence mismatched")
+              raw = read("native-journal.jsonl", 16 * 1024 * 1024).splitlines()
+              if not 2 <= len(raw) <= 1024 or any(not 0 < len(row) <= 131072 for row in raw):
+                  raise ValueError("Malformed native session journal")
+              events = [load(row) for row in raw]
+              if any(type(ev) is not dict or type(ev.get("sequence")) is not int
+                     or ev["sequence"] != i for i, ev in enumerate(events)):
+                  raise ValueError("Nonsequential native evidence")
+              kinds = collections.Counter()
+              request_per_turn = collections.defaultdict(list)
+              acked = collections.Counter()
+              model_ms = {}
+              provider_tokens = {}
+              for ev in events:
+                  kind, turn, tool = ev.get("kind"), ev.get("turn"), ev.get("tool")
+                  if not isinstance(kind, str) or not re.fullmatch(r"[a-z_]{1,64}", kind):
+                      raise ValueError("Invalid journal kind")
+                  kinds[kind] += 1
+                  if turn is not None and (type(turn) is not int or not 0 <= turn <= 20):
+                      raise ValueError("Invalid model decision index")
+                  if kind == "native_tool_submitted":
+                      if not isinstance(tool, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", tool):
+                          raise ValueError("Unsafe tool name")
+                      request_per_turn[turn].append(tool)
+                  if kind == "native_tool_result" and ev.get("host_application_write_acknowledged") is True:
+                      if not isinstance(tool, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", tool):
+                          raise ValueError("Invalid host native write acknowledgment")
+                      acked[tool] += 1
+                  if turn is not None:
+                      ms = ev.get("measured_model_wall_ms")
+                      if ms is not None:
+                          if type(ms) not in (int, float) or not math.isfinite(ms) or not 0 <= ms <= 180000:
+                              raise ValueError("Invalid model timing")
+                          model_ms[turn] = max(model_ms.get(turn, 0), ms)
+                      usage = ev.get("local_server_reported_token_usage")
+                      if isinstance(usage, dict) and type(usage.get("total_tokens")) is int:
+                          if not 0 <= usage["total_tokens"] <= 1000000000:
+                              raise ValueError("Untrusted model-reported token usage")
+                          provider_tokens[turn] = max(provider_tokens.get(turn, 0), usage["total_tokens"])
+          if (e.get("status") != "turn_budget_exhausted" or
+              e.get("host_evidence_satisfied") is not False or
+              e.get("reviewed_native_audiovisual_pair") is not None):
+              raise ValueError("Neural trial acceptance incorrectly promoted")
+          summary = {
+              "verified_source_run": 46937082138,
+              "real_neural_first_export_qualified": True,
+              "native_saved_project_sha256": expected_project,
+              "native_first_export_sha256": expected_export,
+              "native_export_paths": len(outputs),
+              "different_physical_exports": len(set(outputs.values())),
+              "saved_clip_count": e.get("saved_active_clip_count"),
+              "actual_model_native_writes": e.get("model_selected_write_receipts"),
+              "actual_physical_export_verifications": e.get("physical_export_verify_receipts"),
+              "tool_requests_by_turn": [{"turn": k, "tools": v} for k, v in sorted(request_per_turn.items())],
+              "acknowledged_native_writes_by_tool": dict(sorted(acked.items())),
+              "event_kinds": dict(sorted(kinds.items())),
+              "model_decisions_measured": len(model_ms),
+              "measured_model_seconds": round(sum(model_ms.values())/1000, 3),
+              "provider_reported_tokens_not_independently_verified": sum(provider_tokens.values()),
+              "terminal_state": "turn_budget_exhausted",
+              "genuine_reviewed_audiovisual_revision_accepted": False,
+              "independent_professional_quality_accepted": False,
+              "additional_provider_calls_by_forensic": 0,
+          }
+          (root/"zx7-model-trial-sanitized-forensic.json").write_text(json.dumps(summary, sort_keys=True, indent=2)+"\n")
+          print("SOURCE-VERIFIED REAL G1 MODEL CAUSAL AUDIT", json.dumps(summary, sort_keys=True))
+          PY
+      - name: Retain only redacted model efficiency and source hashes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zx7-neural-first-export-forensic-${{ github.sha }}
+          path: ${{ runner.temp }}/zx7-model-trial-sanitized-forensic.json
+          if-no-files-found: ignore
+          retention-days: 30
