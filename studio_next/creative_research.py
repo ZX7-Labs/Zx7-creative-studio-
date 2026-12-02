@@ -319,7 +319,17 @@ class CreativeResearch:
             "action": "query", "list": "search", "format": "json", "srnamespace": 0,
             "srprop": "snippet", "srsearch": query, "srlimit": limit,
         })
-        data = self._fetch(url).get("query")
+        payload = self._fetch(url)
+        # MediaWiki search may return HTTP 200 with a documented search-error
+        # object instead of query.search. Give that *one* transient backend
+        # failure a single same-origin/same-query recovery read. Every result
+        # still passes the existing ID/title/rights validation; all other
+        # provider errors and malformed responses continue to fail closed.
+        # Never forward the untrusted error.info, query or raw payload.
+        if (type(payload) is dict and type(payload.get("error")) is dict and
+                payload["error"].get("code") == "search-error"):
+            payload = self._fetch(url)
+        data = payload.get("query") if isinstance(payload, dict) else None
         raw = data.get("search") if isinstance(data, dict) else None
         if not isinstance(raw, list):
             raise CreativeResearchError("Wikipedia reference metadata is malformed")
