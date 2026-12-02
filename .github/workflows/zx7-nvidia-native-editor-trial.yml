@@ -103,6 +103,14 @@ jobs:
             --trial-profile "$TRIAL_PROFILE" \
             --resume-artifact-id "$RESUME_ARTIFACT_ID" \
             --resume-bundle-sha256 "$RESUME_BUNDLE_SHA256"
+          # The archived Super VL source ledger and native asset links contain
+          # the original absolute workspace. Use the same isolated RUNNER_TEMP
+          # path for that exact source class, or fail closed before inference.
+          trial_workspace="$RUNNER_TEMP/zx7-nvidia-native-trial"
+          if [[ "$TRIAL_PROFILE" == resume_first_export ]]; then
+            trial_workspace="$RUNNER_TEMP/zx7-omni-native-trial"
+          fi
+          echo "ZX7_TRIAL_WORKSPACE=$trial_workspace" >> "$GITHUB_ENV"
       - name: Fetch only the exact reviewed synthetic resume artifact
         if: inputs.trial_profile == 'resume_first_export'
         shell: bash
@@ -218,7 +226,7 @@ jobs:
           fi
           python -u -m scripts.run_nvidia_native_trial --model-id "$APPROVED_MODEL" "${audio_flags[@]}" "${profile_flags[@]}" \
             --integrated-editor-source "$ZX7_INTEGRATED_NATIVE_EDITOR" \
-            --workspace "$RUNNER_TEMP/zx7-nvidia-native-trial" \
+            --workspace "$ZX7_TRIAL_WORKSPACE" \
             --xvfb-binary /usr/bin/Xvfb --display 127.0.0.1:95 \
             --audiovisual-trial --allow-cloud-audio-diagnostics
       - name: Independently confirm original and cumulative editor code unchanged
@@ -242,20 +250,20 @@ jobs:
           # could contain browsing/session data in a real owner environment.
           # The only cloud-approved source is this trial's generated footage.
           path: |
-            ${{ runner.temp }}/zx7-nvidia-native-trial/host-grants.json
-            ${{ runner.temp }}/zx7-nvidia-native-trial/brief.txt
-            ${{ runner.temp }}/zx7-nvidia-native-trial/source-ledger.json
-            ${{ runner.temp }}/zx7-nvidia-native-trial/native-evaluation.json
-            ${{ runner.temp }}/zx7-nvidia-native-trial/native-journal.jsonl
-            ${{ runner.temp }}/zx7-nvidia-native-trial/native-client-stdout.txt
-            ${{ runner.temp }}/zx7-nvidia-native-trial/native-client-stderr.txt
-            ${{ runner.temp }}/zx7-nvidia-native-trial/staging/original-neutral-gradient.mp4
-            ${{ runner.temp }}/zx7-nvidia-native-trial/staging/original-synthetic-sound.wav
-            ${{ runner.temp }}/zx7-nvidia-native-trial/outputs/*.mp4
-            ${{ runner.temp }}/zx7-nvidia-native-trial/projects/**/*.comfystudio
-            ${{ runner.temp }}/zx7-nvidia-native-trial/projects/**/assets/video/*.mp4
-            ${{ runner.temp }}/zx7-nvidia-native-trial/projects/**/assets/audio/*.wav
-            ${{ runner.temp }}/zx7-nvidia-native-trial/projects/**/project.thumbnail.webp
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/host-grants.json
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/brief.txt
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/source-ledger.json
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/native-evaluation.json
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/native-journal.jsonl
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/native-client-stdout.txt
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/native-client-stderr.txt
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/staging/original-neutral-gradient.mp4
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/staging/original-synthetic-sound.wav
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/outputs/*.mp4
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/projects/**/*.comfystudio
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/projects/**/assets/video/*.mp4
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/projects/**/assets/audio/*.wav
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/projects/**/project.thumbnail.webp
           include-hidden-files: false
           if-no-files-found: warn
           retention-days: 7
