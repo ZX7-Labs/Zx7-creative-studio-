@@ -428,7 +428,7 @@ class CreativeResearchTests(unittest.TestCase):
             ([remote_error, remote_error], 2),
             ([{"error": {"code": "permissiondenied", "info": "SECRET"}}], 1),
             ([{"error": {"code": "nosrsearch", "info": "SECRET"}}], 1),
-            ([{"query": {"search": {}}], 1),
+            ([{"query": {"search": {}}}], 1),
         ]:
             with self.subTest(failures=failures):
                 observed = []
