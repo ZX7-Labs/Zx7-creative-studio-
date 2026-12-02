@@ -53,6 +53,12 @@ test('read-only load never adopts another process head for stale GUI save', asyn
     const native = path.join(root, 'project.comfystudio')
     const previous = await fs.readFile(native)
     const head = sourceSha256(previous)
+    // The real Electron preload exposes snapshot directory/file operations.
+    // A synthetic preload that omits them silently logs autosave failures,
+    // giving false confidence in recoverability from a valid main project.
+    const firstSnapshots = await fs.readdir(path.join(root, 'autosave'))
+    assert.equal(firstSnapshots.length, 1, 'First committed project must have a recoverable autosave snapshot')
+    assert.equal(sourceSha256(await fs.readFile(path.join(root, 'autosave', firstSnapshots[0]))), head)
 
     const changed = JSON.parse(previous.toString('utf8'))
     changed.zx7ExternalEditorMarker = 'independent-process-updated-the-file'
