@@ -42,10 +42,12 @@
 
 ## Next executable work
 
-**Existing A–L foundations and remaining integration gates:** [verified 2 Dec inventory](EVIDENCE/INDEX.md#2-december-2026--exact-source-al-integration-baseline-technical-not-complete). Keep every branch and `main` unchanged. [Draft #390](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/390) connects manually consented resume on canonical G1; offline RED→GREEN, **not** physical or neural proof. Test exact installed/source-native contracts, then selected-project audible export, model-observed intentional A/V revision, owner co-edit and professional A–L review. **0/12 independent field acceptance; G1–G4 open.**
+**2 Dec integrated working source:** PR [#390](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/390) and [#391](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/391) merged into canonical `cff4ce1e5958780ba8913a2b1bba9ecbb1267b02`, not `main`. [Source/native #46934570703](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46934570703), [physical A/V #46934570701](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46934570701), [installed owner/native #46934972555](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46934972555), and [live public research #46935220560](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46935220560) PASS in exact scoped candidate runs. Archived real synthetic native project was SHA-restored with 1 video/1 audio source and independently decoded audible WAV in [#46935368012](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46935368012) (RMS 0.078718), **zero extra model calls**. [Source/acceptance inventory](EVIDENCE/INDEX.md#2-december-2026--exact-source-al-integration-baseline-technical-not-complete) retains proofs and limits.
+
+**Still OPEN:** native-editable resumed project **export** from that real artifact; independently verified neural creative observe→revise→deliver, owner co-edit and full A–L professional release (0/12). Previous 28 success/1 failure/1 cancellation at pre-integration source is historical, not current-head green. Full combined-head CI and actual neural acceptance are separate. Preserve all branches/owner data; do not merge default `main` or expand provider scope. Next executable task: real saved-project native reopen/export with physical sound proof, then bounded genuine model-controlled review and independent A–L acceptance.
 
 ## Update protocol
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=80acb4b1058f88cc517181bdbf2c22ed07d82f75` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=08a744c0e7673ed5ab5a1e192774b986348ba090` (Git content ID, not security attestation).
