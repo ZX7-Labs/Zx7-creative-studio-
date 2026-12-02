@@ -123,6 +123,33 @@ class ReviewedAVPairTests(unittest.TestCase):
                             "native_export_destination_sha256": "after"}]
         self.assertIsNone(reviewed_av_reference_frame_times(failed, {"update_text_clip"}))
 
+    def test_matching_frame_reference_stays_inside_revised_duration(self):
+        from studio_next.native_render_evidence import reviewed_av_reference_frame_times
+        revisions = {"update_text_clip"}
+        events = self.events()[:7]
+        # A legitimate model-selected cut can shorten a six-second export.
+        # The prior 4s sample is at/past EOF of the revised four-second cut.
+        events[6]["native_av_review"] = [4]
+        self.assertIsNone(reviewed_av_reference_frame_times(events, revisions))
+        # Keep only already-observed times that remain valid, never invent
+        # a replacement timestamp or imply an impossible observation.
+        events[2]["native_av_review"] = [0.5, 2, 4]
+        events[2]["image_sha256"] = ["a" * 64, "b" * 64, "c" * 64]
+        self.assertEqual(reviewed_av_reference_frame_times(events, revisions), [0.5, 2])
+        events[6]["native_av_review"] = [6]
+        self.assertEqual(reviewed_av_reference_frame_times(events, revisions), [0.5, 2, 4])
+
+    def test_matching_reference_requires_current_duration_and_coverage(self):
+        from studio_next.native_render_evidence import reviewed_av_reference_frame_times
+        revisions = {"update_text_clip"}
+        events = self.events()[:7]
+        for metadata in (None, [0], [12]):
+            with self.subTest(metadata=metadata):
+                changed = [dict(event) for event in events]
+                changed[6]["native_av_review"] = metadata
+                self.assertIsNone(reviewed_av_reference_frame_times(changed, revisions))
+        self.assertEqual(reviewed_av_reference_frame_times(events, revisions), [1, 4])
+
     def test_duplicate_verified_revision_is_a_fact_not_a_new_review(self):
         from studio_next.native_render_evidence import reviewed_av_duplicate_export
         events = self.events()
