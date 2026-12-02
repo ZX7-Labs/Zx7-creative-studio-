@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from scripts.nvidia_smoke_request import SmokeRequestError
-from scripts.nvidia_av_trial_request import validate_av_trial_request
+from scripts.nvidia_av_trial_request import validate_av_trial_request, validate_workflow_av_trial_request
 from scripts.run_nvidia_native_trial import _ALLOWED_MODEL, _TRIAL_MAX_TURNS
 
 _ID = "NEW_EXPLICIT_AV_TRIAL_20261112"
@@ -90,6 +90,60 @@ class ExplicitNvidiaAudiovisualAdmissionTests(unittest.TestCase):
                 with self.assertRaises(SmokeRequestError):
                     validate_av_trial_request(path, dispatch_request_id=_ID,
                         qualification=True, resume_bundle_sha256=other)
+
+    def test_manual_workflow_modes_are_exactly_admitted_before_spend(self):
+        from scripts.run_nvidia_native_trial import _QUALIFICATION_MAX_TURNS
+        digest = "c" * 64
+        valid_qualification = dict(
+            _VALID, kind="nvidia-synthetic-native-audiovisual-qualification",
+            max_turns=_QUALIFICATION_MAX_TURNS)
+        with tempfile.TemporaryDirectory() as raw:
+            request = Path(raw) / "request.json"
+
+            def check(value, profile, artifact="", sha=""):
+                request.write_text(json.dumps(value))
+                return validate_workflow_av_trial_request(
+                    request, dispatch_request_id=_ID, trial_profile=profile,
+                    resume_artifact_id=artifact, resume_bundle_sha256=sha)
+
+            self.assertEqual(check(_VALID, "revision"), _ALLOWED_MODEL)
+            self.assertEqual(check(valid_qualification, "first_export"), _ALLOWED_MODEL)
+            self.assertEqual(check(
+                dict(valid_qualification, resume_bundle_sha256=digest),
+                "resume_first_export", "15611949199", digest), _ALLOWED_MODEL)
+            for profile, artifact, sha, value in [
+                ("revision", "15611949199", digest, _VALID),
+                ("first_export", "", digest, valid_qualification),
+                ("resume_first_export", "", digest, dict(valid_qualification, resume_bundle_sha256=digest)),
+                ("resume_first_export", "invalid; echo secret", digest, dict(valid_qualification, resume_bundle_sha256=digest)),
+                ("resume_first_export", "15611949199", "f" * 64, dict(valid_qualification, resume_bundle_sha256=digest)),
+                ("resume_first_export", "15611949199", digest, valid_qualification),
+                ("revision", "", "", valid_qualification),
+                ("first_export", "", "", _VALID),
+                ("unknown", "", "", _VALID),
+            ]:
+                with self.subTest(profile=profile, artifact=artifact, sha=sha):
+                    with self.assertRaises(SmokeRequestError):
+                        check(value, profile, artifact, sha)
+
+    def test_manual_workflow_wires_qualified_resume_without_automatic_cloud_calls(self):
+        workflow = (Path(__file__).resolve().parents[1] /
+                    ".github/workflows/zx7-nvidia-native-editor-trial.yml").read_text()
+        for marker in (
+            "trial_profile:", "resume_artifact_id:", "resume_bundle_sha256:",
+            '--trial-profile "$TRIAL_PROFILE"',
+            '--resume-artifact-id "$RESUME_ARTIFACT_ID"',
+            '--resume-bundle-sha256 "$RESUME_BUNDLE_SHA256"',
+            "--qualification", "--indexed-catalog", "--resume-bundle",
+            "gh api", "sha256sum -c --status",
+            "github.ref == 'refs/heads/main'",
+            "if: github.event_name == 'workflow_dispatch'",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, workflow)
+        self.assertIn("run_authorized", Path(
+            __file__).resolve().parents[1].joinpath(
+                "research/nvidia-native-audiovisual-request.json").read_text())
 
     def test_refuses_reusing_prior_spent_visual_request(self):
         old = Path(__file__).resolve().parents[1] / "research" / "nvidia-native-trial-request.json"
