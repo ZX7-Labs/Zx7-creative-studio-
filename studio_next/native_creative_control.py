@@ -1385,6 +1385,23 @@ class NativeCreativeControl:
             read = self.session.call_tool
         return await read(tool, arguments)
 
+    async def _preexport_source_audio_state(self, validators, export_inputs=None):
+        inputs = {"includeClips": True, "limit": 1000}
+        if (self.host_tool_access is None or self.host_tool_access.get("get_timeline") != "read"
+                or "get_timeline" not in validators or not validators["get_timeline"].is_valid(inputs)):
+            return "unconfirmed"
+        try:
+            result = await self._host_preflight_read("get_timeline", inputs)
+            if not _native_mcp_error_status(result):
+                texts, images, audio = _native_content(result)
+                if not images and not audio:
+                    return _native_source_audio_preexport_state(
+                        texts, active_timeline_id=self._trusted_project_active_timeline_id(),
+                        export_inputs=export_inputs)
+        except (NativeCreativeControlError, ValueError, OSError):
+            pass
+        return "unconfirmed"
+
     async def _inspect_owner_delivery_candidate(self, candidate, validator):
         """Read actual mechanical readiness once per saved source/options.
 
@@ -2286,6 +2303,14 @@ class NativeCreativeControl:
                             }
                 export_evidence = self._current_export_evidence()
                 delivery_option = self._source_bound_delivery_affordance(export_evidence)
+                saved_audio_state = None
+                if (delivery_option == RENDER_TOOL and self._requires_av_review
+                        and self.host_pre_dispatch_rejections
+                        and self._explicit_render_save_identity is not None):
+                    saved_audio_state = await self._preexport_source_audio_state(validators)
+                export_known_silent = saved_audio_state == "missing"
+                if export_known_silent:
+                    delivery_option = None
                 if delivery_option is not None:
                     self._host_frontier_tools = [delivery_option] + [
                         tool for tool in self._host_frontier_tools if tool != delivery_option]
@@ -2428,7 +2453,7 @@ class NativeCreativeControl:
                 # spending another discovery turn. Never dispatch a read here,
                 # choose an asset/track, or create a new grant.
                 feedback = self._last_preflight_feedback or {}
-                missing_audio_recovery = feedback.get("validation_keyword") in (
+                missing_audio_recovery = export_known_silent or feedback.get("validation_keyword") in (
                     "required_export_audio_missing",
                     "native_export_source_audio_missing",
                     "native_export_source_audio_unconfirmed",
@@ -2445,6 +2470,11 @@ class NativeCreativeControl:
                         ("get_assets", {"limit": _MAX_PLACEMENT_ASSETS}))
                         if self.host_tool_access.get(name) == "read" and
                         name in validators and validators[name].is_valid(inputs)]
+                    if (saved_audio_state == "missing"
+                            and (self._trusted_project_asset_count() or 0) > 0
+                            and self.host_tool_access.get(_SINGLE_ASSET_PLACEMENT) == "write"
+                            and _SINGLE_ASSET_PLACEMENT in validators):
+                        recovery.append(_SINGLE_ASSET_PLACEMENT)
                     self._host_frontier_tools = recovery + [
                         name for name in self._host_frontier_tools if name not in recovery]
                 # Genuine G1 #46347371820 issued its next asset placement
@@ -2470,8 +2500,9 @@ class NativeCreativeControl:
                 if post_write_project_read_available:
                     self._host_frontier_tools = ["get_project"] + [
                         tool for tool in self._host_frontier_tools if tool != "get_project"]
-                visible_selectable = list(dict.fromkeys(
-                    self._host_frontier_tools + self._selectable_tools))[:8]
+                visible_selectable = [name for name in dict.fromkeys(
+                    self._host_frontier_tools + self._selectable_tools)
+                    if not (export_known_silent and name == RENDER_TOOL)][:8]
                 placement_validator = None
                 placement_tracks = None
                 placement_assets = None
@@ -2591,6 +2622,8 @@ class NativeCreativeControl:
                        if post_write_project_read_available else {}),
                     "inspectable_native_tools": list(self._inspectable_tied_candidates),
                     "host_observed_machine_affordances": host_frontier,
+                    **({"host_saved_timeline_audio_state": saved_audio_state}
+                       if saved_audio_state is not None else {}),
                     **({"host_owner_delivery_candidate": delivery_candidate}
                        if delivery_candidate is not None else {}),
                     **({"host_owner_delivery_feedback": delivery_feedback}
@@ -3464,29 +3497,9 @@ class NativeCreativeControl:
                             "get_timeline" in validators and
                             validators["get_timeline"].is_valid({
                                 "includeClips": True, "limit": 1000})))):
-                    audio_state = "unconfirmed"
-                    # Missing READ grant or a mismatched native input schema
-                    # cannot silently disable required audio admission.
-                    # No additional access, model action or source mutation.
-                    can_observe_audio = (
-                        self.host_tool_access is not None and
-                        self.host_tool_access.get("get_timeline") == "read" and
-                        "get_timeline" in validators and
-                        validators["get_timeline"].is_valid({
-                            "includeClips": True, "limit": 1000}))
-                    if can_observe_audio:
-                        try:
-                            inspected_audio = await self._host_preflight_read(
-                                "get_timeline", {"includeClips": True, "limit": 1000})
-                            if not _native_mcp_error_status(inspected_audio):
-                                audio_texts, audio_images, audio_binary = _native_content(inspected_audio)
-                                if not audio_images and not audio_binary:
-                                    audio_state = _native_source_audio_preexport_state(
-                                        audio_texts,
-                                        active_timeline_id=self._trusted_project_active_timeline_id(),
-                                        export_inputs=args["inputs"])
-                        except (NativeCreativeControlError, ValueError, OSError):
-                            pass
+                    # Re-read at dispatch using the model-selected export range.
+                    audio_state = await self._preexport_source_audio_state(
+                        validators, args["inputs"])
                     if audio_state != "present":
                         keyword = {
                             "missing": "native_export_source_audio_missing",
