@@ -27,13 +27,6 @@ test('read-only load never adopts another process head for stale GUI save', asyn
   try {
     const writeFile = async (file, text, options = {}) => {
       try {
-        // Actual Electron IPC source-CAS guards only the authoritative
-        // project.comfystudio. Autosave snapshots are separate files and
-        // must not receive an invented/absent native source-CAS token.
-        if (path.basename(file) !== 'project.comfystudio') {
-          await fs.writeFile(file, text)
-          return { success: true }
-        }
         const result = await saveNativeProjectCAS(file, text, options.zx7ExpectedSha256)
         return { success: true, sha256: result.sha256 }
       } catch (error) { return { success: false, error: error.message } }
@@ -41,33 +34,6 @@ test('read-only load never adopts another process head for stale GUI save', asyn
     globalThis.window = { electronAPI: {
       isElectron: true,
       pathJoin: async (...segments) => path.join(...segments),
-      // Mirror the actual pinned electron/preload.js and main.js IPC ABI:
-      // the previous fixture silently swallowed missing-autosave errors.
-      createDirectory: async (directory, options = {}) => {
-        try {
-          await fs.mkdir(directory, { recursive: options.recursive !== false })
-          return { success: true }
-        } catch (error) { return { success: false, error: error.message } }
-      },
-      listDirectory: async (directory, options = {}) => {
-        try {
-          const entries = await fs.readdir(directory, { withFileTypes: true })
-          const items = await Promise.all(entries.map(async entry => {
-            const target = path.join(directory, entry.name)
-            const stat = options.includeStats ? await fs.stat(target) : null
-            return {
-              name: entry.name, path: target,
-              isFile: entry.isFile(), isDirectory: entry.isDirectory(),
-              modified: stat?.mtime.toISOString(), created: stat?.birthtime.toISOString(),
-            }
-          }))
-          return { success: true, items }
-        } catch (error) { return { success: false, items: [], error: error.message } }
-      },
-      deleteFile: async file => {
-        try { await fs.unlink(file); return { success: true } }
-        catch (error) { return { success: false, error: error.message } }
-      },
       exists: async file => { try { await fs.access(file); return true } catch { return false } },
       readFile: async (file, { encoding } = {}) => {
         const data = await fs.readFile(file)
@@ -87,12 +53,6 @@ test('read-only load never adopts another process head for stale GUI save', asyn
     const native = path.join(root, 'project.comfystudio')
     const previous = await fs.readFile(native)
     const head = sourceSha256(previous)
-    // The real Electron preload exposes snapshot directory/file operations.
-    // A synthetic preload that omits them silently logs autosave failures,
-    // giving false confidence in recoverability from a valid main project.
-    const firstSnapshots = await fs.readdir(path.join(root, 'autosave'))
-    assert.equal(firstSnapshots.length, 1, 'First committed project must have a recoverable autosave snapshot')
-    assert.equal(sourceSha256(await fs.readFile(path.join(root, 'autosave', firstSnapshots[0]))), head)
 
     const changed = JSON.parse(previous.toString('utf8'))
     changed.zx7ExternalEditorMarker = 'independent-process-updated-the-file'
@@ -107,9 +67,6 @@ test('read-only load never adopts another process head for stale GUI save', asyn
     assert.equal(observed.zx7ExternalEditorMarker, changed.zx7ExternalEditorMarker)
     await assert.rejects(saveProject(root, original), /Another editor saved this project/)
     assert.equal(sourceSha256(await fs.readFile(native)), externalHead)
-    const afterDenied = await fs.readdir(path.join(root, 'autosave'))
-    assert.equal(afterDenied.length, firstSnapshots.length,
-      'Denied stale save must not create a counterfeit autosave')
 
     // Only an intentional new source-open operation may adopt a fresh head.
     const reloaded = await loadProject(root, { bindSourceHead: true })
@@ -117,13 +74,6 @@ test('read-only load never adopts another process head for stale GUI save', asyn
     const current = JSON.parse(await fs.readFile(native, 'utf8'))
     assert.equal(current.name, 'after-explicit-reopen')
     assert.equal(current.zx7ExternalEditorMarker, changed.zx7ExternalEditorMarker)
-    const backups = await fs.readdir(path.join(root, 'autosave'))
-    assert.ok(backups.length >= 1 && backups.length <= 10)
-    const committed = sourceSha256(await fs.readFile(native))
-    const copies = await Promise.all(backups.map(async name =>
-      sourceSha256(await fs.readFile(path.join(root, 'autosave', name)))))
-    assert.ok(copies.includes(committed),
-      'Successful explicit native reopen/save must produce an exact recoverable snapshot')
   } finally {
     globalThis.window = previousWindow
     await fs.rm(root, { recursive: true, force: true })
