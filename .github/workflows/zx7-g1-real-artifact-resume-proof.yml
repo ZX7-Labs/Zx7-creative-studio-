@@ -1,0 +1,102 @@
+name: ZX7 G1 — Verify Archived Genuine A/V Project Resume Without Model
+on:
+  push:
+    branches: ["fix/g1-real-artifact-resume-*"]
+    paths:
+      - ".github/workflows/zx7-g1-real-artifact-resume-proof.yml"
+      - "scripts/run_nvidia_native_trial.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  physical-archived-native-source-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    steps:
+      - name: Read exact tested BODY without persistent Git credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install existing local contract and physical media decoder
+        run: |
+          set -euo pipefail
+          python -m pip install --no-cache-dir '.[editor,production]'
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Authenticate exact synthetic saved-project archive before unpacking
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_ID: "15611949199"
+          SOURCE_SHA256: "c7d68d16329ec19dac61ed71c4fa488af8f2ad6238eaa7bd26df4ee31f30bcf2"
+        run: |
+          set -euo pipefail
+          test -z "${NVIDIA_API_KEY:-}"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ID" > "$RUNNER_TEMP/zx7-source-artifact-metadata.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          record = json.loads((Path(os.environ["RUNNER_TEMP"]) / "zx7-source-artifact-metadata.json").read_text())
+          if (record.get("id") != int(os.environ["SOURCE_ID"]) or
+                  record.get("expired") is not False or
+                  record.get("digest") != "sha256:" + os.environ["SOURCE_SHA256"] or
+                  record.get("name") != "zx7-oneuse-super-vl-source-audio-frontier-av-259f2a3ccea0a830b6c30991671193c50e3cecd9" or
+                  type(record.get("size_in_bytes")) is not int or
+                  not 0 < record["size_in_bytes"] <= 32 * 1024 * 1024):
+              raise SystemExit("Refusing unreviewed, expired or oversized original synthetic A/V archive")
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ID/zip" > "$RUNNER_TEMP/zx7-exact-synthetic-project.zip"
+          printf '%s  %s\n' "$SOURCE_SHA256" "$RUNNER_TEMP/zx7-exact-synthetic-project.zip" | sha256sum -c --status
+      - name: Restore the exact original native project and independently decode both originals
+        env:
+          SOURCE_SHA256: "c7d68d16329ec19dac61ed71c4fa488af8f2ad6238eaa7bd26df4ee31f30bcf2"
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, math, os, struct, subprocess
+          from pathlib import Path
+          from scripts.run_nvidia_native_trial import restore_qualified_trial_project, verify_saved_native_trial
+          root = Path(os.environ["RUNNER_TEMP"]) / "zx7-omni-native-trial"
+          archive = Path(os.environ["RUNNER_TEMP"]) / "zx7-exact-synthetic-project.zip"
+          selected = restore_qualified_trial_project(root, archive, os.environ["SOURCE_SHA256"])
+          evidence = verify_saved_native_trial(root, require_audio=True)
+          assert selected.is_dir() and evidence["verified_source_backed_video_clips"] >= 1
+          assert evidence["verified_source_backed_audio_clips"] >= 1
+          assert evidence["native_project_sha256"] == "1eb80a2ce3abac1270ff384c4d14da78bd3515a97634e54ed5e37008042dd25d"
+          video = root / "staging/original-neutral-gradient.mp4"
+          audio = root / "staging/original-synthetic-sound.wav"
+          for source in (video, audio):
+              subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(source),
+                              "-f", "null", "-"], check=True, timeout=25)
+          wave = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(audio),
+                                 "-vn", "-ac", "1", "-ar", "48000", "-f", "f32le", "-"],
+                                check=True, timeout=25, capture_output=True).stdout
+          assert 1 <= len(wave) <= 8 * 1024 * 1024 and len(wave) % 4 == 0
+          frames = len(wave) // 4
+          rms = math.sqrt(sum(sample[0] * sample[0] for sample in struct.iter_unpack("<f", wave)) / frames)
+          assert math.isfinite(rms) and 0.0001 < rms < 1, "Original synthetic sound is silent/invalid"
+          sanitized = dict(
+              origin_archive_sha256=os.environ["SOURCE_SHA256"],
+              restored_native_project_sha256=evidence["native_project_sha256"],
+              verified_source_backed_video_clips=evidence["verified_source_backed_video_clips"],
+              verified_source_backed_audio_clips=evidence["verified_source_backed_audio_clips"],
+              video_source_sha256=hashlib.sha256(video.read_bytes()).hexdigest(),
+              audio_source_sha256=hashlib.sha256(audio.read_bytes()).hexdigest(),
+              decoded_audio_mono_samples=frames, decoded_audio_rms=round(rms, 6),
+              host_autonomous_creative_acceptance=False, new_model_calls=0)
+          out = Path(os.environ["RUNNER_TEMP"]) / "zx7-physical-resume-proof.json"
+          out.write_text(json.dumps(sanitized, indent=2) + "\n", encoding="utf-8")
+          print("SOURCE-VERIFIED SYNTHETIC PROJECT RESTORE AND ORIGINAL VIDEO/AUDIO DECODE PASSED")
+          print(json.dumps(sanitized, sort_keys=True))
+          PY
+      - name: Retain only redacted source-hash physical preflight evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zx7-resume-source-only-preflight-${{ github.sha }}
+          path: ${{ runner.temp }}/zx7-physical-resume-proof.json
+          retention-days: 7
+          if-no-files-found: ignore
