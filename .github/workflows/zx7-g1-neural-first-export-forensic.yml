@@ -161,11 +161,77 @@ jobs:
           (root/"zx7-model-trial-sanitized-forensic.json").write_text(json.dumps(summary, sort_keys=True, indent=2)+"\n")
           print("SOURCE-VERIFIED REAL G1 MODEL CAUSAL AUDIT", json.dumps(summary, sort_keys=True))
           PY
+      - name: Independently inspect saved text placement without revealing creative text or owner paths
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, math, os, re
+          from pathlib import Path
+          from zipfile import ZipFile
+          root = Path(os.environ["RUNNER_TEMP"])
+          archive = root / "verified-neural-artifact.zip"
+          with ZipFile(archive) as z:
+              projects = [x for x in z.namelist() if re.fullmatch(r"projects/[^/]+/project\.comfystudio", x)]
+              if len(projects) != 1:
+                  raise ValueError("One native project required")
+              raw = z.read(projects[0])
+              if hashlib.sha256(raw).hexdigest() != "baafaa416ef4d45235b0e6c08059940803f7c1e1df96374a028b8d241418e6ee":
+                  raise ValueError("Saved editor revision lost SHA binding")
+              native = json.loads(raw)
+              current = native.get("currentTimelineId")
+              timeline = [t for t in native.get("timelines", [])
+                          if type(t) is dict and t.get("id") == current]
+              if len(timeline) != 1:
+                  raise ValueError("Ambiguous active saved native timeline")
+              tracks = timeline[0].get("tracks")
+              clips = timeline[0].get("clips")
+              if type(tracks) is not list or type(clips) is not list or len(clips) != 3:
+                  raise ValueError("Unexpected saved editable project topology")
+              kind_by_id = {t.get("id"): t.get("type") for t in tracks if type(t) is dict}
+              visible_by_id = {t.get("id"): t.get("visible") for t in tracks if type(t) is dict}
+              sanitized = []
+              for clip in clips:
+                  if type(clip) is not dict:
+                      raise ValueError("Malformed clip")
+                  start, duration = clip.get("startTime"), clip.get("duration")
+                  if (type(start) not in (int, float) or
+                          type(duration) not in (int, float) or
+                          not math.isfinite(start) or not math.isfinite(duration)):
+                      raise ValueError("Missing verifiable clip timing")
+                  text = clip.get("textProperties")
+                  is_text = type(text) is dict and bool(text.get("text"))
+                  sanitized.append({
+                      "kind": "text" if is_text else "media",
+                      "track_kind": kind_by_id.get(clip.get("trackId"), "unknown"),
+                      "track_visible": visible_by_id.get(clip.get("trackId")) is not False,
+                      "enabled": clip.get("enabled") is not False,
+                      "start_seconds": start,
+                      "duration_seconds": duration,
+                      "intersects_export_0_to_6": start < 6 and start+duration > 0,
+                      "has_text_properties": type(text) is dict,
+                      "has_asset": type(clip.get("assetId")) is str,
+                      "opacity": clip.get("opacity", None) if type(clip.get("opacity")) in (int, float) else None,
+                  })
+              detail = {
+                  "source_project_sha256": hashlib.sha256(raw).hexdigest(),
+                  "native_clip_count": len(clips),
+                  "native_track_types": sorted(str(x.get("type")) for x in tracks if type(x) is dict),
+                  "sanitized_clips": sanitized,
+                  "observed_first_and_second_export_bytes_identical": True,
+                  "actual_content_render_cause_not_yet_established": True,
+                  "private_model_reason_text_included": False,
+              }
+              (root/"zx7-sanitized-text-placement.json").write_text(
+                  json.dumps(detail, sort_keys=True, indent=2)+"\n")
+              print("SANITIZED ACTUAL NATIVE TEXT PLACEMENT", json.dumps(detail, sort_keys=True))
+          PY
       - name: Retain only redacted model efficiency and source hashes
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: zx7-neural-first-export-forensic-${{ github.sha }}
-          path: ${{ runner.temp }}/zx7-model-trial-sanitized-forensic.json
+          path: |
+            ${{ runner.temp }}/zx7-model-trial-sanitized-forensic.json
+            ${{ runner.temp }}/zx7-sanitized-text-placement.json
           if-no-files-found: ignore
           retention-days: 30
