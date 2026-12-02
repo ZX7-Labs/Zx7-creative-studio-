@@ -23,7 +23,8 @@ _FIELDS = frozenset({
 _KIND = "nvidia-synthetic-native-audiovisual-revision"
 
 
-def validate_av_trial_request(path: Path, *, dispatch_request_id: str, qualification=False) -> str:
+def validate_av_trial_request(path: Path, *, dispatch_request_id: str, qualification=False,
+                              resume_bundle_sha256=None) -> str:
     """Require an exact, uniquely identified new grant before paid model access.
 
     Human-reviewed Git content plus matching explicit workflow_dispatch input
@@ -44,6 +45,13 @@ def validate_av_trial_request(path: Path, *, dispatch_request_id: str, qualifica
         raise SmokeRequestError("Invalid new audiovisual model request JSON") from None
     omni = type(value) is dict and value.get("model_id") == NVIDIA_OMNI_AUDIO_MODEL_ID
     fields = _FIELDS | {"cloud_synthetic_wav_allowed"} if omni else _FIELDS
+    if resume_bundle_sha256 is not None:
+        if (not qualification or omni or not isinstance(resume_bundle_sha256, str) or
+                not re.fullmatch(r"[a-f0-9]{64}", resume_bundle_sha256) or
+                not isinstance(value, dict) or value.get("resume_bundle_sha256") != resume_bundle_sha256):
+            raise SmokeRequestError("Resume requires the exact admitted Super VL synthetic bundle SHA")
+        fields |= {"resume_bundle_sha256"}
+
     if (type(value) is not dict or set(value) != fields or
             (omni and value["cloud_synthetic_wav_allowed"] is not True) or
             type(value["schema"]) is not int or value["schema"] != 1 or
@@ -69,9 +77,11 @@ def main(argv=None):
     parser.add_argument("request_file", type=Path)
     parser.add_argument("--dispatch-request-id", required=True)
     parser.add_argument("--qualification", action="store_true")
+    parser.add_argument("--resume-bundle-sha256")
     args = parser.parse_args(argv)
     model = validate_av_trial_request(args.request_file, dispatch_request_id=args.dispatch_request_id,
-                                      qualification=args.qualification)
+                                      qualification=args.qualification,
+                                      resume_bundle_sha256=args.resume_bundle_sha256)
     print(model if args.print_model else f"New synthetic A/V trial admitted: {model}")
 
 

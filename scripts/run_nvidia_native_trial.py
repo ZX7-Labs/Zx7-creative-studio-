@@ -12,10 +12,12 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
+import re
+from pathlib import Path, PurePosixPath
 import subprocess
 import sys
 from typing import NamedTuple
+from zipfile import ZipFile
 
 from studio_next.nvidia_native_tool_model import NVIDIA_OMNI_AUDIO_MODEL_ID
 from studio_next.native_render_evidence import (
@@ -775,15 +777,82 @@ def qualification_export(events, media, saved, visible):
                  and item.get("decoded_audio_audible") is True), None)
 
 
+def restore_qualified_trial_project(workspace, bundle, expected_sha):
+    """Restore only the verified synthetic project and source bytes into an isolated trial."""
+    workspace, bundle = Path(workspace).resolve(), Path(bundle)
+    if (not re.fullmatch(r"[a-f0-9]{64}", expected_sha) or bundle.is_symlink()
+            or not bundle.is_file() or not 0 < bundle.stat().st_size <= 32 * 1024 * 1024
+            or _sha256(bundle) != expected_sha):
+        raise ValueError("Synthetic resume bundle does not match its admitted SHA")
+    with ZipFile(bundle) as archive:
+        names = archive.namelist()
+        if len(names) > 128 or len(set(names)) != len(names):
+            raise ValueError("Synthetic resume bundle has invalid entries")
+
+        def read(name, limit):
+            entry = archive.getinfo(name)
+            if not 0 < entry.file_size <= limit:
+                raise ValueError("Synthetic resume entry exceeded its size bound")
+            return archive.read(entry)
+
+        evidence = json.loads(read("native-evaluation.json", 65536))
+        if (evidence.get("native_saved_project_verified") is not True
+                or evidence.get("source_original_visible_in_native_timeline") is not True
+                or evidence.get("private_owner_media_sent_to_model") is not False):
+            raise ValueError("Resume needs a verified source-backed synthetic native project")
+        projects = [PurePosixPath(name) for name in names
+                    if re.fullmatch(r"projects/[^/]+/project\.comfystudio", name)]
+        if len(projects) != 1 or projects[0].parts[1] in (".", ".."):
+            raise ValueError("Resume needs one isolated native project")
+        project = projects[0]
+        project_bytes = read(str(project), 16 * 1024 * 1024)
+        if hashlib.sha256(project_bytes).hexdigest() != evidence["native_project_sha256"]:
+            raise ValueError("Saved native project did not match the admitted artifact")
+        ledger_bytes = read("source-ledger.json", 16384)
+        ledger = json.loads(ledger_bytes)
+        expected_files = {"video": "original-neutral-gradient.mp4",
+                          "audio": "original-synthetic-sound.wav"}
+        if (not isinstance(ledger, list) or len(ledger) != len(expected_files)
+                or {item["media_kind"] for item in ledger} != set(expected_files)):
+            raise ValueError("Resume needs the isolated generated video and audio sources")
+        assets = {}
+        for item in ledger:
+            kind = item["media_kind"]
+            staged = PurePosixPath("staging", expected_files[kind])
+            stored = project.parent / "assets" / kind / expected_files[kind]
+            if Path(item["path"]) != workspace / staged:
+                raise ValueError("Resume paths must match the original isolated trial root")
+            data = read(str(staged), 8 * 1024 * 1024)
+            if (hashlib.sha256(data).hexdigest() != item["sha256"]
+                    or read(str(stored), 8 * 1024 * 1024) != data):
+                raise ValueError("Synthetic source bytes or the native asset copy changed")
+            assets[staged] = assets[stored] = data
+
+    for path, data in {**assets, project: project_bytes,
+                       PurePosixPath("source-ledger.json"): ledger_bytes}.items():
+        target = workspace / path
+        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        target.write_bytes(data)
+    check = verify_saved_native_trial(workspace, require_audio=True)
+    if check["native_project_sha256"] != evidence["native_project_sha256"]:
+        raise ValueError("Restored native project did not meet source-custody preflight")
+    return workspace / project.parent
+
+
 def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
               audiovisual=False, allow_cloud_audio_diagnostics=False,
               allow_cloud_synthetic_wav=False, integrated_editor_source=None,
-              indexed_catalog=False, qualification=False):
+              indexed_catalog=False, qualification=False, resume_bundle=None,
+              resume_bundle_sha256=None):
     # Runtime API and CLI enforce the same explicit paid/provider disclosure.
     # An old reviewed visual-only request is not authority to send synthetic
     # sound statistics to a hosted model or to launch a new cloud evaluation.
     if type(qualification) is not bool or (qualification and audiovisual is not True):
         raise ValueError("Bounded qualification requires the synthetic audiovisual path")
+    resume = resume_bundle is not None
+    if (resume != (resume_bundle_sha256 is not None)
+            or (resume and (not qualification or model_id != _ALLOWED_MODEL))):
+        raise ValueError("Resume requires an exact bundle SHA and the pinned capped Super VL trial")
     turn_cap = _QUALIFICATION_MAX_TURNS if qualification else _TRIAL_MAX_TURNS
     if type(indexed_catalog) is not bool or (indexed_catalog and not audiovisual):
         raise ValueError("Explicit indexed catalog requires a synthetic audiovisual trial")
@@ -802,7 +871,22 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         workspace, source=source, audiovisual=audiovisual,
         **({"integrated_native": True} if integrated_editor_source is not None else {}))
     workspace = Path(workspace).resolve()
-    if qualification:
+    selected_project = None
+    if resume:
+        selected_project = restore_qualified_trial_project(
+            workspace, resume_bundle, resume_bundle_sha256)
+        config = json.loads(cfg.read_text(encoding="utf-8"))
+        config["allowed_tools"].pop("create_project")
+        config["allowed_tools"]["open_project"] = "write"
+        cfg.write_text(json.dumps(config, indent=2), encoding="utf-8")
+        (workspace / "brief.txt").write_text(
+            "Continue the opened native project. Inspect its existing staged picture and "
+            "sound on the active timeline. Preserve both originals and independently choose "
+            "the next native operation. Establish one saved, independently verified audible "
+            "export before considering any editorial revision. " +
+            synthetic_trial_delivery_requirement(max_seconds=_TRIAL_MAX_SECONDS) +
+            f" Authorized output root: {roots['outputs']}.", encoding="utf-8")
+    elif qualification:
         with (workspace / "brief.txt").open("a", encoding="utf-8") as brief:
             brief.write(" Prioritize the first saved cut with both originals and a verified audible "
                         "export in this 20-decision qualification. Choose and apply your native "
@@ -828,7 +912,7 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         # selected synthetic A/V comparison. No new grants or native actions.
         # Full historical 120B route remains unchanged unless opted in.
         *(["--indexed-catalog"] if allow_cloud_synthetic_wav or indexed_catalog else []),
-        "--fresh-trial-project",
+        *(["--project", str(selected_project)] if resume else ["--fresh-trial-project"]),
         "--evaluation-evidence", (
             "reviewed-av-revision" if audiovisual else "reviewed-revision"),
         *(["--allow-cloud-audio-diagnostics", "--record-av-project-snapshots"]
@@ -1008,6 +1092,7 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
             "turn_budget_exhausted", "model_finished_unverified"):
         qualified_export = qualification_export(events, media, saved_native, original_picture_visibility)
     evaluated = {
+        **({"resumed_synthetic_bundle_sha256": resume_bundle_sha256} if resume else {}),
         **({"qualification_turn_cap": turn_cap,
             "first_native_av_export_qualified": qualified_export is not None,
             "qualified_export_sha256": qualified_export} if qualification else {}),
@@ -1086,6 +1171,8 @@ def main(argv=None):
                         help="Use only the rebuilt, exact source-pinned cumulative ZX7 editor")
     parser.add_argument("--qualification", action="store_true",
                         help="Bounded synthetic audiovisual first-export qualification")
+    parser.add_argument("--resume-bundle", type=Path)
+    parser.add_argument("--resume-bundle-sha256")
     args = parser.parse_args(argv)
     if args.prepare_audiovisual_only:
         prepare_trial(args.workspace,
@@ -1103,7 +1190,8 @@ def main(argv=None):
               allow_cloud_audio_diagnostics=args.allow_cloud_audio_diagnostics,
               allow_cloud_synthetic_wav=args.allow_cloud_synthetic_wav,
               integrated_editor_source=args.integrated_editor_source,
-              indexed_catalog=args.indexed_catalog, qualification=args.qualification)
+              indexed_catalog=args.indexed_catalog, qualification=args.qualification,
+              resume_bundle=args.resume_bundle, resume_bundle_sha256=args.resume_bundle_sha256)
 
 
 if __name__ == "__main__":

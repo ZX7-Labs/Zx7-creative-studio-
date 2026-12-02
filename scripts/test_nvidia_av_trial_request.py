@@ -76,6 +76,21 @@ class ExplicitNvidiaAudiovisualAdmissionTests(unittest.TestCase):
             with self.assertRaises(SmokeRequestError):
                 validate_av_trial_request(path, dispatch_request_id=_ID, qualification=True)
 
+    def test_resume_admission_is_bound_to_a_separate_exact_source_digest(self):
+        from scripts.run_nvidia_native_trial import _QUALIFICATION_MAX_TURNS
+        sha = "a" * 64
+        request = dict(_VALID, kind="nvidia-synthetic-native-audiovisual-qualification",
+                       max_turns=_QUALIFICATION_MAX_TURNS, resume_bundle_sha256=sha)
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "reviewed.json"
+            path.write_text(json.dumps(request))
+            self.assertEqual(validate_av_trial_request(path, dispatch_request_id=_ID,
+                qualification=True, resume_bundle_sha256=sha), _ALLOWED_MODEL)
+            for other in (None, "b" * 64):
+                with self.assertRaises(SmokeRequestError):
+                    validate_av_trial_request(path, dispatch_request_id=_ID,
+                        qualification=True, resume_bundle_sha256=other)
+
     def test_refuses_reusing_prior_spent_visual_request(self):
         old = Path(__file__).resolve().parents[1] / "research" / "nvidia-native-trial-request.json"
         with self.assertRaises(SmokeRequestError):
