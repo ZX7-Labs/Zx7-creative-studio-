@@ -269,6 +269,54 @@ class SourceAudioAdmissionIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(any(event.get("host_application_write_acknowledged")
                                      for event in result["events"]))
 
+    async def test_saved_silent_timeline_offers_audio_recovery_before_export(self):
+        from studio_next.test_native_creative_control import FakeSession, ScriptedModel, decision
+
+        for has_audio in (False, True):
+            with self.subTest(has_audio=has_audio):
+                session = FakeSession()
+                session.tools[0].input_schema["properties"]["limit"] = {"type": "integer"}
+                session.tools.extend(SimpleNamespace(
+                    name=name, description=name, input_schema={"type": "object", "properties": {}})
+                    for name in ("get_project", "get_assets", "save_project", "export_timeline",
+                                 "add_asset_to_timeline", TIMED_FRAMES, AUDIO_ENVELOPE))
+
+                async def native_call(name, inputs):
+                    session.calls.append((name, inputs))
+                    if name == "get_project":
+                        value = {"mcp": {"hasProject": True},
+                                 "project": {"currentTimelineId": "timeline-native", "assetCount": 2},
+                                 "currentTimeline": {"id": "timeline-native", "clipCount": 1}}
+                    elif name == "get_timeline":
+                        value = timeline(audio=has_audio)
+                    else:
+                        raise AssertionError("A model search cannot dispatch a native mutation")
+                    return SimpleNamespace(is_error=False, content=[
+                        SimpleNamespace(type="text", text=json.dumps(value))])
+
+                session.call_tool = native_call
+                model = ScriptedModel([decision("search", query="audio")])
+                writes = {"save_project", "export_timeline", "add_asset_to_timeline"}
+                grants = {s.name: ("write" if s.name in writes else "read") for s in session.tools}
+                control = NativeCreativeControl(
+                    session, model, max_turns=1, catalog_mode="indexed", host_tool_access=grants,
+                    host_pre_dispatch_rejections=True,
+                    required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+                    host_content_revision_tools=("add_asset_to_timeline",),
+                    host_capture_render_project=lambda *_: ("a"*64, "b"*64, "c"*64))
+                control._explicit_render_save_identity = ("project", "timeline-native")
+                control.events.append({"kind": "native_tool_result", "tool": "save_project",
+                                       "host_application_write_acknowledged": True})
+                control._selectable_tools = ["export_timeline"]
+                await control.run("Deliver audible native A/V")
+                seen = model.observed[0]
+                self.assertEqual(seen["host_saved_timeline_audio_state"],
+                                 "present" if has_audio else "missing")
+                self.assertEqual("export_timeline" in seen["selectable_native_tools"], has_audio)
+                if not has_audio:
+                    self.assertIn("add_asset_to_timeline", seen["selectable_native_tools"])
+                    self.assertIn("get_timeline", seen["selectable_native_tools"])
+
     async def test_silent_mixer_blocks_actual_export_and_keeps_brain_control(self):
         """Host only refuses the export; no model-selected mix setting is changed."""
         from studio_next.test_native_creative_control import (
