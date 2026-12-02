@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   source-only-archive:
-    if: github.run_attempt == 1 && github.event.before == '514c3db8f0ea57598c8e1a0d6f8b4ca70877d0ff'
+    if: github.run_attempt == 1 && github.event.before == '052cf2e14d746148fe14e2c25f42a79f7ad374b9'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
