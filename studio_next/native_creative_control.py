@@ -389,29 +389,6 @@ def _native_clip_style_targets(texts, timeline_id, inputs):
             "selection_unobservable": False}
 
 
-def _content_outside_owner_delivery_window(inputs, owner_window):
-    """Prove a proposed content clip begins after an owner's bounded export.
-
-    This is a negative mechanical overlap test, NOT a time selection. Native
-    schemas, timeline reads and the editor still control actual writes.
-    Unknown placement, missing scope, preview-only and partial overlap never
-    imply authorization to alter the model's intended timing.
-    """
-    if (not isinstance(inputs, dict) or inputs.get("previewOnly") is True or
-            type(owner_window) is not tuple or len(owner_window) != 2):
-        return False
-    first, last = owner_window
-    if (type(first) not in (int, float) or
-            type(last) not in (int, float) or
-            not math.isfinite(first) or not math.isfinite(last) or
-            not 0 <= first < last):
-        return False
-    start = inputs.get("startSeconds", inputs.get("startTime"))
-    if type(start) not in (int, float) or not math.isfinite(start):
-        return False
-    return start >= last
-
-
 def _graphic_insert_source_overlap(texts, inputs):
     """Find source-backed clips a pinned Velorn graphic insert could trim."""
     def number(value):
@@ -902,6 +879,57 @@ def _model_read_native_source_clip_inventory(texts, *, project_id, active_timeli
     return {"project_id": project_id, "timeline_id": active_timeline_id,
             "video": source_video, "audio": source_audio}
 
+
+
+def _native_export_graphics_exclusions(texts, *, active_timeline_id, export_inputs):
+    """Describe graphic placement relative to an explicit export choice."""
+    if (not active_timeline_id or export_inputs.get("range") != "custom" or
+            export_inputs.get("previewOnly") is True):
+        return None
+
+    def timeline_seconds(value):
+        return type(value) in (int, float) and 0 <= value <= 1_000_000
+
+    start = export_inputs.get("startSeconds")
+    end = export_inputs.get("endSeconds")
+    if not timeline_seconds(start) or not timeline_seconds(end) or end <= start:
+        return None
+    try:
+        timeline = _strict_receipt(texts, "custom export graphics")
+    except NativeCreativeControlError:
+        return None
+    clips = timeline.get("clips")
+    if (timeline.get("id") != active_timeline_id or
+            timeline.get("clipLimitApplied") is not False or
+            type(clips) is not list or len(clips) > 1000):
+        return None
+
+    seen, excluded = set(), []
+    for clip in clips:
+        if not isinstance(clip, dict):
+            return None
+        clip_id = clip.get("id")
+        if (type(clip_id) is not str or not 1 <= len(clip_id) <= 128 or
+                clip_id in seen):
+            return None
+        seen.add(clip_id)
+        if clip.get("type") not in ("text", "shape") or clip.get("enabled") is False:
+            continue
+        at, duration = clip.get("startTime"), clip.get("duration")
+        if (clip.get("enabled") is not True or not timeline_seconds(at) or
+                not timeline_seconds(duration) or duration == 0):
+            return None
+        if at >= end or at + duration <= start:
+            excluded.append(clip_id)
+    if not excluded:
+        return None
+    return {
+        "timeline_id": active_timeline_id,
+        "start_seconds": start,
+        "end_seconds": end,
+        "graphics_outside_selected_window": excluded[:16],
+        "additional_graphics_outside_selected_window": max(0, len(excluded) - 16),
+    }
 
 
 def _native_source_audio_preexport_state(
@@ -1408,22 +1436,20 @@ class NativeCreativeControl:
             read = self.session.call_tool
         return await read(tool, arguments)
 
-    async def _preexport_source_audio_state(self, validators, export_inputs=None):
+    async def _read_preexport_timeline(self, validators):
         inputs = {"includeClips": True, "limit": 1000}
         if (self.host_tool_access is None or self.host_tool_access.get("get_timeline") != "read"
                 or "get_timeline" not in validators or not validators["get_timeline"].is_valid(inputs)):
-            return "unconfirmed"
+            return []
         try:
             result = await self._host_preflight_read("get_timeline", inputs)
             if not _native_mcp_error_status(result):
                 texts, images, audio = _native_content(result)
                 if not images and not audio:
-                    return _native_source_audio_preexport_state(
-                        texts, active_timeline_id=self._trusted_project_active_timeline_id(),
-                        export_inputs=export_inputs)
+                    return texts
         except (NativeCreativeControlError, ValueError, OSError):
             pass
-        return "unconfirmed"
+        return []
 
     async def _inspect_owner_delivery_candidate(self, candidate, validator):
         """Read actual mechanical readiness once per saved source/options.
@@ -2193,6 +2219,7 @@ class NativeCreativeControl:
                 "neural_autonomy_or_artistic_quality_verified": False,
             })
             outcome = "turn_budget_exhausted"
+            previous_export_graphics_exclusions = None
 
             # Host sensing is not an artistic operation. On an *explicitly*
             # trusted READ grant, obtain one real project snapshot before
@@ -2327,10 +2354,14 @@ class NativeCreativeControl:
                 export_evidence = self._current_export_evidence()
                 delivery_option = self._source_bound_delivery_affordance(export_evidence)
                 saved_audio_state = None
+                saved_timeline_texts = []
                 if (delivery_option == RENDER_TOOL and self._requires_av_review
                         and self.host_pre_dispatch_rejections
                         and self._explicit_render_save_identity is not None):
-                    saved_audio_state = await self._preexport_source_audio_state(validators)
+                    saved_timeline_texts = await self._read_preexport_timeline(validators)
+                    saved_audio_state = _native_source_audio_preexport_state(
+                        saved_timeline_texts,
+                        active_timeline_id=self._trusted_project_active_timeline_id())
                 export_known_silent = saved_audio_state == "missing"
                 if export_known_silent:
                     delivery_option = None
@@ -2476,6 +2507,15 @@ class NativeCreativeControl:
                 # spending another discovery turn. Never dispatch a read here,
                 # choose an asset/track, or create a new grant.
                 feedback = self._last_preflight_feedback or {}
+                if (self.catalog_mode == "indexed" and
+                        feedback.get("validation_keyword") == "native_graphic_source_overlap" and
+                        self.host_tool_access is not None and
+                        self.host_tool_access.get("add_track") == "write" and
+                        "add_track" in validators):
+                    # Surface an existing safe option without choosing a layer
+                    # or executing a track creation on the model's behalf.
+                    self._host_frontier_tools = ["add_track"] + [
+                        name for name in self._host_frontier_tools if name != "add_track"]
                 missing_audio_recovery = export_known_silent or feedback.get("validation_keyword") in (
                     "required_export_audio_missing",
                     "native_export_source_audio_missing",
@@ -2618,18 +2658,19 @@ class NativeCreativeControl:
                                         "excludes_later_timeline_time": True}
                                 delivery_feedback = {**delivery_feedback,
                                     "explicit_owner_window_readiness": (bounded_feedback or {"status": "matched"})}
-                owner_visible_window = (
-                    self._owner_delivery_offer.visible_delivery_window
-                    if self._requires_av_review and self._owner_delivery_offer is not None
-                    else None)
+                if delivery_candidate is not None and saved_timeline_texts:
+                    candidate_exclusions = _native_export_graphics_exclusions(
+                        saved_timeline_texts,
+                        active_timeline_id=self._trusted_project_active_timeline_id(),
+                        export_inputs=delivery_candidate["arguments"])
+                    if candidate_exclusions is not None:
+                        delivery_candidate = {**delivery_candidate,
+                            "graphics_exclusion_observation": candidate_exclusions}
                 context = {
                     "creative_brief": brief,
-                    **({"host_owner_visible_export_window": {
-                        "start_seconds": owner_visible_window[0],
-                        "end_seconds": owner_visible_window[1],
-                        "model_chooses_creative_timing": True,
-                        "native_content_after_end_is_not_visible_in_this_delivery": True,
-                    }} if owner_visible_window is not None else {}),
+                    **({"previous_export_request_graphics_exclusion_observation":
+                        previous_export_graphics_exclusions}
+                       if previous_export_graphics_exclusions is not None else {}),
                     **({"delivery_decision": {
                         "state": ("ready_to_finish" if delivery_ready else
                                   "verification_required_again"),
@@ -3289,39 +3330,6 @@ class NativeCreativeControl:
                 # The editor's createTrack/newTrack/newTopTrack path remains
                 # unrestricted: it is a distinct genuine creative operation.
                 content_inputs = args["inputs"]
-                if (self._requires_av_review and
-                        self._owner_delivery_offer is not None and
-                        native_name in _CONTENT_VIDEO_TRACK_WRITES and
-                        _content_outside_owner_delivery_window(
-                            content_inputs, self._owner_delivery_offer.visible_delivery_window)):
-                    # Real saved Super VL #46937082138 placed a genuine text
-                    # revision at exactly t=6 in a 0..6s owner delivery. The
-                    # second rendered film was byte-identical. Refuse only an
-                    # edit provably unable to affect the selected output; do
-                    # not auto-retime, choose art, or replay any native write.
-                    window = self._owner_delivery_offer.visible_delivery_window
-                    keyword = "native_content_outside_owner_delivery_window"
-                    self._last_preflight_feedback = {
-                        "tool": native_name,
-                        "validation_keyword": keyword,
-                        "owner_delivery_window": {
-                            "start_seconds": window[0], "end_seconds": window[1],
-                        },
-                        "model_must_choose_visible_placement": True,
-                        "no_automatic_timing_change": True,
-                        "native_project_still_unmodified": True,
-                        "no_native_dispatch": True,
-                    }
-                    self._append({
-                        "kind": "model_action_rejected", "turn": turn, **timing,
-                        "tool": native_name,
-                        "inputs_sha256": hashlib.sha256(
-                            _wire(content_inputs).encode()).hexdigest(),
-                        "validation_keyword": keyword,
-                        "schema_location": "native/owner_visible_export_window",
-                        "no_native_dispatch": True,
-                    })
-                    continue
                 if (self._capture_render_project is not None and
                         native_name in same_track_overwrite_tools and
                         content_inputs.get("previewOnly") is not True):
@@ -3563,9 +3571,16 @@ class NativeCreativeControl:
                             "get_timeline" in validators and
                             validators["get_timeline"].is_valid({
                                 "includeClips": True, "limit": 1000})))):
-                    # Re-read at dispatch using the model-selected export range.
-                    audio_state = await self._preexport_source_audio_state(
-                        validators, args["inputs"])
+                    # Reuse the granted read for audio admission and a factual
+                    # comparison with the model's explicit export interval.
+                    export_timeline_texts = await self._read_preexport_timeline(validators)
+                    active_timeline_id = self._trusted_project_active_timeline_id()
+                    previous_export_graphics_exclusions = _native_export_graphics_exclusions(
+                        export_timeline_texts, active_timeline_id=active_timeline_id,
+                        export_inputs=args["inputs"])
+                    audio_state = _native_source_audio_preexport_state(
+                        export_timeline_texts, active_timeline_id=active_timeline_id,
+                        export_inputs=args["inputs"])
                     if audio_state != "present":
                         keyword = {
                             "missing": "native_export_source_audio_missing",

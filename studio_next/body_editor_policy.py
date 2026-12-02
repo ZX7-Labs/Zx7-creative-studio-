@@ -224,17 +224,6 @@ class OwnerExportOffer:
         self._config = config
         self._path = None
 
-    @property
-    def visible_delivery_window(self):
-        """Owner-declared absolute output interval, not a model edit or trim.
-
-        Only native content guaranteed outside this time can be refused in a
-        strict reviewed A/V task. Full timeline, preview and other project
-        creative behavior retain their native authority.
-        """
-        approved = self._config.required_export_delivery
-        return (0, approved["max_duration"]) if approved is not None else None
-
     def _available(self, path):
         try:
             return self._config._policy("export_timeline", {"outputPath": str(path)}, "write")

@@ -1,156 +1,67 @@
-"""Source-bound owner-delivery coverage for an actual model-selected content write.
-
-No hosted provider, synthetic creative preference, renderer mock acceptance,
-or automatic edit. The native editor must still independently guard writes.
-"""
+"""Real native timeline geometry used to describe a selected export window."""
 import json
-from pathlib import Path
-import tempfile
 import unittest
-from types import SimpleNamespace
 
-from studio_next.body_editor_policy import EditorConfig, OwnerExportOffer
-from studio_next.native_render_evidence import AUDIO_ENVELOPE, REVIEWED_AV_PAIR, TIMED_FRAMES
-from studio_next.native_creative_control import (
-    NativeCreativeControl, _content_outside_owner_delivery_window,
-)
-from studio_next.test_native_creative_control import ScriptedModel, decision
+from studio_next.native_creative_control import _native_export_graphics_exclusions
 
 
-class OwnerNativeContentWindowTests(unittest.IsolatedAsyncioTestCase):
+class NativeContentWindowTests(unittest.TestCase):
     @staticmethod
-    def offer(root, *, profile=True):
-        for folder in ("projects", "staging", "outputs"):
-            (root / folder).mkdir(exist_ok=True)
-        grants = {
-            "get_project": "read", "get_timeline": "read",
-            "add_text_clip": "write", "save_project": "write",
-            "export_timeline": "write", "check_export_readiness": "read",
-            TIMED_FRAMES: "read", AUDIO_ENVELOPE: "read",
+    def snapshot(**updates):
+        data = {
+            "id": "native-timeline", "clipLimitApplied": False,
+            "clips": [
+                {"id": "source", "type": "video", "enabled": True,
+                 "startTime": 0, "duration": 6},
+                {"id": "title", "type": "text", "enabled": True,
+                 "startTime": 6, "duration": 6},
+                {"id": "partial", "type": "shape", "enabled": True,
+                 "startTime": 5, "duration": 2},
+                {"id": "disabled", "type": "text", "enabled": False,
+                 "startTime": 6, "duration": 6},
+            ],
         }
-        config = EditorConfig(
-            "http://127.0.0.1:19790/mcp",
-            root / "projects", root / "staging", root / "outputs",
-            grants, frozenset({"read", "write"}),
-            required_export_delivery=(
-                {"width": 640, "height": 360, "fps": 24,
-                 "max_duration": 6, "video_codec": "h264"}
-                if profile else None))
-        return OwnerExportOffer(config), grants
+        return [json.dumps({**data, **updates})]
 
-    def test_owner_limit_is_typed_and_absence_is_not_invented(self):
-        with tempfile.TemporaryDirectory() as raw:
-            root = Path(raw)
-            offer, _ = self.offer(root)
-            self.assertEqual(offer.visible_delivery_window, (0, 6))
-            other, _ = self.offer(root, profile=False)
-            self.assertIsNone(other.visible_delivery_window)
+    def inspect(self, start, end, texts=None, **options):
+        return _native_export_graphics_exclusions(
+            self.snapshot() if texts is None else texts,
+            active_timeline_id="native-timeline",
+            export_inputs={"range": "custom", "startSeconds": start,
+                           "endSeconds": end, **options})
 
-    def test_outside_deliverable_is_finite_typed_and_never_auto_adjusted(self):
-        end = (0, 6)
-        self.assertTrue(_content_outside_owner_delivery_window(
-            {"startSeconds": 6, "durationSeconds": 6}, end))
-        self.assertTrue(_content_outside_owner_delivery_window(
-            {"startSeconds": 8, "durationSeconds": 1}, end))
-        for choice in (
-            {"startSeconds": 5.5, "durationSeconds": 2},
-            {"startSeconds": 4, "durationSeconds": 2},
-            {"startSeconds": 0, "durationSeconds": 6},
-            {"durationSeconds": 6},
-            {"startSeconds": "6", "durationSeconds": 2},
-            {"startSeconds": True, "durationSeconds": 2},
-            {"startSeconds": float("nan"), "durationSeconds": 2},
-            {"startSeconds": 6, "durationSeconds": 6, "previewOnly": True},
-        ):
-            with self.subTest(choice=choice):
-                self.assertFalse(_content_outside_owner_delivery_window(
-                    choice, end))
-        self.assertFalse(_content_outside_owner_delivery_window(
-            {"startSeconds": 6, "durationSeconds": 6}, None))
+    def test_actual_six_second_range_omits_saved_title_at_boundary(self):
+        self.assertEqual(self.inspect(0, 6), {
+            "start_seconds": 0, "end_seconds": 6,
+            "graphics_outside_selected_window": ["title"],
+            "additional_graphics_outside_selected_window": 0,
+            "timeline_id": "native-timeline",
+        })
 
-    async def test_model_receives_real_window_refusal_and_must_choose_visible_edit(self):
-        with tempfile.TemporaryDirectory() as raw:
-            offer, grants = self.offer(Path(raw))
+    def test_shifted_six_second_range_includes_title(self):
+        self.assertIsNone(self.inspect(6, 12))
 
-            class Editor:
-                def __init__(self):
-                    self.calls = []
-                    self.tools = [
-                        SimpleNamespace(name=name, description=name, input_schema=schema)
-                        for name, schema in (
-                            ("get_project", {"type": "object", "properties": {}}),
-                            ("get_timeline", {"type": "object", "properties": {
-                                "includeClips": {"type": "boolean"}}}),
-                            ("add_text_clip", {"type": "object", "properties": {
-                                "startSeconds": {"type": "number"},
-                                "durationSeconds": {"type": "number"},
-                                "text": {"type": "string"},
-                                "previewOnly": {"type": "boolean"}}}),
-                            ("save_project", {"type": "object", "properties": {
-                                "previewOnly": {"type": "boolean"}}}),
-                            ("check_export_readiness", {"type": "object", "properties": {
-                                "target": {"type": "string"},
-                                "resolution": {"type": "string"}}}),
-                            ("export_timeline", {"type": "object", "properties": {
-                                "outputPath": {"type": "string"},
-                                "previewOnly": {"type": "boolean"}}}),
-                            (TIMED_FRAMES, {"type": "object", "properties": {}}),
-                            (AUDIO_ENVELOPE, {"type": "object", "properties": {}}),
-                        )
-                    ]
+    def test_graphic_ending_on_selected_start_is_excluded(self):
+        self.assertEqual(self.inspect(12, 18)["graphics_outside_selected_window"],
+                         ["title", "partial"])
 
-                async def list_tools(self):
-                    return SimpleNamespace(tools=self.tools)
+    def test_unknown_and_non_custom_ranges_do_not_claim_exclusions(self):
+        for start, end, options in [
+            (0, 6, {"range": "full"}), (0, 6, {"range": "workArea"}),
+            (False, 6, {}), (0, float("inf"), {}), (6, 6, {}),
+            (0, 6, {"previewOnly": True}),
+        ]:
+            with self.subTest(start=start, end=end, options=options):
+                self.assertIsNone(self.inspect(start, end, **options))
+        for texts in ([], self.snapshot(id="other"), self.snapshot(clipLimitApplied=True)):
+            self.assertIsNone(self.inspect(0, 6, texts))
 
-                async def call_tool(self, name, arguments):
-                    self.calls.append((name, arguments))
-                    result = ({
-                        "mcp": {"hasProject": True},
-                        "project": {"currentTimelineId": "real-timeline"},
-                        "currentTimeline": {"id": "real-timeline", "clipCount": 2},
-                    } if name == "get_project" else {
-                        "success": True, "native_tool": name, "editable": True,
-                    })
-                    return SimpleNamespace(
-                        is_error=False, content=[
-                            SimpleNamespace(type="text", text=json.dumps(result))])
-
-            native = Editor()
-            first = {"startSeconds": 6, "durationSeconds": 6,
-                     "text": "Synthetic source visual", "previewOnly": False}
-            corrected = {**first, "startSeconds": 4}
-            model = ScriptedModel([
-                decision("invoke", tool="add_text_clip", inputs=first),
-                decision("invoke", tool="add_text_clip", inputs=corrected),
-            ])
-            model.requires_native_function_contracts = True
-            result = await NativeCreativeControl(
-                native, model, max_turns=2, catalog_mode="indexed",
-                host_tool_access=grants,
-                required_evidence=(REVIEWED_AV_PAIR,),
-                host_content_revision_tools=("add_text_clip",),
-                host_capture_render_project=lambda *_: ("a"*64, "b"*64, "c"*64),
-                host_owner_delivery_offer=offer,
-            ).run("Source-backed synthetic A/V review")
-            dispatched = [arguments for name, arguments in native.calls
-                          if name == "add_text_clip"]
-            self.assertEqual(dispatched, [corrected])
-            self.assertIn("last_rejected_native_action_feedback", model.observed[1])
-            self.assertEqual(model.observed[0][
-                "host_owner_visible_export_window"]["end_seconds"], 6)
-            rejection = model.observed[1]["last_rejected_native_action_feedback"]
-            self.assertEqual(rejection["validation_keyword"],
-                             "native_content_outside_owner_delivery_window")
-            self.assertTrue(rejection["no_native_dispatch"])
-            self.assertTrue(rejection["model_must_choose_visible_placement"])
-            self.assertEqual(rejection["owner_delivery_window"], {
-                "start_seconds": 0, "end_seconds": 6,
-            })
-            events = [e for e in result["events"]
-                      if e.get("validation_keyword") ==
-                      "native_content_outside_owner_delivery_window"]
-            self.assertEqual(len(events), 1)
-            self.assertTrue(events[0]["no_native_dispatch"])
+    def test_malformed_or_duplicate_native_clip_receipt_is_not_accepted(self):
+        clip = {"id": "shape", "type": "shape", "enabled": True,
+                "startTime": 6, "duration": 1}
+        for clips in ([clip, clip], [{**clip, "duration": True}], [None]):
+            with self.subTest(clips=clips):
+                self.assertIsNone(self.inspect(0, 6, self.snapshot(clips=clips)))
 
 
 if __name__ == "__main__":
