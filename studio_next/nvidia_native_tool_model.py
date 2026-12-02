@@ -83,6 +83,14 @@ def _meta_parameters(action: str, choices: list[str] | None = None) -> dict:
         "required": needed + ["reason"], "additionalProperties": False}
 
 
+def _omni_wrapped_correction(feedback):
+    return (isinstance(feedback, dict)
+            and feedback.get("reason_code") == "native_function_inputs_shape"
+            and feedback.get("no_native_dispatch") is True
+            and type(feedback.get("remaining_model_output_corrections")) is int
+            and feedback["remaining_model_output_corrections"] in (0, 1))
+
+
 def _direct_native_fields(schema: dict) -> bool:
     """Only project a plain closed native object; keep scoped schemas wrapped."""
     props = schema.get("properties")
@@ -200,7 +208,12 @@ class NvidiaNativeToolCreativeModel(NvidiaToolCreativeModel):
                 feedback["native_function_scope"] = (
                     "Choose one exact name from current_provider_function_names. "
                     "Historical receipts and tool names are not callable functions.")
-            if self.settings.model_id == NVIDIA_OMNI_AUDIO_MODEL_ID and feedback.get(
+            if (self.settings.model_id == NVIDIA_OMNI_AUDIO_MODEL_ID
+                    and _omni_wrapped_correction(feedback)):
+                feedback["required_native_function_arguments"] = {
+                    "inputs": "object (use {} for no inputs)",
+                    "reason": "nonempty string"}
+            elif self.settings.model_id == NVIDIA_OMNI_AUDIO_MODEL_ID and feedback.get(
                     "reason_code") in ("native_function_inputs_shape",
                                       "native_function_missing_reason"):
                 # Omni's actual direct native functions omit an inputs property.
@@ -320,7 +333,13 @@ class NvidiaNativeToolCreativeModel(NvidiaToolCreativeModel):
 
     def _call_as_native_tool(self, context, *, images=(), audio=()):
         self.last_call_usage = None
-        omit_empty_inputs = self.settings.model_id == NVIDIA_OMNI_AUDIO_MODEL_ID
+        # A genuine Omni response mixed one direct field with a nested
+        # inputs object. Offer one editor-argument shape for the existing
+        # bounded correction turn; never guess which rejected value to use.
+        feedback = (context.get("last_rejected_model_output_feedback")
+                    if isinstance(context, dict) else None)
+        omit_empty_inputs = (self.settings.model_id == NVIDIA_OMNI_AUDIO_MODEL_ID
+                             and not _omni_wrapped_correction(feedback))
         functions, mapping = self._tool_surface(context, omit_empty_inputs=omit_empty_inputs)
         # The actual provider function array is the decision-local authority.
         # A real host grant or cached search candidate can be temporarily
@@ -357,7 +376,6 @@ class NvidiaNativeToolCreativeModel(NvidiaToolCreativeModel):
         # preserve the SAME one-decision/tool/grant budget but use the provider's
         # documented direct-response mode for that correction turn. Ordinary
         # creative turns remain on the selected low-reasoning configuration.
-        feedback = context.get("last_rejected_model_output_feedback")
         direct_recovery = (
             self.settings.model_id == NVIDIA_SUPER_VL_MODEL_ID
             and payload.get("reasoning_effort") in ("low", "high")
