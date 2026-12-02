@@ -252,11 +252,7 @@ class NativeTypedNvidiaTransportTests(unittest.TestCase):
         self.assertTrue(feedback["return_one_unambiguous_json_object"])
 
     def test_omni_shape_recovery_uses_only_actual_offered_function_fields(self):
-        """Real G1 failure: direct native fields plus extra inputs string.
-
-        Correct only model-visible instructions, NEVER accept ambiguous
-        provider parameters or dispatch an uncertain write.
-        """
+        """Use one native argument shape after a real hybrid response."""
         model = NvidiaNativeToolCreativeModel(
             NvidiaModelSettings(model_id=NVIDIA_OMNI_AUDIO_MODEL_ID, sampling={}),
             system_prompt=NATIVE_DIRECT_TOOL_SYSTEM)
@@ -266,7 +262,7 @@ class NativeTypedNvidiaTransportTests(unittest.TestCase):
                     "remaining_model_output_corrections": 1}
         context = dict(_context(), last_rejected_model_output_feedback=feedback)
         reply = _reply(_provider_function("add_asset_to_timeline"),
-                       '{"assetId":"original","previewOnly":false,"reason":"Place source"}')
+                       '{"inputs":{"assetId":"original","previewOnly":false},"reason":"Place source"}')
         with patch.object(model, "_open_request", return_value=reply) as remote:
             selected = model.decide(context)
         self.assertEqual(selected["arguments"], {
@@ -278,14 +274,19 @@ class NativeTypedNvidiaTransportTests(unittest.TestCase):
             x["function"] for x in payload["tools"]
             if x["function"]["name"] == _provider_function("add_asset_to_timeline"))
         self.assertEqual(set(native_function["parameters"]["properties"]),
-                         {"assetId", "previewOnly", "reason"})
-        self.assertNotIn("inputs", native_function["parameters"]["properties"])
+                         {"inputs", "reason"})
+        self.assertEqual(native_function["parameters"]["properties"]["inputs"],
+                         context["host_native_tool_contracts"][1]["input_schema"])
         self.assertIn("Use an inputs property ONLY if", payload["messages"][0]["content"])
         sent = json.loads(payload["messages"][1]["content"])[
             "last_rejected_model_output_feedback"]
-        self.assertNotIn("required_native_function_arguments", sent)
-        self.assertIn("Do not add inputs unless that property is offered",
-                      sent["native_function_argument_format"])
+        self.assertEqual(sent["required_native_function_arguments"],
+                         {"inputs": "object (use {} for no inputs)", "reason": "nonempty string"})
+        mixed = _reply(_provider_function("add_asset_to_timeline"),
+                       '{"inputs":{"assetId":"original"},"previewOnly":false,"reason":"Place source"}')
+        with patch.object(model, "_open_request", return_value=mixed):
+            with self.assertRaisesRegex(LocalModelOutputError, "native_function_inputs_shape"):
+                model.decide(context)
         self.assertEqual(sent["remaining_model_output_corrections"], 1)
         self.assertTrue(sent["no_native_dispatch"])
         self.assertTrue(feedback["return_one_unambiguous_json_object"])
