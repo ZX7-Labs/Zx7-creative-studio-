@@ -1,0 +1,27 @@
+name: ZX7 G1 — Current Native Export Window Coverage (Offline)
+on:
+  push:
+    branches: ["fix/g1-actual-export-window-feedback-20261202"]
+    paths:
+      - "studio_next/native_creative_control.py"
+      - "studio_next/test_native_export_window_feedback.py"
+      - ".github/workflows/zx7-g1-export-window-feedback.yml"
+permissions:
+  contents: read
+jobs:
+  current-native-window-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Current source truthful export window READ, no neural call
+        run: |
+          set -euo pipefail
+          test -z "${NVIDIA_API_KEY:-}"
+          python -m pip install --no-cache-dir '.[editor,production]'
+          python -m unittest studio_next.test_native_export_window_feedback -v
