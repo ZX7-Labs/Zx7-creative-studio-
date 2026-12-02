@@ -30,13 +30,7 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **Historical pair diagnostics.** Offline regression [#46193369899](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46193369899) passed with the hosted job skipped. Bounded verifier replay kept both revoked pairs as historical evidence. Inspection of the failed native project found four clips referencing one original gradient, one source-backed audio clip and no text/shape clips. [Evidence](EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md).
 
-**29 Nov 3D custody:** [raw guard 81606d35](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/81606d35fc823c14c2e8359d1e2c63008b2015cd) and [attested EXR 4923dab6](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/4923dab6fc9881f686abdafdfab07041250ebe70) retain sealed textures, rights, native EXR and grant withdrawal. Original adverse/physical evidence ledger/index; professional acceptance OPEN.
-
-**29 Nov real G1 trial:** [#46289069035](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46289069035) FAILED: three decoded exports had distinct pictures, identical audible PCM, transient pairs turns 41/47, no terminal finish. Same-track shape inserted over original video; pinned contracts now disclose overlay/overwrite. Retest OPEN.
-
-**Installed CGI/ACES2:** Existing MediaVault/durable graph source producer binds downstream custody; physically rendered 2 textured EXR → ACES2 → 2 decoded 10-bit PQ ProRes frames; installed wheel, 73 tests, repeat/withdrawal guards. Detached GLB textures, standalone EXR and withdrawn grant refused. Professional acceptance OPEN; full receipts ledger/index.
-
-**30 Nov history:** overlap guard `9f87316` passed 187 focused tests. Paid #46299877873 truncated at turn 25; #46340085409 timed out at turn 28, leaving only one decoded 6s H.264/AAC film, not a reviewed final pair. Full receipts remain in ledger/index.
+**29–30 Nov source and model receipts:** See the [immutable prior checkpoint](https://github.com/ZX7-Labs/Zx7-creative-studio-/blob/bc6db855d726c0a79f45a80f5356dff2872f299e/project-brain/STATE.md) for installed Blender/EXR/ACES2 custody and the original G1 visual, sound and failure evidence.
 
 **30 Nov G1 negative:** Paid #46347371820 failed turn 18 (NVIDIA HTTP 502). SHA/CRC-verified ZIP #15344812888 retained original video/WAV; saved project had **2 source-video/0 audio clips** and silent H.264-only export. Both audio placements correctly failed native stale-revision CAS; `original_visible=false` was **NOT EVALUATED** after audio failure, not proof of source loss. Export guard `3ebe063`: 362/362 PASS.
 
@@ -50,14 +44,18 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 **1 Dec G1 uncertain native write:** [PR #378](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/378) RED #46671544950 → GREEN #46672501745 (3/3 Python); source/native #46672502002 (4/4). Current reviewed A/V pair revoked after unconfirmed native mutation; historical render-time SHA preserved, fresh pair can requalify. Canonical [d8119513](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/d8119513a48ab7e6bb332dcd5a12879c74c85352). Neural/art acceptance OPEN.
 
-**2 Dec candidates — not integrated:** [#379](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/379) duration-aware actual prior A/V sample matching: RED 4, GREEN 3/3, source/native 3/4; 1484 exact-source oracle cases and synthetic FFmpeg decode. [#380](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/380) native transition dependencies: RED 5, GREEN 10/12 jobs observed; 90 exact-source saved-file cases. Pending WAV/source/installed jobs, no neural/art acceptance. See ledger and evidence.
+**2 Dec G1 integration:** [#379](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/379) verified-duration review timestamps and [#380](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/380) source-pinned Velorn transition dependencies merged into #356. Hosted checks **7/7** and **12/12**, including original WAV and installed native collaboration. Exact combined [b6fe25fb](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/b6fe25fbb7dd16281a49d97cfb413a8a5053f4ba) passed **382 local tests**. A separate wheel matched both changed Git blobs and passed **77 installed tests**, including physical frame/audio and owner-delivery checks.
+
+**2 Dec trial history:** [#381](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/381) makes trial diagnostics revoke current evidence on uncertain native writes at the actual event, while retaining the prior pair as history. Two local RED cases and 70 local GREEN tests. Focused review and physical CI passed; source/native CI was still pending. Prior trial failures remain recorded.
 
 ## Next executable work
 
-Refresh exact #379/#380 jobs; integrate only after required GREEN and non-overlap review with expected-head guard. No bypass of pending WAV, native or installed collaboration checks. Then verify canonical combined head. G1 authentic A/V semantic review/revision and human co-edit, G2 comparison and A–L release OPEN. Inspect source producer/history; qualify source-preserving model-selected native revision, review and finish with existing grants. Offline matched comparison before any separately approved one-use genuine model trial. No private/paid inference or host-selected artistry.
+**Genuine Omni [run 46823376528](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46823376528):** Failed at turn 15 after 11 creation previews (10 identical consecutive), one project creation ACK, missing function reason and rejected argument shape. CRC/SHA-verified [artifact 15576203726](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46823376528/artifacts/15576203726) contained an editable project with zero clips and no export. Consumed trigger retired. Model sound understanding and revision remain unverified.
+
+Verify [#382](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/382) against the observed duplicate preview, then isolate the provider argument-format failure before spending another full trial budget. Offline provider admission and source-bound WAV and transport preflight passed 56 tests. Genuine model semantic review and intentional audiovisual revision, real human co-edit, G2 and independent professional A–L acceptance remain OPEN.
 
 ## Update protocol
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=c725dc1f87bb2bbf53f60e0bfa16a41ff712a58c` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=964e42809ad265f4a0a3e6581d46a888ceea8e5b` (Git content ID, not security attestation).
