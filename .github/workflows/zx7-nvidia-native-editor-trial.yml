@@ -2,6 +2,14 @@ name: "ZX7 NVIDIA — Genuine Native Editor Creative Revision Trial"
 # The former visual one-shot request was already used and FAILED.
 # Do not attach paid provider access to ordinary pushes or PRs.
 on:
+  # Cheap isolated source checks on focused G1 branches; no provider secret.
+  push:
+    branches: ["fix/g1-*"]
+    paths:
+      - ".github/workflows/zx7-nvidia-native-editor-trial.yml"
+      - "scripts/nvidia_av_trial_request.py"
+      - "scripts/test_nvidia_av_trial_request.py"
+      - "scripts/run_nvidia_native_trial.py"
   workflow_dispatch:
     inputs:
       trial_mode:
@@ -50,12 +58,12 @@ permissions:
 
 concurrency:
   # Offline PR admission never waits on or preempts the one real cloud slot.
-  group: ${{ github.event_name == 'pull_request' && format('zx7-nvidia-offline-{0}', github.ref) || 'zx7-nvidia-native-creative-acceptance' }}
+  group: ${{ github.event_name != 'workflow_dispatch' && format('zx7-nvidia-offline-{0}', github.ref) || 'zx7-nvidia-native-creative-acceptance' }}
   cancel-in-progress: false
 
 jobs:
   request-admission-contract:
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
