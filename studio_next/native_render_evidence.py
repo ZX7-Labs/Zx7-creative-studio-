@@ -29,6 +29,9 @@ SAVED_RENDER_FIELD = "native_render_saved_project_sha256"
 SAVED_RENDER_OPTIONS_FIELD = "native_render_options_sha256"
 SAVED_RENDER_MEDIA_FIELD = "native_render_media_sha256"
 SAVED_RENDER_FAILURE = "native_render_saved_project_capture_failed"
+UNCERTAIN_NATIVE_WRITE_EVENTS = frozenset({
+    "native_tool_uncertain_outcome", "native_tool_reported_error",
+})
 
 
 def valid_av_review_values(tool, values):
@@ -165,8 +168,7 @@ def _reviewed_render_pair_state(events, revision_tools, *, audiovisual=False):
     last_review = before_revision = pair = comparison = None
     for event in events:
         tool, path = event.get("tool"), event.get(DESTINATION_FIELD)
-        if event.get("kind") in ("native_tool_uncertain_outcome",
-                                 "native_tool_reported_error"):
+        if event.get("kind") in UNCERTAIN_NATIVE_WRITE_EVENTS:
             # A submitted native write may have changed the editable project
             # even when its RPC/application acknowledgement is missing. Prior
             # saved renders and observations are HISTORICAL until fresh native

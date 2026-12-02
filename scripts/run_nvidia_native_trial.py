@@ -19,7 +19,8 @@ from typing import NamedTuple
 
 from studio_next.nvidia_native_tool_model import NVIDIA_OMNI_AUDIO_MODEL_ID
 from studio_next.native_render_evidence import (
-    destination_digest, timeline_scope_digest, reviewed_render_pair,
+    UNCERTAIN_NATIVE_WRITE_EVENTS, destination_digest,
+    timeline_scope_digest, reviewed_render_pair,
 )
 from studio_next.body_editor_export import native_export_file_identity
 from studio_next.native_editor_source_pin import PINNED_VELORN_LOSS_AWARE_EXTRACT_REVISION
@@ -102,10 +103,14 @@ def native_trial_pair_history(events, *, audiovisual):
     transitions = []
     qualified_count = 0
     previous = None
+    relevant_events = UNCERTAIN_NATIVE_WRITE_EVENTS | {
+        "native_tool_result", "native_read_tool_reported_error",
+    }
     for stop, event in enumerate(events, 1):
         if type(event) is not dict:
             raise ValueError("Malformed diagnostic journal event")
-        if event.get("kind") not in ("native_tool_result", "native_read_tool_reported_error"):
+        kind = event.get("kind")
+        if kind not in relevant_events:
             continue
         current = reviewed_render_pair(
             events[:stop], AV_TRIAL_REVISION_TOOLS, audiovisual=audiovisual)
@@ -130,6 +135,7 @@ def native_trial_pair_history(events, *, audiovisual):
                 "invalidating_turn": (event.get("turn")
                                      if type(event.get("turn")) is int else None),
                 "invalidating_tool": (
+                    "uncertain_native_write" if kind in UNCERTAIN_NATIVE_WRITE_EVENTS else
                     tool if tool in AV_TRIAL_REVISION_TOOLS else
                     "other_host_write" if event.get("host_application_write_acknowledged") is True
                     else "failed_read_or_other_invalidation"),
