@@ -44,7 +44,7 @@ jobs:
           root = Path(os.environ["RUNNER_TEMP"])
           target = root / "verified-neural-artifact.zip"
           original = "c7d68d16329ec19dac61ed71c4fa488af8f2ad6238eaa7bd26df4ee31f30bcf2"
-          expected_project = "1eb80a2ce3abac1270ff384c4d14da78bd3515a97634e54ed5e37008042dd25d"
+          expected_project = "baafaa416ef4d45235b0e6c08059940803f7c1e1df96374a028b8d241418e6ee"
           expected_export = "fe0eaf543c1d558412ed7bb51c8a7fa11268b0d08b5ebf3372600fbccb540d78"
           def unique(pairs):
               out = {}
