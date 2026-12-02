@@ -392,6 +392,57 @@ class CreativeResearchTests(unittest.TestCase):
             research.web(query="light")
         self.assertEqual(urlsplit(provider.calls[-1]).hostname, "en.wikipedia.org")
 
+    def test_wikipedia_search_error_recovers_once_without_trusting_api_error(self):
+        """Only a documented transient server search error merits one same-site read.
+
+        No alternate service, arbitrary source trust, provider text echo or
+        unlimited polling. This does not claim the live provider is reliable.
+        """
+        registry = {"sitematrix": {
+            "0": {"code": "ta", "site": [
+                {"code": "wiki", "url": "https://ta.wikipedia.org"}]}}}
+        good = {"query": {"search": [
+            {"pageid": 42, "title": "திரைப்படம்", "snippet": "<b>கலை</b>"}]}}
+        remote_error = {"error": {"code": "search-error",
+                                  "info": "UNTRUSTED_API_DETAIL_PRIVATE"}}
+        calls = []
+        replies = [remote_error, good]
+
+        def fetch(url):
+            calls.append(url)
+            if urlsplit(url).hostname == "meta.wikimedia.org":
+                return registry
+            return replies.pop(0)
+
+        result = CreativeResearch(fetch).web(query="திரைப்படம்", language="ta")
+        self.assertEqual(result["results"], [{
+            "title": "திரைப்படம்", "snippet": "கலை",
+            "source_page": "https://ta.wikipedia.org/?curid=42"}])
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[1], calls[2])
+        self.assertFalse(result["rights_verified"])
+        self.assertFalse(result["import_authorized"])
+        self.assertNotIn("UNTRUSTED_API_DETAIL_PRIVATE", str(result))
+
+        for failures, expected_calls in [
+            ([remote_error, remote_error], 2),
+            ([{"error": {"code": "permissiondenied", "info": "SECRET"}}], 1),
+            ([{"error": {"code": "nosrsearch", "info": "SECRET"}}], 1),
+            ([{"query": {"search": {}}], 1),
+        ]:
+            with self.subTest(failures=failures):
+                observed = []
+                responses = list(failures)
+                def denied(url):
+                    if urlsplit(url).hostname == "meta.wikimedia.org":
+                        return registry
+                    observed.append(url)
+                    return responses.pop(0)
+                with self.assertRaises(CreativeResearchError) as error:
+                    CreativeResearch(denied).web(query="திரைப்படம்", language="ta")
+                self.assertNotIn("SECRET", str(error.exception))
+                self.assertEqual(len(observed), expected_calls)
+
     def test_builtin_lookup_rejects_unknown_closed_and_untrusted_catalog_hosts(self):
         provider = FakePublicAPIs()
         provider.site_matrix = {"sitematrix": {
