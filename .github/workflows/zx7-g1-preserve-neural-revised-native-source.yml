@@ -1,0 +1,129 @@
+name: ZX7 G1 — Preserve Neural-Edited Native A/V Project and First Verified MP4
+on:
+  push:
+    branches: ["preserve/g1-neural-revised-native-source-20261202"]
+    paths:
+      - ".github/workflows/zx7-g1-preserve-neural-revised-native-source.yml"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: zx7-neural-native-source-retention-20261202
+  cancel-in-progress: false
+jobs:
+  source-only-archive:
+    if: github.run_attempt == 1 && github.event.before == '514c3db8f0ea57598c8e1a0d6f8b4ca70877d0ff'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install existing host-only native source verifier
+        run: python -m pip install --no-cache-dir '.[editor,production]'
+      - name: Authenticate exact original synthetic saved project
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -z "${NVIDIA_API_KEY:-}"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15637901234" > "$RUNNER_TEMP/original-metadata.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          info = json.loads((Path(os.environ["RUNNER_TEMP"]) / "original-metadata.json").read_text())
+          if (info.get("id") != 15637901234 or info.get("expired") is not False or
+                  info.get("name") != "zx7-oneuse-super-vl-source-audio-frontier-av-725e404a1fed5fd42f2e85059a6a03d3cd5e6d53" or
+                  info.get("digest") != "sha256:d513813f833330164557d67c5be4ecaf77135c8a7cd52e111cbc13e571067409" or
+                  type(info.get("size_in_bytes")) is not int or
+                  not 0 < info["size_in_bytes"] <= 32 * 1024 * 1024):
+              raise SystemExit("Untrusted synthetic-source artifact refused")
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15637901234/zip" > "$RUNNER_TEMP/original-source.zip"
+          printf '%s  %s\n' 'd513813f833330164557d67c5be4ecaf77135c8a7cd52e111cbc13e571067409' "$RUNNER_TEMP/original-source.zip" | sha256sum -c --status
+      - name: Strip journals and model traces; independently restore minimal seven-entry ZIP
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, os, re
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          from scripts.run_nvidia_native_trial import restore_qualified_trial_project
+          root = Path(os.environ["RUNNER_TEMP"])
+          dest = root / "zx7-minimal-native-recovery"
+          dest.mkdir(mode=0o700)
+          bundle = dest / "model-revised-project-and-first-cut.zip"
+          with ZipFile(root / "original-source.zip") as original:
+              names = original.namelist()
+              if len(names) > 128 or len(set(names)) != len(names):
+                  raise SystemExit("Ambiguous source entries")
+              native = [n for n in names if re.fullmatch(r"projects/[^/]+/project\.comfystudio", n)]
+              if len(native) != 1:
+                  raise SystemExit("Expected one independently saved native project")
+              project = native[0].removesuffix("/project.comfystudio")
+              requested = {
+                  "native-evaluation.json", "source-ledger.json",
+                  "staging/original-neutral-gradient.mp4",
+                  "staging/original-synthetic-sound.wav", native[0],
+                  "outputs/first_verified_audible_export.mp4",
+                  project + "/assets/video/original-neutral-gradient.mp4",
+                  project + "/assets/audio/original-synthetic-sound.wav",
+              }
+              if not requested.issubset(names):
+                  raise SystemExit("Missing generated source or native project bytes")
+              source_evidence = json.loads(original.read("native-evaluation.json"))
+              native_sha = "baafaa416ef4d45235b0e6c08059940803f7c1e1df96374a028b8d241418e6ee"
+              if (source_evidence.get("native_saved_project_verified") is not True or
+                      source_evidence.get("source_original_visible_in_native_timeline") is not True or
+                      source_evidence.get("private_owner_media_sent_to_model") is not False or
+                      source_evidence.get("native_project_sha256") != native_sha):
+                  raise SystemExit("Unverified original synthetic saved project")
+              minimal = json.dumps({
+                  "native_saved_project_verified": True,
+                  "source_original_visible_in_native_timeline": True,
+                  "private_owner_media_sent_to_model": False,
+                  "native_project_sha256": native_sha,
+              }, sort_keys=True).encode()
+              with ZipFile(bundle, "w", compression=ZIP_DEFLATED) as clean:
+                  for name in sorted(requested):
+                      item = original.getinfo(name)
+                      if not 0 < item.file_size <= 16 * 1024 * 1024:
+                          raise SystemExit("Invalid authorized entry size")
+                      clean.writestr(
+                          name, minimal if name == "native-evaluation.json"
+                          else original.read(name))
+          with ZipFile(bundle) as checked:
+              output = checked.read("outputs/first_verified_audible_export.mp4")
+              if hashlib.sha256(output).hexdigest() != "fe0eaf543c1d558412ed7bb51c8a7fa11268b0d08b5ebf3372600fbccb540d78":
+                  raise SystemExit("Neural native first output does not match verified physical SHA")
+          archived_sha = hashlib.sha256(bundle.read_bytes()).hexdigest()
+          saved = restore_qualified_trial_project(
+              root / "zx7-omni-native-trial", bundle, archived_sha)
+          if saved.parent.name != "projects":
+              raise SystemExit("Native source validation refused the minimized archive")
+          receipt = {
+              "original_artifact_sha256": "d513813f833330164557d67c5be4ecaf77135c8a7cd52e111cbc13e571067409",
+              "minimized_source_zip_sha256": archived_sha,
+              "native_saved_project_sha256": native_sha,
+              "original_generated_media_only": True,
+              "retained_entries": 8,
+              "retention_days": 30,
+              "new_model_calls": 0,
+          }
+          (dest / "source-sha256.json").write_text(
+              json.dumps(receipt, sort_keys=True, indent=2) + "\n")
+          print("MINIMAL VERIFIED NATIVE SYNTHETIC SOURCE PRESERVED", json.dumps(receipt))
+          PY
+      - name: Retain only generated sources, model-edited native project and one proven MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: zx7-model-revised-synthetic-native-only-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/zx7-minimal-native-recovery/model-revised-project-and-first-cut.zip
+            ${{ runner.temp }}/zx7-minimal-native-recovery/source-sha256.json
+          include-hidden-files: false
+          if-no-files-found: error
+          retention-days: 30
