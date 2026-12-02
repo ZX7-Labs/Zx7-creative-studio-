@@ -2354,13 +2354,14 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                         return decision("invoke", tool=candidate["tool"], inputs=candidate["arguments"])
                     return decision("search", query="creative choice")
             model = ChoosingModel()
-            def make_control(native, brain, candidate_offer):
+            def make_control(native, brain, candidate_offer, *, host_preflight=False):
                 return NativeCreativeControl(native, brain, max_turns=4, catalog_mode="indexed",
                     host_tool_access=grants, required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
                     host_content_revision_tools=("update_text_clip",),
                     host_capture_render_project=lambda *_: ("b"*64, "c"*64, "d"*64),
                     host_capture_saved_project_identity=lambda *_: ("/synthetic/native", "t1", "e"*64, "f"*64),
-                    host_owner_delivery_offer=candidate_offer)
+                    host_owner_delivery_offer=candidate_offer,
+                    host_pre_dispatch_rejections=host_preflight)
             control = make_control(session, model, offer)
             result = await control.run("Choose a native export or another creative action")
             self.assertNotIn("host_owner_delivery_candidate", model.observed[0])
@@ -2418,6 +2419,43 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                  "range":"custom", "startSeconds":0, "endSeconds":6}])
             self.assertEqual([args for name,args in padded.calls if name == "export_timeline"], [option["arguments"]])
             self.assertTrue(audit_native_journal(result["events"], **audit_args)["journal_chain_structurally_valid"])
+            class SavedGraphicsDelivery(ScopedDelivery):
+                async def call_host_read(self, name, arguments):
+                    if name != "get_timeline":
+                        return await super().call_host_read(name, arguments)
+                    self.host_reads.append((name, arguments))
+                    value = {"id": "film", "clipLimitApplied": False,
+                        "tracks": [{"id": "audio", "type": "audio"},
+                                   {"id": "video", "type": "video"}],
+                        "clips": [
+                            {"id": "sound", "trackId": "audio", "assetId": "source",
+                             "type": "audio", "startTime": 0, "duration": 6},
+                            {"id": "title", "trackId": "video", "enabled": True,
+                             "type": "text", "startTime": 6, "duration": 6},
+                        ]}
+                    return SimpleNamespace(is_error=False, content=[
+                        SimpleNamespace(type="text", text=json.dumps(value))])
+
+            visual, chooser = SavedGraphicsDelivery(), ChoosingModel()
+            visual.duration = 60
+            visual.tools[0].input_schema["properties"]["limit"] = {"type": "integer"}
+            await make_control(visual, chooser, OwnerExportOffer(config),
+                               host_preflight=True).run("Choose the intended range")
+            option = chooser.observed[1]["host_owner_delivery_candidate"]
+            self.assertEqual(option["graphics_exclusion_observation"], {
+                "timeline_id": "film", "start_seconds": 0, "end_seconds": 6,
+                "graphics_outside_selected_window": ["title"],
+                "additional_graphics_outside_selected_window": 0,
+            })
+            self.assertEqual(
+                chooser.observed[3]["previous_export_request_graphics_exclusion_observation"],
+                option["graphics_exclusion_observation"])
+            self.assertEqual([args for name,args in visual.calls if name == "export_timeline"],
+                             [option["arguments"]])
+            self.assertEqual([name for name, _ in visual.calls
+                              if name not in ("get_project", "get_timeline")],
+                             ["save_project", "export_timeline"])
+
             # Same-length but shifted native range is NOT the offered window.
             shifted, chooser = ScopedDelivery(), ChoosingModel()
             shifted.duration = 60; shifted.range_offset = 1
