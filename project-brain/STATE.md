@@ -1,6 +1,6 @@
 # ZX7 — canonical working checkpoint
 
-**Active owner outcome:** one code-first, local-first A–L Creative Studio at professional quality. Work in [draft PR #356](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/356), `workstream/g1-existing-owner-project-av-snapshot-20261115`. Main observed `900a321cc26c952a624287c549abf27b495cf49a`. Refresh live head, CI and artifact status before acting. No branch deletion, new consent or draft merge before acceptance.
+**Active owner outcome:** the complete code-first, local-first professional A–L Creative Studio, through a usable installation, actual creative workflows, owner recovery and independent release acceptance. Individual G1 proofs close specific dependencies. Work in [draft PR #356](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/356), `workstream/g1-existing-owner-project-av-snapshot-20261115`. Main observed `900a321cc26c952a624287c549abf27b495cf49a`. Refresh live head, CI and artifact status before acting. No branch deletion, new consent or draft merge before acceptance.
 
 ## Authority and method
 
@@ -46,10 +46,12 @@
 
 **New source-proven root:** [Real journal forensic #46941691007](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46941691007) PASS measured **449846ms model vs 1901ms native MCP**; first export turn 6, 2 rejected graphic placements. The eventually accepted 6-second text clip starts at **6s**, outside both `[0,6)` native exports; second MP4 identical `fe0eaf543c1d558412ed7bb51c8a7fa11268b0d08b5ebf3372600fbccb540d78`. No need to rebuild engine; report only the *actually selected* export-window geometry. Owner `max_duration` is a **length ceiling**, not an absolute `[0,max)` interval; do not forbid valid shifted clips **or choose creative edits**. Details and exact negative receipts: [evidence](EVIDENCE/INDEX.md#2-december-2026--g1-real-model-result-and-lessons).
 
-**Parallel:** [#396](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/396) redacted cost forensics real-artifact + source/installed PASS, duplicate PR CI still verify. [#397](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/397) visual timing candidate has failing test fixture admission, review posted; avoid duplicating controller edits. External [research #46937838531](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46937838531) failed Europe PMC timeout. [30-day source-only recovery](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46937956953) exists until 1 Jan 2027. **Next:** exact-head RED→GREEN/installed owner-window candidate; then model-observed *distinct changed* timed A/V pair under existing consent. No blind paid reruns, private media egress, branch deletion or `main` merge.
+**3 Dec verified owner startup:** New workspace initialization is prepared privately and published atomically without replacing a racing destination. 92 targeted source checks passed and two concurrent installed CLI invocations produced exactly one complete usable workspace. This closes a K/L startup failure path. Full K/L acceptance remains open.
+
+**Parallel:** [#396](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/396) redacted cost forensics real-artifact + source/installed PASS, duplicate PR CI still verify. [#397](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/397) exact replacement `d27d1b65` uses the actual chosen export interval, with 310 focused local checks passing and no hosted jobs visible yet. Native integration and the genuine changed A/V pair remain open. External [research #46937838531](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46937838531) failed Europe PMC timeout. [30-day source-only recovery](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46937956953) exists until 1 Jan 2027. **Next:** exact-head RED→GREEN/installed owner-window candidate; then model-observed *distinct changed* timed A/V pair under existing consent. No blind paid reruns, private media egress, branch deletion or `main` merge.
 
 ## Update protocol
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=54409865acf283a2f57f3e669601e2180313399b` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=21dbffba6f1ecd726ddcfe408d5caed38a86177c` (Git content ID, not security attestation).

@@ -19,6 +19,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from urllib.request import Request
 
 from .body_editor_client import _load_json
@@ -170,6 +171,7 @@ def _local_model_ids(base_url):
 
 def initialize_workspace(path, *, source=None, model_id=None, provider="local",
                          base_url="http://127.0.0.1:8080"):
+    from .body_archive import _publish_restored_directory_exclusively
     from .native_editor_session import editor_runtime_path
 
     if provider not in ("local", "nvidia", "external"):
@@ -203,18 +205,31 @@ def initialize_workspace(path, *, source=None, model_id=None, provider="local",
             model_id, = models
     if provider != "external":
         LocalModelSettings(base_url=base_url, model_id=model_id)
-    # Refuse to replace a workspace created while discovery was in progress.
-    root.mkdir(mode=0o700, parents=False, exist_ok=False)
-    root = root.resolve()
-    for name in ("projects", "staging", "outputs", "state", "sessions"):
-        (root / name).mkdir(mode=0o700)
+    # The grants name the final path even though setup happens privately on
+    # the same filesystem. A failed setup leaves that path free for retry.
+    root = root.parent.resolve(strict=True) / root.name
     template = _load_json(editor_runtime_path("editor.example.json").read_text(encoding="utf-8"))
     template.update({name + "_root": str(root / name) for name in ("projects", "staging", "outputs")})
-    _write_new(root / "editor-grants.json", template)
     config = {"schema": 1, "editor_source": str(source), "provider": provider,
               "model_id": model_id, "base_url": base_url}
-    _write_new(root / "studio.json", config)
-    load_workspace(root)
+    with tempfile.TemporaryDirectory(prefix=".zx7-studio-init-", dir=root.parent) as temporary:
+        staged = Path(temporary)
+        for name in ("projects", "staging", "outputs", "state", "sessions"):
+            (staged / name).mkdir(mode=0o700)
+        grants_path = staged / "editor-grants.json"
+        _write_new(grants_path, template)
+        _write_new(staged / "studio.json", config)
+        _read_private(staged / "studio.json")
+        _read_private(grants_path)
+        grants = load_editor_config(grants_path)
+        # Resolve the declared destination while nothing has been written
+        # there. This also detects a racing symlink to an outside workspace.
+        if any(getattr(grants, name + "_root") != root / name
+               for name in ("projects", "staging", "outputs")):
+            raise ValueError("Studio grants must belong to this workspace")
+        # Reuse archive restore's atomic no-replace publication. Never remove
+        # or replace a destination acquired by another operator during setup.
+        _publish_restored_directory_exclusively(staged, root)
     return {"workspace": str(root), "status": "initialized", "next": "doctor"}
 
 
