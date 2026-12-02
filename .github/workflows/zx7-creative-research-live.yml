@@ -1,7 +1,15 @@
 name: ZX7 Creative Research — Real Free Public APIs
 on:
+  # Isolated offline RED/GREEN on the focused research branch only.
+  # Live anonymous API probes remain required on PR review/manual execution.
+  push:
+    branches: ["fix/research-*"]
+    paths:
+      - "studio_next/creative_research.py"
+      - "studio_next/test_creative_research.py"
+      - ".github/workflows/zx7-creative-research-live.yml"
   pull_request:
-    branches: [main]
+    branches: [main, workstream/g1-existing-owner-project-av-snapshot-20261115]
     paths:
       - "studio_next/creative_research.py"
       - "studio_next/creative_research_3d.py"
@@ -28,6 +36,8 @@ jobs:
           python -m pip install --no-cache-dir '.[editor,production]'
           python -m unittest studio_next.test_creative_research -v
       - name: Real anonymous HTTPS requests to free official public APIs
+        # All supported sources are public metadata GETs, without secrets;
+        # exercise their live transport on this isolated candidate too.
         run: |
           python - <<'PY'
           from time import monotonic
