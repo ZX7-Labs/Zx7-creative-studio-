@@ -389,6 +389,29 @@ def _native_clip_style_targets(texts, timeline_id, inputs):
             "selection_unobservable": False}
 
 
+def _content_outside_owner_delivery_window(inputs, owner_window):
+    """Prove a proposed content clip begins after an owner's bounded export.
+
+    This is a negative mechanical overlap test, NOT a time selection. Native
+    schemas, timeline reads and the editor still control actual writes.
+    Unknown placement, missing scope, preview-only and partial overlap never
+    imply authorization to alter the model's intended timing.
+    """
+    if (not isinstance(inputs, dict) or inputs.get("previewOnly") is True or
+            type(owner_window) is not tuple or len(owner_window) != 2):
+        return False
+    first, last = owner_window
+    if (type(first) not in (int, float) or
+            type(last) not in (int, float) or
+            not math.isfinite(first) or not math.isfinite(last) or
+            not 0 <= first < last):
+        return False
+    start = inputs.get("startSeconds", inputs.get("startTime"))
+    if type(start) not in (int, float) or not math.isfinite(start):
+        return False
+    return start >= last
+
+
 def _graphic_insert_source_overlap(texts, inputs):
     """Find source-backed clips a pinned Velorn graphic insert could trim."""
     def number(value):
@@ -2595,8 +2618,18 @@ class NativeCreativeControl:
                                         "excludes_later_timeline_time": True}
                                 delivery_feedback = {**delivery_feedback,
                                     "explicit_owner_window_readiness": (bounded_feedback or {"status": "matched"})}
+                owner_visible_window = (
+                    self._owner_delivery_offer.visible_delivery_window
+                    if self._requires_av_review and self._owner_delivery_offer is not None
+                    else None)
                 context = {
                     "creative_brief": brief,
+                    **({"host_owner_visible_export_window": {
+                        "start_seconds": owner_visible_window[0],
+                        "end_seconds": owner_visible_window[1],
+                        "model_chooses_creative_timing": True,
+                        "native_content_after_end_is_not_visible_in_this_delivery": True,
+                    }} if owner_visible_window is not None else {}),
                     **({"delivery_decision": {
                         "state": ("ready_to_finish" if delivery_ready else
                                   "verification_required_again"),
@@ -3256,6 +3289,39 @@ class NativeCreativeControl:
                 # The editor's createTrack/newTrack/newTopTrack path remains
                 # unrestricted: it is a distinct genuine creative operation.
                 content_inputs = args["inputs"]
+                if (self._requires_av_review and
+                        self._owner_delivery_offer is not None and
+                        native_name in _CONTENT_VIDEO_TRACK_WRITES and
+                        _content_outside_owner_delivery_window(
+                            content_inputs, self._owner_delivery_offer.visible_delivery_window)):
+                    # Real saved Super VL #46937082138 placed a genuine text
+                    # revision at exactly t=6 in a 0..6s owner delivery. The
+                    # second rendered film was byte-identical. Refuse only an
+                    # edit provably unable to affect the selected output; do
+                    # not auto-retime, choose art, or replay any native write.
+                    window = self._owner_delivery_offer.visible_delivery_window
+                    keyword = "native_content_outside_owner_delivery_window"
+                    self._last_preflight_feedback = {
+                        "tool": native_name,
+                        "validation_keyword": keyword,
+                        "owner_delivery_window": {
+                            "start_seconds": window[0], "end_seconds": window[1],
+                        },
+                        "model_must_choose_visible_placement": True,
+                        "no_automatic_timing_change": True,
+                        "native_project_still_unmodified": True,
+                        "no_native_dispatch": True,
+                    }
+                    self._append({
+                        "kind": "model_action_rejected", "turn": turn, **timing,
+                        "tool": native_name,
+                        "inputs_sha256": hashlib.sha256(
+                            _wire(content_inputs).encode()).hexdigest(),
+                        "validation_keyword": keyword,
+                        "schema_location": "native/owner_visible_export_window",
+                        "no_native_dispatch": True,
+                    })
+                    continue
                 if (self._capture_render_project is not None and
                         native_name in same_track_overwrite_tools and
                         content_inputs.get("previewOnly") is not True):

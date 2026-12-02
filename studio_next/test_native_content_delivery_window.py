@@ -10,6 +10,7 @@ import unittest
 from types import SimpleNamespace
 
 from studio_next.body_editor_policy import EditorConfig, OwnerExportOffer
+from studio_next.native_render_evidence import REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR
 from studio_next.native_creative_control import (
     NativeCreativeControl, _content_outside_owner_delivery_window,
 )
@@ -123,7 +124,7 @@ class OwnerNativeContentWindowTests(unittest.IsolatedAsyncioTestCase):
             result = await NativeCreativeControl(
                 native, model, max_turns=2, catalog_mode="indexed",
                 host_tool_access=grants,
-                required_evidence=("reviewed_native_render_pair", "reviewed_native_audiovisual_pair"),
+                required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
                 host_content_revision_tools=("add_text_clip",),
                 host_capture_render_project=lambda *_: ("a"*64, "b"*64, "c"*64),
                 host_owner_delivery_offer=offer,
@@ -132,6 +133,8 @@ class OwnerNativeContentWindowTests(unittest.IsolatedAsyncioTestCase):
                           if name == "add_text_clip"]
             self.assertEqual(dispatched, [corrected])
             self.assertIn("last_rejected_native_action_feedback", model.observed[1])
+            self.assertEqual(model.observed[0][
+                "host_owner_visible_export_window"]["end_seconds"], 6)
             rejection = model.observed[1]["last_rejected_native_action_feedback"]
             self.assertEqual(rejection["validation_keyword"],
                              "native_content_outside_owner_delivery_window")
