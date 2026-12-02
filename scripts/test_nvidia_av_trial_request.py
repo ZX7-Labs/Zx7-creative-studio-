@@ -91,6 +91,20 @@ class ExplicitNvidiaAudiovisualAdmissionTests(unittest.TestCase):
                     validate_av_trial_request(path, dispatch_request_id=_ID,
                         qualification=True, resume_bundle_sha256=other)
 
+    def test_paid_dispatch_is_pinned_to_canonical_workstream_not_main(self):
+        # Owner keeps main unchanged until all A-L integration/release gates.
+        # A real model may only run on the explicitly reviewed workstream.
+        workflow = (Path(__file__).resolve().parents[1] /
+                    ".github/workflows/zx7-nvidia-native-editor-trial.yml").read_text()
+        self.assertIn(
+            "github.ref == 'refs/heads/workstream/g1-existing-owner-project-av-snapshot-20261115'",
+            workflow)
+        self.assertNotIn(
+            "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
+            workflow)
+        self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
+        self.assertIn("cancel-in-progress: false", workflow)
+
     def test_manual_workflow_modes_are_exactly_admitted_before_spend(self):
         from scripts.run_nvidia_native_trial import _QUALIFICATION_MAX_TURNS
         digest = "c" * 64
