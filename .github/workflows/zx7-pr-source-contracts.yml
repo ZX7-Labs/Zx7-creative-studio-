@@ -1,5 +1,13 @@
 name: ZX7 Pull Request Source and Native Project Gate
 on:
+  # Integration candidate must prove the complete existing source/native gate
+  # without rebasing work into main or invoking any hosted model.
+  push:
+    branches: ["fix/g1-*"]
+    paths:
+      - "scripts/**"
+      - "studio_next/**"
+      - ".github/workflows/zx7-pr-source-contracts.yml"
   pull_request:
     paths:
       - "studio_next/**"

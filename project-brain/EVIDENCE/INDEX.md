@@ -2,6 +2,31 @@
 
 Current verdict: [STATE](../STATE.md) and [ledger](../EXECUTION_LEDGER.json). [Complete historical index](https://github.com/ZX7-Labs/Zx7-creative-studio-/blob/766dd9d0076c442f364124b23d1c04412581d184/project-brain/EVIDENCE/INDEX.md) retains all earlier run IDs, hashes, causal reports and positive/negative conclusions at the exact revision.
 
+## 2 December 2026 — exact-source A–L integration baseline (technical, not complete)
+
+The owner requested: preserve all branches, integrate and verify **already built** capabilities on the development workstream before any default-branch transition. The live canonical [draft #356](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/356) is `0962d2b8443d76293329e0f149d94d5b922f3647`; `main` remains `900a321cc26c952a624287c549abf27b495cf49a`. The exact canonical 30-workflow matrix observed **28 success, 1 failure** (live Europe PMC timeout/Tamil Wikipedia reference metadata) and **1 cancelled** (native MLT suite), **not** 30/30 accepted. Those CI-labelled NVIDIA/local model jobs are skipped. Latest paid [Super VL #46898585717](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46898585717) saved original video+audio on the native timeline but spent its 20 decisions **before an export**. Independent professional approvals remain **0/12**. Treat all dated upstream assertions as scoped evidence, never blanket acceptance.
+
+The owner-selected delivery target is a **single joined studio**: secure owned input → reusable Brain discovery/host grants → original native editable media → physical preview/revision → verified delivery and recovery → independent professional review. Domain foundations already present and where the connection is still open:
+
+| Field | Reused, source-backed foundation | Missing integrated acceptance |
+|---|---|---|
+| A — truth/rights | Source SHA/rights vault, withdrawal, transitive visual/edit derivative fences | All producers, historical/remote copies, legal licence review |
+| B — editable project | Real native save/reopen/portable source package and OTIO/MLT paths | Loss-aware cross-engine general case and multi-user portability |
+| C — nonlinear editing | Source-pinned Velorn, real multitrack cuts, trim/ripple, picture/audio render | Broad artistic professional timeline, original dynamic projects |
+| D — graphics/motion | Editable cubic masks, alpha geometry, PNG/MOV and timed vector paths | Complete authoring, UX and diverse editable graphic workflows |
+| E — CGI/3D | Real Blender armature/pose/skin, textured CGI, EXR passes | Arbitrary native 3D/VFX and professional multi-genre workflows |
+| F — grading | EXR → OCIO/ACES2 → 10-bit PQ/ProRes physical proof | Calibrated HDR monitoring, complete professional finishing |
+| G — audio/subtitles | Source-backed audible PCM, 5.1, selected program finish/LUFS, multilingual timed text | Genuine semantic hearing, music/mix craft and voice clearance |
+| H — generation | Optional source adapters/runtime integration contracts | Installed licensed weights/hardware and consistent, original output |
+| I — reliability | Host-only grants, durable SQLite attempts, project CAS/source identity, recovery | Whole-engine isolation, hostile concurrency and hardware failures |
+| J — review | Decoded picture/timed numerical sound, native revision receipts | Genuine model semantic observe → intended edit → new verified A/V |
+| K — owner UX | Installed desktop/service, authentication, native co-edit fixtures, mobile interfaces | Trusted remote Android/off-LAN path, accessibility and user trials |
+| L — professional release | Installer/artifact manifest, native physical CI and source verification | Independent professional evaluation, security/release signoff |
+
+**Workstream integration execution (no main merge):** [draft #390](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/390) connects #389's approved, SHA-bound synthetic project resume to the manually selected native model trial on the canonical branch; mismatched grants, artifact hashes, model, trial profile and original source paths refuse before egress. Initial offline [#46933772846](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46933772846) passed 12 checks without any cloud call. The original main-only dispatch gate was separately reproduced RED in [#46934208397](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46934208397) and corrected to a canonical-branch-only manual route; source tests must be reverified on its exact fixed HEAD. The existing universal source/native and physical A/V CI workflows now accept focused `fix/g1-*` pushes so that cross-domain gates execute **before** proposed canonical integration, with no automatic hosted model execution. Their final exact-head results are not yet asserted here.
+
+**Next independent closure gates:** record terminal source/physical checks; include saved project+source hashes, decoded audible first export and no uncertain write replay; demonstrate genuine model-observed and intentionally revised second export and reversible owner co-edit; retain old branches; only then evaluate G2/G3, independent A–L quality/security and possible default-branch promotion. Offline smoke and source CI do **not** certify this completion. [Current decision owner](../STATE.md), [typed claims](../EXECUTION_LEDGER.json) and [risk closure](../RISKS.md) control status.
+
 | Evidence | Original source |
 |---|---|
 | Earlier full receipts | [Immutable historical index](https://github.com/ZX7-Labs/Zx7-creative-studio-/blob/766dd9d0076c442f364124b23d1c04412581d184/project-brain/EVIDENCE/INDEX.md) |

@@ -7,7 +7,7 @@ on:
       - "AGENTS.md"
       - "docs/continuity/**"
   push:
-    branches: [main]
+    branches: [main, "fix/g1-*"]
     paths:
       - "project-brain/**"
       - ".github/workflows/zx7-project-brain.yml"

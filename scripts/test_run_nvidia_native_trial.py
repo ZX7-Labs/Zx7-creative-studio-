@@ -632,7 +632,12 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
         paths = [line.strip() for line in upload.split("          path: |", 1)[1]
                  .split("          include-hidden-files:", 1)[0].splitlines()
                  if line.strip()]
-        prefix = "${{ runner.temp }}/zx7-nvidia-native-trial/"
+        prefix = "${{ env.ZX7_TRIAL_WORKSPACE }}/"
+        # The runtime root is chosen from fixed, sandboxed runner-temp
+        # locations only, not from an owner/model-controlled path.
+        self.assertIn('trial_workspace="$RUNNER_TEMP/zx7-nvidia-native-trial"', workflow)
+        self.assertIn('trial_workspace="$RUNNER_TEMP/zx7-omni-native-trial"', workflow)
+        self.assertIn('echo "ZX7_TRIAL_WORKSPACE=$trial_workspace" >> "$GITHUB_ENV"', workflow)
         self.assertTrue(all(p.startswith(prefix) for p in paths), paths)
         suffixes = [p[len(prefix):] for p in paths]
         # Every added forensic file requires explicit security review. Past
@@ -657,16 +662,19 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[1] /
                     ".github/workflows/zx7-nvidia-native-editor-trial.yml").read_text()
         group = workflow.split("concurrency:", 1)[1].split("jobs:", 1)[0]
-        self.assertIn("github.event_name == 'pull_request'", group)
+        self.assertIn("github.event_name != 'workflow_dispatch'", group)
         self.assertIn("zx7-nvidia-offline-{0}", group)
         self.assertIn("'zx7-nvidia-native-creative-acceptance'", group)
         self.assertIn("cancel-in-progress: false", group)
-        self.assertIn("if: github.event_name == 'pull_request'", workflow)
+        self.assertIn("if: github.event_name != 'workflow_dispatch'", workflow)
         self.assertIn(
             "if: github.event_name == 'workflow_dispatch' && "
-            "github.ref == 'refs/heads/main' && inputs.trial_mode == 'audiovisual'",
-            workflow)
-        self.assertNotIn("  push:", workflow, "Ordinary push must never launch paid AI")
+            "github.ref == 'refs/heads/workstream/g1-existing-owner-project-av-snapshot-20261115' "
+            "&& inputs.trial_mode == 'audiovisual'", workflow)
+        self.assertIn('    branches: ["fix/g1-*"]', workflow)
+        # Push/PR only test admission; no hosted secrets or neural run.
+        self.assertNotIn("if: github.event_name == 'push' &&", workflow)
+        self.assertNotIn("github.ref == 'refs/heads/main' && inputs.trial_mode", workflow)
         self.assertIn("approval_request_id:", workflow)
         self.assertIn("scripts.nvidia_av_trial_request", workflow)
         self.assertIn("--audiovisual-trial --allow-cloud-audio-diagnostics", workflow)
@@ -1047,6 +1055,111 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
                           xvfb_binary="/usr/bin/Xvfb", display="127.0.0.1:95",
                           allow_cloud_audio_diagnostics=True)
             self.assertFalse(trial.exists())
+
+    def test_resumed_native_archive_has_real_saved_project_and_rejects_wrong_source(self):
+        """Offline restore through actual custody rules; never send model media."""
+        import hashlib
+        from zipfile import ZipFile, ZIP_DEFLATED
+        import warnings
+
+        from scripts.run_nvidia_native_trial import (
+            restore_qualified_trial_project, verify_saved_native_trial,
+        )
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            workspace = root / "zx7-omni-native-trial"
+            sources = [
+                ("video", "original-neutral-gradient.mp4", b"synthetic-test-picture-bytes"),
+                ("audio", "original-synthetic-sound.wav", b"synthetic-test-sound-bytes"),
+            ]
+            ledger = []
+            assets = []
+            clips = []
+            entries = {}
+            for kind, name, data in sources:
+                staged = workspace / "staging" / name
+                ledger.append({
+                    "path": str(staged), "sha256": hashlib.sha256(data).hexdigest(),
+                    "media_kind": kind, "rights": "local generated fixture",
+                    "preauthored_timeline": False,
+                })
+                entries[f"staging/{name}"] = data
+                entries[f"projects/unit/assets/{kind}/{name}"] = data
+                assets.append({
+                    "id": f"asset-{kind}", "type": kind,
+                    "path": f"assets/{kind}/{name}",
+                    "settings": {"sourcePath": str(staged)},
+                })
+                clips.append({
+                    "id": f"clip-{kind}", "assetId": f"asset-{kind}",
+                    "trackId": f"track-{kind}", "enabled": True,
+                    "startTime": 0.0, "duration": 4.0,
+                })
+            native = {
+                "currentTimelineId": "timeline",
+                "timelines": [{
+                    "id": "timeline",
+                    "tracks": [
+                        {"id": "track-video", "type": "video"},
+                        {"id": "track-audio", "type": "audio"},
+                    ],
+                    "clips": clips,
+                }],
+                "assets": assets,
+            }
+            project_bytes = json.dumps(native).encode("utf-8")
+            entries["projects/unit/project.comfystudio"] = project_bytes
+            entries["source-ledger.json"] = json.dumps(ledger).encode("utf-8")
+            entries["native-evaluation.json"] = json.dumps({
+                "native_saved_project_verified": True,
+                "source_original_visible_in_native_timeline": True,
+                "private_owner_media_sent_to_model": False,
+                "native_project_sha256": hashlib.sha256(project_bytes).hexdigest(),
+            }).encode("utf-8")
+
+            def make_bundle(name, members):
+                bundle = root / name
+                with ZipFile(bundle, "w", compression=ZIP_DEFLATED) as archive:
+                    for location, data in members.items():
+                        archive.writestr(location, data)
+                return bundle, hashlib.sha256(bundle.read_bytes()).hexdigest()
+
+            bundle, digest = make_bundle("valid.zip", entries)
+            restored = restore_qualified_trial_project(workspace, bundle, digest)
+            self.assertEqual(restored, workspace / "projects" / "unit")
+            measured = verify_saved_native_trial(workspace, require_audio=True)
+            self.assertEqual(measured["verified_source_backed_audio_clips"], 1)
+            self.assertEqual(measured["verified_source_backed_video_clips"], 1)
+            self.assertEqual(measured["native_project_sha256"],
+                             hashlib.sha256(project_bytes).hexdigest())
+            with self.assertRaisesRegex(ValueError, "bundle does not match"):
+                restore_qualified_trial_project(workspace, bundle, "0" * 64)
+
+            corrupted = dict(entries)
+            corrupted["staging/original-synthetic-sound.wav"] = b"changed-sound"
+            bad, bad_sha = make_bundle("mutated-sound.zip", corrupted)
+            with self.assertRaisesRegex(ValueError, "source bytes"):
+                restore_qualified_trial_project(workspace, bad, bad_sha)
+
+            redirected = dict(entries)
+            wrong_ledger = [dict(item) for item in ledger]
+            wrong_ledger[0]["path"] = "/private/owner/video.mp4"
+            redirected["source-ledger.json"] = json.dumps(wrong_ledger).encode()
+            bad, bad_sha = make_bundle("redirected-source.zip", redirected)
+            with self.assertRaisesRegex(ValueError, "Resume paths"):
+                restore_qualified_trial_project(workspace, bad, bad_sha)
+
+            repeated = root / "duplicate.zip"
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                with ZipFile(repeated, "w") as archive:
+                    for location, data in entries.items():
+                        archive.writestr(location, data)
+                    archive.writestr("source-ledger.json", entries["source-ledger.json"])
+            repeated_sha = hashlib.sha256(repeated.read_bytes()).hexdigest()
+            with self.assertRaisesRegex(ValueError, "invalid entries"):
+                restore_qualified_trial_project(workspace, repeated, repeated_sha)
 
     def test_real_synthetic_audiovisual_bootstrap_and_model_selection(self):
         """Two original signals, no model-directed shot list or paid request."""

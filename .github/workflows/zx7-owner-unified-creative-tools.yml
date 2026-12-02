@@ -1,6 +1,15 @@
 name: ZX7 Owner — Unified Installed Creative Tools (Offline)
 
 on:
+  # Owner-requested pre-main full installed Brain-to-BODY interoperability.
+  # The existing workflow contains no provider credential and uses real
+  # native editor/Blender/FFmpeg fixtures, not an artistic acceptance claim.
+  push:
+    branches: ["fix/g1-*"]
+    paths:
+      - ".github/workflows/zx7-owner-unified-creative-tools.yml"
+      - "studio_next/**"
+      - "scripts/**"
   pull_request:
     paths:
       - '.github/workflows/zx7-owner-unified-creative-tools.yml'

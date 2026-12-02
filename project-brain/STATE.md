@@ -20,19 +20,7 @@
 
 ## Genuine G1 critical path
 
-Earlier [#46045586986](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46045586986) FAILED 48 turns, 6 searches, 614460 reported tokens, first export turn12, second turn20. Independently verified artifact #15223750481: two distinct 6s conforming H264/AAC pictures, identical PCM, original sources retained. Turn23 technical matched pair qualifies (picture OR audio), turn32 new edit revokes; terminal no pair, no finish. Existing path/profile/enum/stale placement refusals and later unverified ACK retained. No semantic hearing or artistic proof. Prior [full immutable checkpoint](https://github.com/ZX7-Labs/Zx7-creative-studio-/blob/661afb715306b8f5e5c56dd0d78e55fedf8c82ba/project-brain/STATE.md) retains detailed trial receipts and technical history. No blind paid replay.
-
-The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46115838860) **FAILED terminally**. SHA-verified [artifact #15252247480](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46115838860/artifacts/15252247480): real WAV imported, two stale-placement refusals, saved timeline without audio and one 144-frame silent output. Identical verifier arguments and error digest 33 times, zero verified outputs/pairs. One-use trigger retired at [83c4dae3](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/83c4dae3b70861665719956a30f34a5ff7ee4e16), trial history preserved.
-
-**G1 recovery (scoped):** Archived failure bytes/digest reproduced; typed host feedback flags missing audio, offers granted recovery READs and suppresses identical repeated probes without writes. 33 probes led to one decode; fixture remux decoded and measured −15 dBFS. 303/303 pinned MCP, physical and controller/gateway tests PASS. Genuine neural review OPEN; full evidence ledger/index.
-
-**29 Nov real-model forensic:** [#46162564227](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46162564227) FAILED at 48 turns: four audible exports, reviewed pairs at turns 29/42 later invalidated; no terminal pair/semantic hearing. [Full evidence](EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md).
-
-**Historical pair diagnostics.** Offline regression [#46193369899](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46193369899) passed with the hosted job skipped. Bounded verifier replay kept both revoked pairs as historical evidence. Inspection of the failed native project found four clips referencing one original gradient, one source-backed audio clip and no text/shape clips. [Evidence](EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md).
-
-**29–30 Nov source and model receipts:** See the [immutable prior checkpoint](https://github.com/ZX7-Labs/Zx7-creative-studio-/blob/bc6db855d726c0a79f45a80f5356dff2872f299e/project-brain/STATE.md) for installed Blender/EXR/ACES2 custody and the original G1 visual, sound and failure evidence.
-
-**30 Nov G1 negative:** Paid #46347371820 failed turn 18 (NVIDIA HTTP 502). SHA/CRC-verified ZIP #15344812888 retained original video/WAV; saved project had **2 source-video/0 audio clips** and silent H.264-only export. Both audio placements correctly failed native stale-revision CAS; `original_visible=false` was **NOT EVALUATED** after audio failure, not proof of source loss. Export guard `3ebe063`: 362/362 PASS.
+**Historical genuine-model failures (retained, not acceptance):** [#46045586986](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46045586986) made two source-backed exports and a briefly qualified A/V pair but invalidated it with a later edit; [#46115838860](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46115838860) repeatedly probed an invalid silent export; [#46162564227](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46162564227) made four audible exports but lost the reviewed pair; [#46347371820](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46347371820) stopped after HTTP 502 with 2 video clips/0 audio. All remain **FAILED/UNACCEPTED**; no semantic sound or independent art approval. Corrected host feedback and CAS grants were scoped, never a verified neural fix. Full source, hashes, write decisions, negative experiments and receipts remain at the [immutable precompact checkpoint](https://github.com/ZX7-Labs/Zx7-creative-studio-/blob/0962d2b8443d76293329e0f149d94d5b922f3647/project-brain/STATE.md), [forensics](EVIDENCE/2026-11-29-G1-TRANSIENT-PAIR-FORENSICS.md), [ledger](EXECUTION_LEDGER.json) and [evidence index](EVIDENCE/INDEX.md).
 
 **1 Dec G1 recovery:** `faaa45e` offers model-selectable source READs after stale-write/silent-export refusal; `a35fa62` supplies real audio/video track IDs for provider-native indexed tool placement. No host edit, grant expansion or CAS bypass. CI [#46548106348](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46548106348) **364/364 PASS**; [#46548969940](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46548969940) **365/365 PASS**. **G1 genuine audible reviewed-revision pair OPEN.**
 
@@ -54,10 +42,10 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 ## Next executable work
 
-Reopen the verified synthetic project through selected-project admission, then verify an audible export. Record it as resumed evidence. Genuine model semantic review and intentional audiovisual revision, human co-edit, G2 and independent professional A–L acceptance remain OPEN.
+**Existing A–L foundations and remaining integration gates:** [verified 2 Dec inventory](EVIDENCE/INDEX.md#2-december-2026--exact-source-al-integration-baseline-technical-not-complete). Keep every branch and `main` unchanged. [Draft #390](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/390) connects manually consented resume on canonical G1; offline RED→GREEN, **not** physical or neural proof. Test exact installed/source-native contracts, then selected-project audible export, model-observed intentional A/V revision, owner co-edit and professional A–L review. **0/12 independent field acceptance; G1–G4 open.**
 
 ## Update protocol
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=b1fbd6cf22a5b9ba43e74adb7645ed111a174e43` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=80acb4b1058f88cc517181bdbf2c22ed07d82f75` (Git content ID, not security attestation).
