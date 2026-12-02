@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "kind": "nvidia-synthetic-native-audiovisual-revision",
+  "model_id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "synthetic_only": true,
+  "cloud_synthetic_frames_allowed": true,
+  "cloud_numerical_audio_diagnostics_allowed": true,
+  "owner_media_allowed": false,
+  "max_turns": 48,
+  "request_id": "ZX7_G1_SUPER_VL_RESUME_REVISION_20261203",
+  "run_authorized": true,
+  "resume_bundle_sha256": "c7d68d16329ec19dac61ed71c4fa488af8f2ad6238eaa7bd26df4ee31f30bcf2"
+}
