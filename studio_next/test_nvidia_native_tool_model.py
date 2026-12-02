@@ -291,7 +291,7 @@ class NativeTypedNvidiaTransportTests(unittest.TestCase):
         self.assertTrue(sent["no_native_dispatch"])
         self.assertTrue(feedback["return_one_unambiguous_json_object"])
 
-    def test_omni_missing_reason_recovery_requires_reason_without_inventing_inputs(self):
+    def test_omni_missing_reason_keeps_wrapped_format_on_final_correction(self):
         model = NvidiaNativeToolCreativeModel(
             NvidiaModelSettings(model_id=NVIDIA_OMNI_AUDIO_MODEL_ID, sampling={}),
             system_prompt=NATIVE_DIRECT_TOOL_SYSTEM)
@@ -299,16 +299,27 @@ class NativeTypedNvidiaTransportTests(unittest.TestCase):
             "return_one_unambiguous_json_object": True,
             "reason_code": "native_function_missing_reason",
             "no_native_dispatch": True,
-            "remaining_model_output_corrections": 1,
+            "remaining_model_output_corrections": 0,
         })
         reply = _reply(_provider_function("get_project"),
-                       '{"reason":"Inspect current project"}')
+                       '{"inputs":{},"reason":"Inspect current project"}')
         with patch.object(model, "_open_request", return_value=reply) as remote:
-            model.decide(context)
-        sent = json.loads(remote.call_args.args[0]["messages"][1]["content"])[
-            "last_rejected_model_output_feedback"]
-        self.assertIn("nonempty string reason", sent["native_function_argument_format"])
-        self.assertNotIn("required_native_function_arguments", sent)
+            result = model.decide(context)
+        self.assertEqual(result["arguments"], {"tool": "get_project", "inputs": {}})
+        payload = remote.call_args.args[0]
+        functions = [item["function"] for item in payload["tools"]
+                     if item["function"]["name"].startswith("zx7_native_")]
+        self.assertTrue(functions)
+        for function in functions:
+            self.assertEqual(function["parameters"]["required"], ["inputs", "reason"])
+            self.assertEqual(set(function["parameters"]["properties"]), {"inputs", "reason"})
+        sent = json.loads(payload["messages"][1]["content"])["last_rejected_model_output_feedback"]
+        self.assertEqual(sent["required_native_function_arguments"],
+                         {"inputs": "object (use {} for no inputs)", "reason": "nonempty string"})
+        with patch.object(model, "_open_request", return_value=_reply(
+                _provider_function("get_project"), '{"inputs":{}}')):
+            with self.assertRaisesRegex(LocalModelOutputError, "native_function_missing_reason"):
+                model.decide(context)
 
     def test_selected_indexed_tools_are_the_only_native_functions_and_search_is_available(self):
         context = _context(compact=True)

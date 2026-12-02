@@ -85,7 +85,8 @@ def _meta_parameters(action: str, choices: list[str] | None = None) -> dict:
 
 def _omni_wrapped_correction(feedback):
     return (isinstance(feedback, dict)
-            and feedback.get("reason_code") == "native_function_inputs_shape"
+            and feedback.get("reason_code") in (
+                "native_function_inputs_shape", "native_function_missing_reason")
             and feedback.get("no_native_dispatch") is True
             and type(feedback.get("remaining_model_output_corrections")) is int
             and feedback["remaining_model_output_corrections"] in (0, 1))
@@ -334,8 +335,8 @@ class NvidiaNativeToolCreativeModel(NvidiaToolCreativeModel):
     def _call_as_native_tool(self, context, *, images=(), audio=()):
         self.last_call_usage = None
         # A genuine Omni response mixed one direct field with a nested
-        # inputs object. Offer one editor-argument shape for the existing
-        # bounded correction turn; never guess which rejected value to use.
+        # inputs object. Keep one editor-argument shape across bounded
+        # corrections, including a later missing reason. Never guess values.
         feedback = (context.get("last_rejected_model_output_feedback")
                     if isinstance(context, dict) else None)
         omit_empty_inputs = (self.settings.model_id == NVIDIA_OMNI_AUDIO_MODEL_ID
