@@ -46,6 +46,41 @@ class StudioOwnerWorkflowTests(unittest.TestCase):
             self.init(model_id="changed")
         self.assertEqual((root / "studio.json").read_bytes(), original)
 
+    def test_failed_initialization_leaves_destination_available_for_retry(self):
+        write = studio._write_new
+
+        def fail_second_file(path, value):
+            if path.name == "studio.json":
+                raise OSError("simulated config write failure")
+            return write(path, value)
+
+        with patch.object(studio, "_write_new", side_effect=fail_second_file):
+            with self.assertRaisesRegex(OSError, "simulated config write failure"):
+                self.init()
+        self.assertFalse(self.root.exists())
+        self.assertEqual(set(self.base.iterdir()), {self.source})
+        self.init()
+        self.assertEqual(studio.load_workspace(self.root)[0], self.root)
+
+    def test_workspace_created_during_initialization_is_never_replaced(self):
+        write = studio._write_new
+        raced = None
+
+        def race_after_config(path, value):
+            nonlocal raced
+            write(path, value)
+            if path.name == "studio.json":
+                self.root.mkdir(mode=0o700)
+                raced = self.root.stat().st_ino
+
+        with patch.object(studio, "_write_new", side_effect=race_after_config):
+            with self.assertRaises(FileExistsError):
+                self.init()
+        self.assertIsNotNone(raced)
+        self.assertEqual(self.root.stat().st_ino, raced)
+        self.assertEqual(list(self.root.iterdir()), [])
+        self.assertEqual(set(self.base.iterdir()), {self.source, self.root})
+
     def test_external_brain_workspace_needs_no_model_and_reports_exact_grants(self):
         from studio_next.studio_mcp import resolve_attachment_paths, prepare_attachment
         from importlib.util import find_spec
