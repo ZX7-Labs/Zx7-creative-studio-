@@ -675,6 +675,45 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
         self.assertNotIn("github.event_name == 'pull_request' && github.ref == 'refs/heads/main'",
                          workflow)
 
+    def test_qualification_requires_current_saved_render_and_audible_bytes(self):
+        from scripts.run_nvidia_native_trial import qualification_export
+        from studio_next.native_render_evidence import (
+            DESTINATION_FIELD, RENDER_TOOL, SAVED_RENDER_FIELD, SCOPE_FIELD,
+            VERIFY_TOOL, destination_digest,
+        )
+
+        with tempfile.TemporaryDirectory() as scratch:
+            path = str(Path(scratch) / "first.mp4")
+            binding = {DESTINATION_FIELD: destination_digest(path)}
+            saved = {"native_saved_project_verified": True,
+                     "native_project_sha256": "a" * 64, "saved_native_timeline_sha256": "b" * 64}
+            visible = {"source_original_visible_in_native_timeline": True}
+            export = {"path": path, "sha256": "c" * 64, "decoded_audio_audible": True,
+                      "synthetic_trial_delivery_profile_compliant": True}
+            events = [
+                {"sequence": 0, "kind": "session_started"},
+                {"sequence": 1, "kind": "native_tool_result", "tool": RENDER_TOOL,
+                 "host_application_write_acknowledged": True,
+                 SAVED_RENDER_FIELD: saved["native_project_sha256"],
+                 SCOPE_FIELD: saved["saved_native_timeline_sha256"], **binding},
+                {"sequence": 2, "kind": "native_tool_result", "tool": VERIFY_TOOL,
+                 "independently_verified_export_sha256": export["sha256"], **binding},
+            ]
+            self.assertEqual(qualification_export(events, [export], saved, visible), export["sha256"])
+            self.assertIsNone(qualification_export(events[:2], [export], saved, visible))
+            self.assertIsNone(qualification_export(
+                events, [dict(export, decoded_audio_audible=False)], saved, visible))
+            self.assertIsNone(qualification_export(
+                events, [export], dict(saved, native_project_sha256="d" * 64), visible))
+            for invalidation in (
+                {"kind": "native_tool_uncertain_outcome"},
+                {"kind": "native_tool_result", "tool": "save_project",
+                 "host_application_write_acknowledged": True},
+                {"kind": "native_read_tool_reported_error", "tool": VERIFY_TOOL, **binding},
+            ):
+                self.assertIsNone(qualification_export(
+                    events + [dict(invalidation, sequence=3)], [export], saved, visible))
+
     def test_native_trial_actually_requests_structured_actions(self):
         with tempfile.TemporaryDirectory() as scratch:
             workspace = Path(scratch) / "trial"
