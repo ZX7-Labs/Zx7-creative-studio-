@@ -54,10 +54,10 @@ The one-use [Super VL retest #46115838860](https://github.com/ZX7-Labs/Zx7-creat
 
 ## Next executable work
 
-Reopen the verified synthetic project through selected-project admission, then verify an audible export. Record it as resumed evidence. Genuine model semantic review and intentional audiovisual revision, human co-edit, G2 and independent professional A–L acceptance remain OPEN.
+**Existing A–L foundations and remaining integration gates:** [verified 2 Dec inventory](EVIDENCE/INDEX.md#2-december-2026--exact-source-al-integration-baseline-technical-not-complete). Keep every branch and `main` unchanged. [Draft #390](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/390) connects manually consented resume on canonical G1; offline RED→GREEN, **not** physical or neural proof. Test exact installed/source-native contracts, then selected-project audible export, model-observed intentional A/V revision, owner co-edit and professional A–L review. **0/12 independent field acceptance; G1–G4 open.**
 
 ## Update protocol
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=b1fbd6cf22a5b9ba43e74adb7645ed111a174e43` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=80acb4b1058f88cc517181bdbf2c22ed07d82f75` (Git content ID, not security attestation).
