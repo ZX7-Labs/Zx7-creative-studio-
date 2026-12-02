@@ -12,7 +12,7 @@ import re
 
 from studio_next.nvidia_native_tool_model import NVIDIA_OMNI_AUDIO_MODEL_ID
 from scripts.nvidia_smoke_request import SmokeRequestError, _unique_json
-from scripts.run_nvidia_native_trial import _ALLOWED_MODEL, _TRIAL_MAX_TURNS
+from scripts.run_nvidia_native_trial import _ALLOWED_MODEL, _QUALIFICATION_MAX_TURNS, _TRIAL_MAX_TURNS
 
 
 _FIELDS = frozenset({
@@ -23,7 +23,7 @@ _FIELDS = frozenset({
 _KIND = "nvidia-synthetic-native-audiovisual-revision"
 
 
-def validate_av_trial_request(path: Path, *, dispatch_request_id: str) -> str:
+def validate_av_trial_request(path: Path, *, dispatch_request_id: str, qualification=False) -> str:
     """Require an exact, uniquely identified new grant before paid model access.
 
     Human-reviewed Git content plus matching explicit workflow_dispatch input
@@ -47,13 +47,15 @@ def validate_av_trial_request(path: Path, *, dispatch_request_id: str) -> str:
     if (type(value) is not dict or set(value) != fields or
             (omni and value["cloud_synthetic_wav_allowed"] is not True) or
             type(value["schema"]) is not int or value["schema"] != 1 or
-            value["kind"] != _KIND or value["model_id"] not in (_ALLOWED_MODEL, NVIDIA_OMNI_AUDIO_MODEL_ID) or
+            value["kind"] != ("nvidia-synthetic-native-audiovisual-qualification" if qualification else _KIND) or
+            value["model_id"] not in (_ALLOWED_MODEL, NVIDIA_OMNI_AUDIO_MODEL_ID) or
+            (qualification and not omni) or
             value["synthetic_only"] is not True or
             value["cloud_synthetic_frames_allowed"] is not True or
             value["cloud_numerical_audio_diagnostics_allowed"] is not True or
             value["owner_media_allowed"] is not False or
             type(value["max_turns"]) is not int or
-            value["max_turns"] != _TRIAL_MAX_TURNS or
+            value["max_turns"] != (_QUALIFICATION_MAX_TURNS if qualification else _TRIAL_MAX_TURNS) or
             value["run_authorized"] is not True or
             type(value["request_id"]) is not str or
             value["request_id"] != dispatch_request_id):
@@ -67,8 +69,10 @@ def main(argv=None):
                         help="Print only the validated model ID for the workflow launcher")
     parser.add_argument("request_file", type=Path)
     parser.add_argument("--dispatch-request-id", required=True)
+    parser.add_argument("--qualification", action="store_true")
     args = parser.parse_args(argv)
-    model = validate_av_trial_request(args.request_file, dispatch_request_id=args.dispatch_request_id)
+    model = validate_av_trial_request(args.request_file, dispatch_request_id=args.dispatch_request_id,
+                                      qualification=args.qualification)
     print(model if args.print_model else f"New synthetic A/V trial admitted: {model}")
 
 

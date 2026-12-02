@@ -51,6 +51,23 @@ class ExplicitNvidiaAudiovisualAdmissionTests(unittest.TestCase):
         with self.assertRaises(SmokeRequestError):
             self.validate(request)
 
+    def test_qualification_admission_cannot_authorize_a_full_run(self):
+        from studio_next.nvidia_native_tool_model import NVIDIA_OMNI_AUDIO_MODEL_ID
+        from scripts.run_nvidia_native_trial import _QUALIFICATION_MAX_TURNS
+        request = dict(_VALID, kind="nvidia-synthetic-native-audiovisual-qualification",
+                       model_id=NVIDIA_OMNI_AUDIO_MODEL_ID, cloud_synthetic_wav_allowed=True,
+                       max_turns=_QUALIFICATION_MAX_TURNS)
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "reviewed.json"
+            path.write_text(json.dumps(request))
+            self.assertEqual(validate_av_trial_request(
+                path, dispatch_request_id=_ID, qualification=True), NVIDIA_OMNI_AUDIO_MODEL_ID)
+            with self.assertRaises(SmokeRequestError):
+                validate_av_trial_request(path, dispatch_request_id=_ID)
+            path.write_text(json.dumps(dict(request, max_turns=_TRIAL_MAX_TURNS)))
+            with self.assertRaises(SmokeRequestError):
+                validate_av_trial_request(path, dispatch_request_id=_ID, qualification=True)
+
     def test_refuses_reusing_prior_spent_visual_request(self):
         old = Path(__file__).resolve().parents[1] / "research" / "nvidia-native-trial-request.json"
         with self.assertRaises(SmokeRequestError):

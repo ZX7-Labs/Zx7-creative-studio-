@@ -19,6 +19,7 @@ from typing import NamedTuple
 
 from studio_next.nvidia_native_tool_model import NVIDIA_OMNI_AUDIO_MODEL_ID
 from studio_next.native_render_evidence import (
+    DESTINATION_FIELD, RENDER_TOOL, SAVED_RENDER_FIELD, SCOPE_FIELD, VERIFY_TOOL,
     UNCERTAIN_NATIVE_WRITE_EVENTS, destination_digest,
     timeline_scope_digest, reviewed_render_pair,
 )
@@ -37,6 +38,7 @@ _ALLOWED_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 # could not independently verify that final output. The 48-turn experiment is
 # still strictly bounded, synthetic-only and host-permissioned.
 _TRIAL_MAX_TURNS = 48
+_QUALIFICATION_MAX_TURNS = 20
 # A genuine Super-VL 120B request in #42669603529 generated 6,616
 # completion tokens in 87.3 seconds; turn 16 exceeded the 90-second
 # HTTP limit. Keep ONE non-retried request per model decision and a
@@ -735,13 +737,54 @@ def exports_with_wav_decisions(events):
     return received
 
 
+def qualification_export(events, media, saved, visible):
+    """Find a current native A/V export backed by the same saved project."""
+    if (saved.get("native_saved_project_verified") is not True or
+            visible.get("source_original_visible_in_native_timeline") is not True or
+            not events or
+            any(type(event) is not dict or type(event.get("sequence")) is not int or
+                event["sequence"] != index
+                for index, event in enumerate(events)) or
+            events[0].get("kind") != "session_started"):
+        return None
+
+    render = None
+    for event in events:
+        kind, tool = event.get("kind"), event.get("tool")
+        if kind in UNCERTAIN_NATIVE_WRITE_EVENTS:
+            return None
+        if kind == "native_tool_result" and event.get("host_application_write_acknowledged") is True:
+            render = event if tool == RENDER_TOOL else None
+    if (render is None or render.get(SAVED_RENDER_FIELD) != saved["native_project_sha256"] or
+            render.get(SCOPE_FIELD) != saved["saved_native_timeline_sha256"]):
+        return None
+
+    destination = render.get(DESTINATION_FIELD)
+    verified = None
+    for event in events[render["sequence"] + 1:]:
+        if event.get(DESTINATION_FIELD) == destination and event.get("tool") == VERIFY_TOOL:
+            if event["kind"] == "native_tool_result":
+                verified = event.get("independently_verified_export_sha256")
+            elif event["kind"] == "native_read_tool_reported_error":
+                verified = None
+    if not verified:
+        return None
+    return next((item["sha256"] for item in media
+                 if item["sha256"] == verified and destination_digest(item["path"]) == destination
+                 and item["synthetic_trial_delivery_profile_compliant"] is True
+                 and item.get("decoded_audio_audible") is True), None)
+
+
 def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
               audiovisual=False, allow_cloud_audio_diagnostics=False,
               allow_cloud_synthetic_wav=False, integrated_editor_source=None,
-              indexed_catalog=False):
+              indexed_catalog=False, qualification=False):
     # Runtime API and CLI enforce the same explicit paid/provider disclosure.
     # An old reviewed visual-only request is not authority to send synthetic
     # sound statistics to a hosted model or to launch a new cloud evaluation.
+    if type(qualification) is not bool or (qualification and not allow_cloud_synthetic_wav):
+        raise ValueError("Bounded qualification is restricted to the consented synthetic Omni path")
+    turn_cap = _QUALIFICATION_MAX_TURNS if qualification else _TRIAL_MAX_TURNS
     if type(indexed_catalog) is not bool or (indexed_catalog and not audiovisual):
         raise ValueError("Explicit indexed catalog requires a synthetic audiovisual trial")
     if audiovisual and allow_cloud_audio_diagnostics is not True:
@@ -759,7 +802,12 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         workspace, source=source, audiovisual=audiovisual,
         **({"integrated_native": True} if integrated_editor_source is not None else {}))
     workspace = Path(workspace).resolve()
-    if allow_cloud_synthetic_wav:
+    if qualification:
+        with (workspace / "brief.txt").open("a", encoding="utf-8") as brief:
+            brief.write(" Prioritize the first saved cut with both originals and a verified audible "
+                        "export in this 20-decision qualification. Choose and apply your native "
+                        "edits yourself. Full reviewed revision is a separate gate.")
+    elif allow_cloud_synthetic_wav:
         with (workspace / "brief.txt").open("a", encoding="utf-8") as brief:
             brief.write(" Listen to source-bound synthetic WAV excerpts from both exports. "
                         "Explain which audible detail informed your revision and compare the result.")
@@ -786,7 +834,7 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         *(["--allow-cloud-audio-diagnostics", "--record-av-project-snapshots"]
           if audiovisual else []),
         *(["--allow-cloud-original-wav-upload"] if allow_cloud_synthetic_wav else []),
-        "--max-turns", str(_TRIAL_MAX_TURNS),
+        "--max-turns", str(turn_cap),
         "--model-timeout", str(_TRIAL_MODEL_TIMEOUT_SECONDS),
         "--source", str(source),
         "--config", str(cfg),
@@ -823,11 +871,11 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         terminal = events[-1] if events else {}
         if (not all(isinstance(event, dict) and type(event.get("sequence")) is int
                     and event["sequence"] == index for index, event in enumerate(events)) or
-                not events or events[0].get("kind") != "session_started" or
+                not events or
                 terminal.get("kind") != "model_decision_failed" or
                 terminal.get("no_automatic_retry") is not True or
                 type(terminal.get("turn")) is not int or
-                not 0 <= terminal["turn"] < _TRIAL_MAX_TURNS):
+                not 0 <= terminal["turn"] < turn_cap):
             raise RuntimeError("Real model/native editor trial failed; read private test artifacts")
         # A failed model decision can follow a real saved project and export.
         # Preserve physical evidence without accepting stdout or a prior pair.
@@ -955,7 +1003,14 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
             historical_pair_state = native_trial_pair_history(events, audiovisual=audiovisual)
     except (OSError, ValueError, TypeError, KeyError, IndexError):
         pass
+    qualified_export = None
+    if qualification and returncode == 0 and summary.get("status") in (
+            "turn_budget_exhausted", "model_finished_unverified"):
+        qualified_export = qualification_export(events, media, saved_native, original_picture_visibility)
     evaluated = {
+        **({"qualification_turn_cap": turn_cap,
+            "first_native_av_export_qualified": qualified_export is not None,
+            "qualified_export_sha256": qualified_export} if qualification else {}),
         "historical_reviewed_pair_state": historical_pair_state,
         "both_reviewed_exports_returned_wav_conditioned_decisions": wav_pair_verified,
         **saved_native,
@@ -993,6 +1048,10 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         raise RuntimeError("Native creative evaluation exceeded bounded host wall time; partial evidence saved")
     if returncode:
         raise RuntimeError("Model decision failed; partial native evidence saved")
+    if qualification:
+        if qualified_export is None:
+            raise RuntimeError("Bounded Omni qualification produced no verified current native A/V export")
+        return evaluated
     if (summary.get("status") != "model_finished_unverified" or
             summary.get("evaluation_evidence_satisfied") is not True or
             not (changed_reviewed_picture or
@@ -1025,6 +1084,8 @@ def main(argv=None):
                         help="Explicit synthetic A/V comparison using the existing host indexed catalog")
     parser.add_argument("--integrated-editor-source", type=Path,
                         help="Use only the rebuilt, exact source-pinned cumulative ZX7 editor")
+    parser.add_argument("--qualification", action="store_true",
+                        help="Bounded synthetic Omni first-export qualification")
     args = parser.parse_args(argv)
     if args.prepare_audiovisual_only:
         prepare_trial(args.workspace,
@@ -1042,7 +1103,7 @@ def main(argv=None):
               allow_cloud_audio_diagnostics=args.allow_cloud_audio_diagnostics,
               allow_cloud_synthetic_wav=args.allow_cloud_synthetic_wav,
               integrated_editor_source=args.integrated_editor_source,
-              indexed_catalog=args.indexed_catalog)
+              indexed_catalog=args.indexed_catalog, qualification=args.qualification)
 
 
 if __name__ == "__main__":
