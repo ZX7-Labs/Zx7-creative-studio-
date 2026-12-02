@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/zx7-g1-real-artifact-resume-proof.yml"
       - "scripts/run_nvidia_native_trial.py"
+      - "scripts/verify_archived_native_first_export.py"
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,21 +13,25 @@ permissions:
 jobs:
   physical-archived-native-source-recovery:
     runs-on: ubuntu-24.04
-    timeout-minutes: 13
+    timeout-minutes: 30
     steps:
       - name: Read exact tested BODY without persistent Git credentials
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+          submodules: recursive
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - name: Install existing local contract and physical media decoder
         run: |
           set -euo pipefail
           python -m pip install --no-cache-dir '.[editor,production]'
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo apt-get install -y --no-install-recommends ffmpeg xvfb xauth x11-xkb-utils xkb-data libnss3 libatk-bridge2.0-0 libasound2t64 libgtk-3-0 libgbm1 libxss1 libxdamage1 libxcomposite1 libxrandr2 libx11-xcb1
       - name: Authenticate exact synthetic saved-project archive before unpacking
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,6 +55,35 @@ jobs:
           PY
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ID/zip" > "$RUNNER_TEMP/zx7-exact-synthetic-project.zip"
           printf '%s  %s\n' "$SOURCE_SHA256" "$RUNNER_TEMP/zx7-exact-synthetic-project.zip" | sha256sum -c --status
+      - name: Build exact cumulative source editor and host-only native trial grants
+        run: |
+          set -euo pipefail
+          editor="$RUNNER_TEMP/zx7-native-editor-for-archived-proof"
+          bash engines/velorn/prepare-native-loss-aware-extract-candidate.sh "$GITHUB_WORKSPACE/third_party/velorn" "$editor" --install
+          expected=$(python -c 'import json;print(json.load(open("studio_next/editor_runtime/source-lock.json"))["loss_aware_extract_revision"])')
+          test "$(git -C "$editor" rev-parse HEAD)" = "$expected"
+          git -C "$editor" diff --exit-code HEAD --
+          echo "ZX7_PROOF_EDITOR=$editor" >> "$GITHUB_ENV"
+          cd "$editor"
+          bash "$GITHUB_WORKSPACE/engines/velorn/install-ci-dependencies.sh" supported-electron
+          npm run build
+          test -s dist/index.html
+          helper="$PWD/node_modules/electron/dist/chrome-sandbox"
+          test -f "$helper"
+          sudo chown root:root "$helper"
+          sudo chmod 4755 "$helper"
+          test "$(stat -c '%u:%a' "$helper")" = "0:4755"
+      - name: Prepare exact isolated host grants before trusted ZIP restore
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts.run_nvidia_native_trial import prepare_trial
+          prepare_trial(Path(os.environ["RUNNER_TEMP"]) / "zx7-omni-native-trial",
+                        source=Path(os.environ["ZX7_PROOF_EDITOR"]),
+                        audiovisual=True, integrated_native=True)
+          PY
       - name: Restore the exact original native project and independently decode both originals
         env:
           SOURCE_SHA256: "c7d68d16329ec19dac61ed71c4fa488af8f2ad6238eaa7bd26df4ee31f30bcf2"
@@ -92,11 +126,23 @@ jobs:
           print("SOURCE-VERIFIED SYNTHETIC PROJECT RESTORE AND ORIGINAL VIDEO/AUDIO DECODE PASSED")
           print(json.dumps(sanitized, sort_keys=True))
           PY
+      - name: Reopen the saved real native project and export audible MP4 without a Brain
+        run: |
+          set -euo pipefail
+          test -z "${NVIDIA_API_KEY:-}"
+          python -m scripts.verify_archived_native_first_export \
+            --workspace "$RUNNER_TEMP/zx7-omni-native-trial" \
+            --source "$ZX7_PROOF_EDITOR" \
+            --xvfb-binary /usr/bin/Xvfb --display 127.0.0.1:95 \
+            --expected-project-sha256 1eb80a2ce3abac1270ff384c4d14da78bd3515a97634e54ed5e37008042dd25d \
+            --evidence "$RUNNER_TEMP/zx7-verified-native-first-export.json"
       - name: Retain only redacted source-hash physical preflight evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: zx7-resume-source-only-preflight-${{ github.sha }}
-          path: ${{ runner.temp }}/zx7-physical-resume-proof.json
+          path: |
+            ${{ runner.temp }}/zx7-physical-resume-proof.json
+            ${{ runner.temp }}/zx7-verified-native-first-export.json
           retention-days: 7
           if-no-files-found: ignore
