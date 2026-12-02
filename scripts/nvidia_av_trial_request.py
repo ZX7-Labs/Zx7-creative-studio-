@@ -70,6 +70,31 @@ def validate_av_trial_request(path: Path, *, dispatch_request_id: str, qualifica
     return value["model_id"]
 
 
+def validate_workflow_av_trial_request(path: Path, *, dispatch_request_id: str,
+                                       trial_profile: str, resume_artifact_id: str = "",
+                                       resume_bundle_sha256: str = "") -> str:
+    """Authorize one manual trial mode and bind optional synthetic resume bytes.
+
+    Reject bad or extraneous inputs BEFORE installation, artifact retrieval or
+    model credential exposure. This is admission, not one-time cryptographic proof.
+    """
+    if (type(trial_profile) is not str or
+            trial_profile not in ("revision", "first_export", "resume_first_export") or
+            type(resume_artifact_id) is not str or type(resume_bundle_sha256) is not str):
+        raise SmokeRequestError("Invalid manual audiovisual trial profile")
+    resume = trial_profile == "resume_first_export"
+    if resume:
+        if (not re.fullmatch(r"[1-9][0-9]{0,19}", resume_artifact_id)
+                or not re.fullmatch(r"[a-f0-9]{64}", resume_bundle_sha256)):
+            raise SmokeRequestError("Resume requires a reviewed artifact identity and SHA")
+    elif resume_artifact_id or resume_bundle_sha256:
+        raise SmokeRequestError("Non-resume trial must not admit a source archive")
+    return validate_av_trial_request(
+        path, dispatch_request_id=dispatch_request_id,
+        qualification=trial_profile != "revision",
+        resume_bundle_sha256=resume_bundle_sha256 if resume else None)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--print-model", action="store_true",
@@ -78,10 +103,22 @@ def main(argv=None):
     parser.add_argument("--dispatch-request-id", required=True)
     parser.add_argument("--qualification", action="store_true")
     parser.add_argument("--resume-bundle-sha256")
+    parser.add_argument("--trial-profile", choices=("revision", "first_export", "resume_first_export"))
+    parser.add_argument("--resume-artifact-id", default="")
     args = parser.parse_args(argv)
-    model = validate_av_trial_request(args.request_file, dispatch_request_id=args.dispatch_request_id,
-                                      qualification=args.qualification,
-                                      resume_bundle_sha256=args.resume_bundle_sha256)
+    if args.trial_profile is None:
+        if args.resume_artifact_id:
+            raise SmokeRequestError("Resume artifact requires the explicit workflow trial profile")
+        model = validate_av_trial_request(
+            args.request_file, dispatch_request_id=args.dispatch_request_id,
+            qualification=args.qualification, resume_bundle_sha256=args.resume_bundle_sha256)
+    else:
+        if args.qualification:
+            raise SmokeRequestError("Workflow trial profile must not be combined with legacy qualification")
+        model = validate_workflow_av_trial_request(
+            args.request_file, dispatch_request_id=args.dispatch_request_id,
+            trial_profile=args.trial_profile, resume_artifact_id=args.resume_artifact_id,
+            resume_bundle_sha256=args.resume_bundle_sha256 or "")
     print(model if args.print_model else f"New synthetic A/V trial admitted: {model}")
 
 
