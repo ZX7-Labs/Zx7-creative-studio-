@@ -222,6 +222,20 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
         self.assertNotIn("/private/owner", json.dumps(result))
         self.assertTrue(native_trial_pair_history(sequence[:-1], audiovisual=True)["current_pair"])
 
+        for kind in ("native_tool_uncertain_outcome", "native_tool_reported_error"):
+            with self.subTest(kind=kind):
+                uncertain = dict(kind=kind, tool="update_text_clip",
+                                 sequence=10, turn=10)
+                events = sequence[:-1] + [uncertain, dict(
+                    kind="model_action_rejected", sequence=11, turn=11)]
+                result = native_trial_pair_history(events, audiovisual=True)
+                self.assertFalse(result["current_pair"])
+                self.assertEqual(result["qualified_count"], 1)
+                invalidation = result["transitions"][0]
+                self.assertEqual(invalidation["invalidating_sequence"], 10)
+                self.assertEqual(invalidation["invalidating_turn"], 10)
+                self.assertEqual(invalidation["invalidating_tool"], "uncertain_native_write")
+
         # Container-only or disjoint native scope is no audiovisual revision.
         duplicate = before + [write("update_text_clip")] + render(
             "revised", "b" * 64, ["1" * 64, "2" * 64])
