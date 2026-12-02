@@ -153,7 +153,11 @@ jobs:
               'verify_native_exports': True,
               'allowed_tools': {key: config['allowed_tools'][key] for key in (
                   'open_project','get_project','get_timeline','get_assets',
-                  'check_export_readiness','export_timeline','inspect_export_file')},
+                  'check_export_readiness','export_timeline','inspect_export_file',
+                  # The source-pinned identity policy is attached only when
+                  # a real ID-bearing writer exists in the current catalog.
+                  # Grant is never invoked in this source-preserving export test.
+                  'add_asset_to_timeline')},
           })
           cfg = root/'native-export-test-grants.json'
           cfg.write_text(json.dumps(config),encoding='utf-8')
