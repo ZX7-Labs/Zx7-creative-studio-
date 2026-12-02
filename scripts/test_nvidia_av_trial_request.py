@@ -150,7 +150,7 @@ class ExplicitNvidiaAudiovisualAdmissionTests(unittest.TestCase):
             '--resume-bundle-sha256 "$RESUME_BUNDLE_SHA256"',
             "--qualification", "--indexed-catalog", "--resume-bundle",
             "gh api", "sha256sum -c --status",
-            "github.ref == 'refs/heads/main'",
+            "github.ref == 'refs/heads/workstream/g1-existing-owner-project-av-snapshot-20261115'",
             "if: github.event_name == 'workflow_dispatch'",
         ):
             with self.subTest(marker=marker):
