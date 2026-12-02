@@ -49,7 +49,6 @@ def validate_av_trial_request(path: Path, *, dispatch_request_id: str, qualifica
             type(value["schema"]) is not int or value["schema"] != 1 or
             value["kind"] != ("nvidia-synthetic-native-audiovisual-qualification" if qualification else _KIND) or
             value["model_id"] not in (_ALLOWED_MODEL, NVIDIA_OMNI_AUDIO_MODEL_ID) or
-            (qualification and not omni) or
             value["synthetic_only"] is not True or
             value["cloud_synthetic_frames_allowed"] is not True or
             value["cloud_numerical_audio_diagnostics_allowed"] is not True or

@@ -67,6 +67,14 @@ class ExplicitNvidiaAudiovisualAdmissionTests(unittest.TestCase):
             path.write_text(json.dumps(dict(request, max_turns=_TRIAL_MAX_TURNS)))
             with self.assertRaises(SmokeRequestError):
                 validate_av_trial_request(path, dispatch_request_id=_ID, qualification=True)
+            visual = dict(request, model_id=_ALLOWED_MODEL)
+            visual.pop("cloud_synthetic_wav_allowed")
+            path.write_text(json.dumps(visual))
+            self.assertEqual(validate_av_trial_request(
+                path, dispatch_request_id=_ID, qualification=True), _ALLOWED_MODEL)
+            path.write_text(json.dumps(dict(visual, cloud_synthetic_wav_allowed=True)))
+            with self.assertRaises(SmokeRequestError):
+                validate_av_trial_request(path, dispatch_request_id=_ID, qualification=True)
 
     def test_refuses_reusing_prior_spent_visual_request(self):
         old = Path(__file__).resolve().parents[1] / "research" / "nvidia-native-trial-request.json"
