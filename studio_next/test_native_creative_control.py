@@ -7213,15 +7213,19 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             decision("invoke", tool="create_project", inputs={
                 "name": "Model-owned original", "previewOnly": True}),
             decision("invoke", tool="create_project", inputs={
+                "name": "Model-owned original", "previewOnly": True}),
+            decision("invoke", tool="create_project", inputs={
+                "name": "Different model-owned draft", "previewOnly": True}),
+            decision("invoke", tool="create_project", inputs={
                 "name": "Model-owned original", "previewOnly": False}),
             decision("finish", summary="Actual native creation acknowledged; no art approval")])
-        result = await NativeCreativeControl(session, model, max_turns=3,
+        result = await NativeCreativeControl(session, model, max_turns=5,
             host_tool_access=grants,
             required_evidence=("native_write_acknowledged",)).run(
                 "Choose whether to create an editable native project")
         self.assertEqual(result["status"], "model_finished_unverified")
         self.assertEqual([args["previewOnly"] for name,args in session.calls
-                          if name == "create_project"], [True, False])
+                          if name == "create_project"], [True, True, False])
         receipt = model.observed[1]["last_native_preview_feedback"]
         self.assertEqual(receipt["tool"], "create_project")
         self.assertTrue(receipt["host_reported_preview_only"])
@@ -7229,9 +7233,13 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(receipt["native_declared_preview_control"]["field"], "previewOnly")
         self.assertIn("Defaults to true",
                       receipt["native_declared_preview_control"]["description"])
-        self.assertIsNone(model.observed[2]["last_native_preview_feedback"])
+        blocked = model.observed[2]["last_rejected_native_action_feedback"]
+        self.assertEqual(blocked["validation_keyword"], "unchanged_project_creation_preview")
+        self.assertTrue(blocked["no_native_dispatch"])
+        self.assertIs(blocked["commit_requires_explicit_preview_only"], False)
+        self.assertIsNone(model.observed[4]["last_native_preview_feedback"])
         self.assertEqual(sum(e["kind"] == "native_tool_preview"
-                             for e in result["events"]), 1)
+                             for e in result["events"]), 2)
         self.assertEqual(sum(e["kind"] == "native_tool_result" and
                              e.get("tool") == "create_project"
                              for e in result["events"]), 1)
