@@ -782,8 +782,8 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
     # Runtime API and CLI enforce the same explicit paid/provider disclosure.
     # An old reviewed visual-only request is not authority to send synthetic
     # sound statistics to a hosted model or to launch a new cloud evaluation.
-    if type(qualification) is not bool or (qualification and not allow_cloud_synthetic_wav):
-        raise ValueError("Bounded qualification is restricted to the consented synthetic Omni path")
+    if type(qualification) is not bool or (qualification and audiovisual is not True):
+        raise ValueError("Bounded qualification requires the synthetic audiovisual path")
     turn_cap = _QUALIFICATION_MAX_TURNS if qualification else _TRIAL_MAX_TURNS
     if type(indexed_catalog) is not bool or (indexed_catalog and not audiovisual):
         raise ValueError("Explicit indexed catalog requires a synthetic audiovisual trial")
@@ -1050,7 +1050,7 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         raise RuntimeError("Model decision failed; partial native evidence saved")
     if qualification:
         if qualified_export is None:
-            raise RuntimeError("Bounded Omni qualification produced no verified current native A/V export")
+            raise RuntimeError("Bounded qualification produced no verified current native A/V export")
         return evaluated
     if (summary.get("status") != "model_finished_unverified" or
             summary.get("evaluation_evidence_satisfied") is not True or
@@ -1085,7 +1085,7 @@ def main(argv=None):
     parser.add_argument("--integrated-editor-source", type=Path,
                         help="Use only the rebuilt, exact source-pinned cumulative ZX7 editor")
     parser.add_argument("--qualification", action="store_true",
-                        help="Bounded synthetic Omni first-export qualification")
+                        help="Bounded synthetic audiovisual first-export qualification")
     args = parser.parse_args(argv)
     if args.prepare_audiovisual_only:
         prepare_trial(args.workspace,
