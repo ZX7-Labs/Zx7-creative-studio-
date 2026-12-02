@@ -106,3 +106,66 @@ class StrictNativeRevisionWindowTests(unittest.TestCase):
         b["clips"].append({"id": "new-sound", "trackId": "sound", "type": "audio",
                           "startTime": 6, "duration": 6})
         self.assertEqual(self.evaluate(a, b)["status"], "unconfirmed")
+
+
+class NativeVisualPreexportIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_source_bound_strict_second_render_rejects_outside_window_text(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.native_render_evidence import REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR
+        from studio_next.test_native_creative_control import FakeSession, ScriptedModel, decision
+        earlier = native_timeline()
+        later = native_timeline()
+        later["clips"].append({"id": "new-model-title", "trackId": "picture",
+                               "type": "text", "startTime": 6, "duration": 6,
+                               "textProperties": {"text": "DO_NOT_EXPOSE_PRIVATE_TEXT"}})
+        session = FakeSession()
+        for name in ("get_project", "get_timeline", "export_timeline"):
+            session.tools.append(SimpleNamespace(
+                name=name, description=name,
+                input_schema={"type": "object", "properties": {
+                    "previewOnly": {"type": "boolean"},
+                    "includeClips": {"type": "boolean"}, "limit": {"type": "integer"},
+                    "range": {"type": "string"}, "startSeconds": {"type": "number"},
+                    "endSeconds": {"type": "number"}}}))
+        async def call(name, arguments):
+            session.calls.append((name, arguments))
+            if name == "get_project":
+                value = {"mcp": {"hasProject": True},
+                         "project": {"currentTimelineId": "source-native", "assetCount": 2},
+                         "currentTimeline": {"id": "source-native", "clipCount": 3},
+                         "assetCount": 2}
+            elif name == "get_timeline":
+                value = later
+            else:
+                raise AssertionError("Native second export must not be dispatched")
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(value))])
+        session.call_tool = call
+        model = ScriptedModel([decision(
+            "invoke", tool="export_timeline",
+            inputs={"previewOnly": False, "range": "custom",
+                    "startSeconds": 0, "endSeconds": 6})])
+        control = NativeCreativeControl(
+            session, model, max_turns=1,
+            host_tool_access={"get_project": "read", "get_timeline": "read",
+                              "export_timeline": "write"},
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("add_text_clip",),
+            host_capture_render_project=lambda *_: ("a" * 64, "b" * 64, "c" * 64))
+        control._post_review_visual_baseline = [json.dumps(earlier)]
+        with patch.object(NativeCreativeControl,
+                          "_source_bound_render_save_current", return_value=True):
+            outcome = await control.run("A/V reviewed second cut")
+        self.assertFalse(any(name == "export_timeline" for name, _ in session.calls))
+        events = [event for event in outcome["events"]
+                  if event.get("validation_keyword") ==
+                  "native_visual_revision_outside_export_window"]
+        self.assertEqual(len(events), 1)
+        self.assertTrue(events[0]["no_native_dispatch"])
+        self.assertEqual(control._last_preflight_feedback[
+            "earliest_added_visual_start"], 6)
+        self.assertTrue(control._last_preflight_feedback[
+            "model_can_choose_granted_edit_or_export_window"])
+        self.assertNotIn("DO_NOT_EXPOSE_PRIVATE_TEXT", str(control._last_preflight_feedback))

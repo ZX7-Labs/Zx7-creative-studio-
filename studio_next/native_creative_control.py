@@ -7,6 +7,8 @@ No operation is inferred from the brief, encoded as a preset, or auto-retried.
 """
 from __future__ import annotations
 
+from .native_revision_window import source_bound_visual_revision_export_state
+
 import asyncio
 import copy
 import base64
@@ -1262,6 +1264,9 @@ class NativeCreativeControl:
         self._native_read_snapshots: dict[str, dict] = {}
         self._placement_observations: dict[str, tuple[str, Any]] = {}
         self._last_acknowledged_native_write: dict | None = None
+        # Bounded in-memory model-selected source READ, never journal raw art.
+        self._post_review_visual_baseline: list[str] | None = None
+        self._last_visual_revision_window_state: dict | None = None
         # Preserve only complete model-selected source IDs across native edits.
         # A host reconciliation is not a model observation.
         self._model_observed_native_source_inventory: dict | None = None
@@ -1387,6 +1392,7 @@ class NativeCreativeControl:
 
     async def _preexport_source_audio_state(self, validators, export_inputs=None):
         inputs = {"includeClips": True, "limit": 1000}
+        self._last_visual_revision_window_state = None
         if (self.host_tool_access is None or self.host_tool_access.get("get_timeline") != "read"
                 or "get_timeline" not in validators or not validators["get_timeline"].is_valid(inputs)):
             return "unconfirmed"
@@ -1395,8 +1401,14 @@ class NativeCreativeControl:
             if not _native_mcp_error_status(result):
                 texts, images, audio = _native_content(result)
                 if not images and not audio:
+                    active = self._trusted_project_active_timeline_id()
+                    if self._post_review_visual_baseline is not None:
+                        self._last_visual_revision_window_state = (
+                            source_bound_visual_revision_export_state(
+                                self._post_review_visual_baseline, texts,
+                                active_timeline_id=active, export_inputs=export_inputs))
                     return _native_source_audio_preexport_state(
-                        texts, active_timeline_id=self._trusted_project_active_timeline_id(),
+                        texts, active_timeline_id=active,
                         export_inputs=export_inputs)
         except (NativeCreativeControlError, ValueError, OSError):
             pass
@@ -3537,6 +3549,30 @@ class NativeCreativeControl:
                                       "schema_location": "native/get_timeline/active_audio_clips",
                                       "no_native_dispatch": True})
                         continue
+                    # Genuine #46937082138 appended text at 6s for a 0..6s
+                    # cut and paid for a byte-identical second render. Reject
+                    # that mechanical impossibility, not the model's artwork.
+                    visual = self._last_visual_revision_window_state or {}
+                    if visual.get("status") == "outside_export_window":
+                        self._last_preflight_feedback = {
+                            "tool": native_name,
+                            "validation_keyword": "native_visual_revision_outside_export_window",
+                            "added_visual_clip_count": visual["added_visual_clip_count"],
+                            "earliest_added_visual_start": visual["earliest_added_visual_start"],
+                            "model_selected_export_end_seconds": visual["export_end_seconds"],
+                            "model_can_choose_granted_edit_or_export_window": True,
+                            "no_host_selected_creative_edit": True,
+                            "no_native_dispatch": True}
+                        self._append({"kind": "model_action_rejected", "turn": turn,
+                                      **timing, "tool": native_name,
+                                      "inputs_sha256": hashlib.sha256(
+                                          _wire(args["inputs"]).encode()).hexdigest(),
+                                      "validation_keyword":
+                                          "native_visual_revision_outside_export_window",
+                                      "schema_location":
+                                          "native/get_timeline/visual_revision_export_window",
+                                      "no_native_dispatch": True})
+                        continue
                 self._last_preflight_feedback = None
                 last_project_creation_preview_digest = None
                 source_preview_only = source_verified_preview_intent(
@@ -4184,6 +4220,23 @@ class NativeCreativeControl:
                     else None)
                 if (self.host_tool_access is not None and
                         self.host_tool_access.get(native_name) == "write"):
+                    if (self._requires_av_review and
+                            self._capture_render_project is not None and
+                            native_name in self.host_content_revision_tools):
+                        if native_name == "add_text_clip":
+                            observed = self._native_read_snapshots.get("get_timeline")
+                            prior_export = self._current_export_evidence()
+                            self._post_review_visual_baseline = (
+                                list(observed["result_texts"])
+                                if observed is not None and
+                                observed.get("source") == "model_selected" and
+                                prior_export["current_verified"] and
+                                type(observed.get("result_texts")) is list
+                                else None)
+                        else:
+                            # Other edits may change the same visible content.
+                            # Never assume a text-only revision by provenance.
+                            self._post_review_visual_baseline = None
                     self._remember_native_write_ack(native_name, texts)
                 elif not images and not audio:
                     self._remember_native_read(native_name, args["inputs"], texts,

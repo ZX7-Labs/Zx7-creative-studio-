@@ -1,0 +1,96 @@
+"""Exact native-before/after clip-window evidence; never a creative planner."""
+from __future__ import annotations
+
+import json
+import math
+
+
+def _unique(pairs):
+    data = {}
+    for key, value in pairs:
+        if key in data:
+            raise ValueError("Duplicate source key")
+        data[key] = value
+    return data
+
+
+def _read(texts, active_id):
+    if (not isinstance(texts, (tuple, list)) or len(texts) != 1 or
+            type(texts[0]) is not str or
+            not 0 < len(texts[0].encode("utf-8")) <= 4_000_000):
+        return None
+    try:
+        body = json.loads(
+            texts[0], object_pairs_hook=_unique,
+            parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+    except (ValueError, RecursionError, UnicodeError, TypeError):
+        return None
+    if (type(body) is not dict or body.get("id") != active_id or
+            body.get("clipLimitApplied") is not False or
+            type(body.get("tracks")) is not list or
+            not 0 < len(body["tracks"]) <= 256 or
+            type(body.get("clips")) is not list or len(body["clips"]) > 1000):
+        return None
+    tracks, clips = {}, {}
+    for item in body["tracks"]:
+        if (type(item) is not dict or type(item.get("id")) is not str or
+                not item["id"] or item["id"] in tracks or
+                item.get("type") not in ("video", "audio")):
+            return None
+        tracks[item["id"]] = item
+    for item in body["clips"]:
+        if (type(item) is not dict or type(item.get("id")) is not str or
+                not item["id"] or item["id"] in clips or
+                item.get("trackId") not in tracks):
+            return None
+        clips[item["id"]] = item
+    return tracks, clips
+
+
+def source_bound_visual_revision_export_state(
+        before_texts, after_texts, *, active_timeline_id, export_inputs):
+    """Warn only if all added native graphics are outside the MODEL export.
+
+    Exactly matching old tracks/clip objects ensures ambiguous creative
+    changes are never assumed invisible. No model text or owner paths leak.
+    A visible candidate is not rendered-pixel or artistic acceptance.
+    """
+    unknown = {"status": "unconfirmed"}
+    if (type(active_timeline_id) is not str or not active_timeline_id or
+            type(export_inputs) is not dict or
+            export_inputs.get("range") != "custom"):
+        return unknown
+    begin, end = export_inputs.get("startSeconds"), export_inputs.get("endSeconds")
+    if (type(begin) not in (int, float) or type(end) not in (int, float) or
+            not math.isfinite(begin) or not math.isfinite(end) or
+            begin < 0 or end <= begin):
+        return unknown
+    before, after = _read(before_texts, active_timeline_id), _read(after_texts, active_timeline_id)
+    if before is None or after is None:
+        return unknown
+    old_tracks, old_clips = before
+    new_tracks, new_clips = after
+    if (old_tracks != new_tracks or not set(old_clips).issubset(new_clips) or
+            any(new_clips[key] != clip for key, clip in old_clips.items())):
+        return unknown
+    added = [clip for key, clip in new_clips.items() if key not in old_clips]
+    if not added:
+        return unknown
+    timing = []
+    for clip in added:
+        if (clip.get("type") not in ("text", "shape") or
+                new_tracks[clip["trackId"]].get("type") != "video"):
+            return unknown
+        at, duration = clip.get("startTime"), clip.get("duration")
+        if (type(at) not in (int, float) or type(duration) not in (int, float) or
+                not math.isfinite(at) or not math.isfinite(duration) or
+                at < 0 or duration <= 0):
+            return unknown
+        timing.append((at, duration))
+    if any(at < end and at + duration > begin for at, duration in timing):
+        return {"status": "visible_candidate", "no_host_selected_creative_edit": True}
+    return {"status": "outside_export_window",
+            "added_visual_clip_count": len(timing),
+            "earliest_added_visual_start": min(at for at, _ in timing),
+            "export_end_seconds": end,
+            "no_host_selected_creative_edit": True}
