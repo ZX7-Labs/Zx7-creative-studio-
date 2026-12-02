@@ -367,6 +367,43 @@ def _field_overlap(first, second):
                for a in first for b in second)
 
 
+def _transition_clip_ids(transition):
+    """Source-pinned Velorn edge and between/legacy clip identities."""
+    if type(transition) is not dict:
+        return ()
+    fields = (("clipId",) if transition.get("kind") == "edge" else
+              ("clipAId", "clipBId"))
+    ids = tuple(transition.get(field) for field in fields)
+    if not all(type(identity) is str and _NATIVE_ID.fullmatch(identity)
+               for identity in ids):
+        return ()
+    return ids
+
+
+def _transition_dependency(transition_key, other, snapshots):
+    # Native clip and track IDs are timeline-local; original asset IDs are
+    # project-wide. Check all three saved versions so reattachment or a
+    # removed endpoint cannot hide a pre-existing edit relationship.
+    timeline = transition_key[1]
+    if other[0] not in ("clip", "track", "asset"):
+        return None
+    if other[0] != "asset" and other[1] != timeline:
+        return None
+    for snapshot in snapshots:
+        transition = snapshot.records.get(transition_key)
+        for clip_id in _transition_clip_ids(transition):
+            if other[0] == "clip" and other[2] == clip_id:
+                return "transition_clip_dependency"
+            clip = snapshot.records.get(("clip", timeline, clip_id))
+            if type(clip) is not dict:
+                continue
+            if other[0] == "track" and clip.get("trackId") == other[2]:
+                return "transition_track_dependency"
+            if other[0] == "asset" and clip.get("assetId") == other[1]:
+                return "transition_asset_dependency"
+    return None
+
+
 def _dependency(left_key, right_key, base, human, ai):
     """Conservative known native associations; an absence is NOT a safe merge."""
     for key, other in ((left_key, right_key), (right_key, left_key)):
@@ -396,6 +433,10 @@ def _dependency(left_key, right_key, base, human, ai):
                 clip = snap.records.get(other)
                 if isinstance(clip, dict) and clip.get("assetId") == key[1]:
                     return "asset_clip_dependency"
+        if key[0] == "transition":
+            relation = _transition_dependency(key, other, (base, human, ai))
+            if relation is not None:
+                return relation
     return None
 
 
