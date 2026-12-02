@@ -95,11 +95,26 @@ class ModelBudgetForensicsTests(unittest.TestCase):
         events=[evt(0,"session_started"),evt(1,"model_finished",turn=0,
                 measured_model_wall_ms=100)]
         evaluation=self.evaluation()
+        pair=[{"export_sha256":"a"*64,"destination_sha256":"c"*64,
+               "timeline_sha256":"e"*64},
+              {"export_sha256":"b"*64,"destination_sha256":"d"*64,
+               "timeline_sha256":"f"*64}]
+        events=[evt(0,"session_started"),
+                evt(1,"native_tool_result",turn=0,
+                    independently_verified_export_sha256="a"*64),
+                evt(2,"native_tool_result",turn=1,
+                    independently_verified_export_sha256="b"*64),
+                evt(3,"model_finished",turn=2,measured_model_wall_ms=100)]
         evaluation.update(status="model_finished_unverified",
                           host_evidence_satisfied=True,
-                          reviewed_native_audiovisual_pair=[{},{}])
+                          reviewed_native_audiovisual_pair=pair)
         r=summarize_trial_decisions(events,evaluation)
         self.assertTrue(r["autonomous_reviewed_pair_accepted"])
         self.assertFalse(r["professional_creative_quality_approved"])
         evaluation["host_evidence_satisfied"]=False
-        self.assertFalse(summarize_trial_decisions(events,evaluation)["autonomous_reviewed_pair_accepted"])
+        self.assertFalse(summarize_trial_decisions(events,evaluation)[
+            "autonomous_reviewed_pair_accepted"])
+        evaluation["host_evidence_satisfied"]=True
+        evaluation["reviewed_native_audiovisual_pair"]=[{},{}]
+        self.assertFalse(summarize_trial_decisions(events,evaluation)[
+            "autonomous_reviewed_pair_accepted"])
