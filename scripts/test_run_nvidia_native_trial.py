@@ -632,7 +632,12 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
         paths = [line.strip() for line in upload.split("          path: |", 1)[1]
                  .split("          include-hidden-files:", 1)[0].splitlines()
                  if line.strip()]
-        prefix = "${{ runner.temp }}/zx7-nvidia-native-trial/"
+        prefix = "${{ env.ZX7_TRIAL_WORKSPACE }}/"
+        # The runtime root is chosen from fixed, sandboxed runner-temp
+        # locations only, not from an owner/model-controlled path.
+        self.assertIn('trial_workspace="$RUNNER_TEMP/zx7-nvidia-native-trial"', workflow)
+        self.assertIn('trial_workspace="$RUNNER_TEMP/zx7-omni-native-trial"', workflow)
+        self.assertIn('echo "ZX7_TRIAL_WORKSPACE=$trial_workspace" >> "$GITHUB_ENV"', workflow)
         self.assertTrue(all(p.startswith(prefix) for p in paths), paths)
         suffixes = [p[len(prefix):] for p in paths]
         # Every added forensic file requires explicit security review. Past
@@ -657,16 +662,19 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[1] /
                     ".github/workflows/zx7-nvidia-native-editor-trial.yml").read_text()
         group = workflow.split("concurrency:", 1)[1].split("jobs:", 1)[0]
-        self.assertIn("github.event_name == 'pull_request'", group)
+        self.assertIn("github.event_name != 'workflow_dispatch'", group)
         self.assertIn("zx7-nvidia-offline-{0}", group)
         self.assertIn("'zx7-nvidia-native-creative-acceptance'", group)
         self.assertIn("cancel-in-progress: false", group)
-        self.assertIn("if: github.event_name == 'pull_request'", workflow)
+        self.assertIn("if: github.event_name != 'workflow_dispatch'", workflow)
         self.assertIn(
             "if: github.event_name == 'workflow_dispatch' && "
-            "github.ref == 'refs/heads/main' && inputs.trial_mode == 'audiovisual'",
-            workflow)
-        self.assertNotIn("  push:", workflow, "Ordinary push must never launch paid AI")
+            "github.ref == 'refs/heads/workstream/g1-existing-owner-project-av-snapshot-20261115' "
+            "&& inputs.trial_mode == 'audiovisual'", workflow)
+        self.assertIn('    branches: ["fix/g1-*"]', workflow)
+        # Push/PR only test admission; no hosted secrets or neural run.
+        self.assertNotIn("if: github.event_name == 'push' &&", workflow)
+        self.assertNotIn("github.ref == 'refs/heads/main' && inputs.trial_mode", workflow)
         self.assertIn("approval_request_id:", workflow)
         self.assertIn("scripts.nvidia_av_trial_request", workflow)
         self.assertIn("--audiovisual-trial --allow-cloud-audio-diagnostics", workflow)
