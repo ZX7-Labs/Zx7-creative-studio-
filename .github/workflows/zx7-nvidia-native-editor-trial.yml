@@ -82,7 +82,7 @@ jobs:
             scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_bounded_history_exposes_revoked_audiovisual_pair_without_reaccepting_it
 
   real-model-native-editor-and-export:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.trial_mode == 'audiovisual'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/workstream/g1-existing-owner-project-av-snapshot-20261115' && inputs.trial_mode == 'audiovisual'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
