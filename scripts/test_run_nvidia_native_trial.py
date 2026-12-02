@@ -1140,7 +1140,7 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             corrupted["staging/original-synthetic-sound.wav"] = b"changed-sound"
             bad, bad_sha = make_bundle("mutated-sound.zip", corrupted)
             with self.assertRaisesRegex(ValueError, "source bytes"):
-                restore_qualified_trial_project(root / "other", bad, bad_sha)
+                restore_qualified_trial_project(workspace, bad, bad_sha)
 
             redirected = dict(entries)
             wrong_ledger = [dict(item) for item in ledger]
