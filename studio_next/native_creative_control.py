@@ -2243,6 +2243,7 @@ class NativeCreativeControl:
             media_rationale_history: dict[tuple, dict] = {}
             delivery_ready_since = None
             previous_turn_ready = False
+            last_project_creation_preview_digest = None
             for turn in range(self.max_turns):
                 # Real Qwen trial #42420526258: 17 searches, an empty
                 # host-confirmed project, no source import, then a rejected
@@ -3166,6 +3167,30 @@ class NativeCreativeControl:
                                       list(invalid.schema_path)[:16])[:512],
                                   "no_native_dispatch": True})
                     continue
+                project_preview_digest = None
+                if (native_name == "create_project" and
+                        args["inputs"].get("previewOnly") is not False):
+                    project_preview_digest = hashlib.sha256(
+                        _wire(args["inputs"]).encode()).hexdigest()
+                    if project_preview_digest == last_project_creation_preview_digest:
+                        # An identical plan provided no new evidence in the
+                        # Omni trial. Leave both a changed preview and an
+                        # explicit, model-selected native commit available.
+                        keyword = "unchanged_project_creation_preview"
+                        self._last_preflight_feedback = {
+                            "tool": native_name,
+                            "validation_keyword": keyword,
+                            "commit_requires_explicit_preview_only": False,
+                            "different_preview_remains_available": True,
+                            "no_native_dispatch": True,
+                        }
+                        self._append({
+                            "kind": "model_action_rejected", "turn": turn, **timing,
+                            "tool": native_name, "inputs_sha256": project_preview_digest,
+                            "validation_keyword": keyword, "schema_location": "",
+                            "no_native_dispatch": True,
+                        })
+                        continue
                 # A stale identity refusal clears the trusted project snapshot.
                 # A later model-chosen JPEG preview cannot be source-bound until
                 # the model obtains a fresh project observation. Refuse BEFORE
@@ -3500,6 +3525,7 @@ class NativeCreativeControl:
                                       "no_native_dispatch": True})
                         continue
                 self._last_preflight_feedback = None
+                last_project_creation_preview_digest = None
                 source_preview_only = source_verified_preview_intent(
                     native_name, args["inputs"], self._host_verified_top_level_previews)
                 self._append({"kind": "native_tool_submitted", "turn": turn,
@@ -3967,6 +3993,8 @@ class NativeCreativeControl:
                                             "description": str(option.get(
                                                 "description", ""))[:256],
                                         }
+                                if project_preview_digest is not None:
+                                    last_project_creation_preview_digest = project_preview_digest
                                 self._last_native_texts = texts
                                 self._last_images, self._last_hashes = [], []
                                 self._last_audio, self._last_audio_evidence = [], None
