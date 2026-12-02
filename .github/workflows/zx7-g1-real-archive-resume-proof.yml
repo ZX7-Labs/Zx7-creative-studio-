@@ -1,0 +1,93 @@
+name: "ZX7 G1 — Real saved native project restore and A/V decode (offline)"
+# Ephemeral diagnostic for one expiring source-only artifact. No model, cost or owner media.
+on:
+  push:
+    branches: ["fix/g1-physical-real-archive-proof-20261202"]
+    paths: [".github/workflows/zx7-g1-real-archive-resume-proof.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original-native-project-physical-proof:
+    if: github.repository == 'ZX7-Labs/Zx7-creative-studio-'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install local-only source and physical decoders
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          python -m pip install --no-cache-dir '.[editor,production]'
+      - name: Fetch only exact genuine Super VL synthetic source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: "15611949199"
+          EXPECTED_SOURCE: "259f2a3ccea0a830b6c30991671193c50e3cecd9"
+          EXPECTED_NAME: "zx7-oneuse-super-vl-source-audio-frontier-av-259f2a3ccea0a830b6c30991671193c50e3cecd9"
+          EXPECTED_SHA: "c7d68d16329ec19dac61ed71c4fa488af8f2ad6238eaa7bd26df4ee31f30bcf2"
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > "$RUNNER_TEMP/zx7-source-metadata.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          meta = json.loads((Path(os.environ['RUNNER_TEMP']) / 'zx7-source-metadata.json').read_text())
+          origin = meta.get('workflow_run')
+          if (meta.get('id') != int(os.environ['ARTIFACT_ID'])
+              or meta.get('name') != os.environ['EXPECTED_NAME']
+              or meta.get('expired') is not False
+              or meta.get('digest') != 'sha256:' + os.environ['EXPECTED_SHA']
+              or type(meta.get('size_in_bytes')) is not int
+              or not 0 < meta['size_in_bytes'] <= 32*1024*1024
+              or type(origin) is not dict
+              or origin.get('id') != 46898585717
+              or origin.get('head_sha') != os.environ['EXPECTED_SOURCE']):
+              raise SystemExit('Refusing expired or mismatched original synthetic artifact')
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/zx7-original-source.zip"
+          printf '%s  %s\n' "$EXPECTED_SHA" "$RUNNER_TEMP/zx7-original-source.zip" | sha256sum -c --status
+      - name: Reopen archived actual model-written project and physically decode original picture/sound
+        env:
+          ARCHIVE: ${{ runner.temp }}/zx7-original-source.zip
+          ROOT: ${{ runner.temp }}/zx7-omni-native-trial
+          EXPECTED_SHA: "c7d68d16329ec19dac61ed71c4fa488af8f2ad6238eaa7bd26df4ee31f30bcf2"
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, math, os, subprocess, wave
+          from array import array
+          from pathlib import Path
+          from scripts.run_nvidia_native_trial import restore_qualified_trial_project, verify_saved_native_trial
+          root = Path(os.environ['ROOT'])
+          selected = restore_qualified_trial_project(root, Path(os.environ['ARCHIVE']), os.environ['EXPECTED_SHA'])
+          proof = verify_saved_native_trial(root, require_audio=True)
+          expected_native_sha = '1eb80a2ce3abac1270ff384c4d14da78bd3515a97634e54ed5e37008042dd25d'
+          assert proof['native_project_sha256'] == expected_native_sha
+          assert hashlib.sha256((selected/'project.comfystudio').read_bytes()).hexdigest() == expected_native_sha
+          assert proof['verified_source_backed_video_clips'] == 1
+          assert proof['verified_source_backed_audio_clips'] == 1
+          picture = root / 'staging/original-neutral-gradient.mp4'
+          audio = root / 'staging/original-synthetic-sound.wav'
+          for path in (picture, audio):
+              subprocess.run(['ffmpeg','-nostdin','-v','error','-xerror','-i',str(path),'-f','null','-'],
+                             check=True, timeout=45)
+          info = subprocess.run(['ffprobe','-v','error','-show_entries',
+                                 'stream=codec_name,width,height,avg_frame_rate:format=duration',
+                                 '-of','json',str(picture)],check=True,capture_output=True,text=True,timeout=30)
+          values = json.loads(info.stdout)
+          video, = values['streams']
+          assert (video['codec_name'],video['width'],video['height'],video['avg_frame_rate']) == ('h264',640,360,'24/1')
+          assert abs(float(values['format']['duration'])-6) < 0.01
+          with wave.open(str(audio),'rb') as wav:
+              assert (wav.getframerate(),wav.getnchannels(),wav.getsampwidth(),wav.getnframes()) == (48000,1,2,288000)
+              samples = array('h',wav.readframes(wav.getnframes()))
+          assert math.sqrt(sum(x*x for x in samples)/len(samples))/32768 > 0.005
+          print('PASS: exact source SHA, native project and video/audio clip identity; decoded 6s H264 and audible 48k PCM. No model run; no first export.')
+          PY
