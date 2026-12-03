@@ -477,6 +477,13 @@ def audit_native_journal(events, *, host_tool_access, expected_required_evidence
                     type(duration) not in (int, float) or
                     not math.isfinite(duration) or duration < 0):
                 raise NativeJournalError("Model inference failure has invalid terminal evidence")
+            # Keep prior immutable journals compatible: older terminal events
+            # have no code. New code-bearing events must use the finite
+            # provider protocol enumeration, never arbitrary model text.
+            if ("reason_code" in event and
+                    (type(event["reason_code"]) is not str or
+                     event["reason_code"] not in MODEL_OUTPUT_REJECTION_CODES)):
+                raise NativeJournalError("Invalid terminal model rejection category")
             terminal = kind
             finished = True
             continue

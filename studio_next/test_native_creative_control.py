@@ -7290,11 +7290,13 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                 raise OSError("Model server died; not a generated JSON error")
         session = FakeSession()
         model = NonProtocolFailure([])
+        control = NativeCreativeControl(session, model, max_turns=5)
         with self.assertRaisesRegex(OSError, "Model server died"):
-            await NativeCreativeControl(session, model, max_turns=5).run(
-                "A network error cannot be edited into a model action")
+            await control.run("A network error cannot be edited into a model action")
         self.assertEqual(len(model.observed), 1)
         self.assertEqual(session.calls, [])
+        self.assertEqual(control.events[-1]["error_type"], "OSError")
+        self.assertNotIn("reason_code", control.events[-1])
 
 
     async def test_native_preview_requires_independent_model_commit_and_exposes_exact_host_field(self):

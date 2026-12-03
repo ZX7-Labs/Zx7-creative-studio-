@@ -3005,6 +3005,7 @@ class NativeCreativeControl:
                     self._append({"kind": "model_decision_failed", "turn": turn,
                                   "measured_model_wall_ms": failed_ms,
                                   "error_type": type(exc).__name__,
+                                  "reason_code": exc.code,
                                   "no_automatic_retry": True,
                                   "creative_quality_independently_approved": False})
                     raise
