@@ -7497,7 +7497,7 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
         session = FakeSession()
         grants = {tool.name: ("write" if tool.name == "update_text_clip" else "read")
                   for tool in session.tools}
-        decisions = [decision("search", query=f"no_such_native_tool_{n}", limit=8)
+        decisions = [decision("search", query=f"zzzxynonexistenttoken{n}", limit=8)
                      for n in range(12)]
         decisions.append(decision("finish", summary="Search diagnostics only"))
         model = ScriptedModel(decisions)
@@ -7505,9 +7505,9 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                                         catalog_mode="indexed", host_tool_access=grants)
         outcome = await control.run("Explore only granted native capabilities")
         self.assertEqual(outcome["status"], "model_finished_unverified")
-        self.assertLessEqual(len(control._empty_catalog_query_counts), 8)
+        self.assertEqual(len(control._empty_catalog_query_counts), 8)
         self.assertEqual(session.calls, [])
-        self.assertFalse(any("no_such_native_tool_" in json.dumps(event)
+        self.assertFalse(any("zzzxynonexistenttoken" in json.dumps(event)
                              for event in outcome["events"]))
 
     async def test_intervening_model_describe_ends_identical_metadata_search_streak(self):
