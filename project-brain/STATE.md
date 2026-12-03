@@ -16,7 +16,7 @@ The original A–L architecture, 478 recovered Git refs, original media custody,
 
 ## 3 December — current G1 execution handoff
 
-Canonical [draft #356](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/356) at exact observed f5ff4a29031a71c4996f018114304c5b8fe3126b (refresh live HEAD before any write); default main 900a321cc26c952a624287c549abf27b495cf49a untouched and not product-released.
+Canonical [draft #356](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/356) last observed at 46ccc794404f8964fd4d9c1571da9455ec748052 before this method-only change (refresh live HEAD before any write); default main 900a321cc26c952a624287c549abf27b495cf49a untouched and not product-released.
 
 - Integrated [#403](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/403): corrected previous `too_large: STATE.md` CI, [GREEN](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47032892333). Integrated [#404](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/404): source-verified missing clip identity recovery without unauthorized native RPC; [4/4 source](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47033236852), [2/2 installed](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47033230340) and [3/3 offline Omni](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47033237003) success. Integrated [#401](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/401): pinned synthetic saved project `resume_revision` path, source/physical/installed CI pass. These are scoped engineering completions, NOT model-artistic acceptance.
 - Genuine [Super VL synthetic resumed trial #46954064089](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46954064089) FAILED: one saved original video+audio and one physically verified audible 6-second H264/AAC export; zero accepted model-reviewed second cut. 36 decisions, 15 metadata searches, 1,102,946ms model vs 1,735ms native; two truncated decisions and terminal `LocalModelOutputError`. [Artifact](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46954064089/artifacts/15647129404) expires 9 Dec 2026. Host safety rejections were correct.
@@ -25,8 +25,12 @@ Canonical [draft #356](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/356
 - Previous full 1–2 Dec integration checks, history and lessons are [immutable at this exact old STATE](https://github.com/ZX7-Labs/Zx7-creative-studio-/blob/f2716717740196299044b8cbf5e09cecb7c0698e/project-brain/STATE.md), [evidence](EVIDENCE/INDEX.md), [failure register](EVIDENCE/FAILURE_REGISTER.md) and [typed ledger](EXECUTION_LEDGER.json). Two obsolete root-level dated ledger objects archived with exact old source; no historical evidence discarded.
 - Complete professional A–L 0/12, actual semantic picture/sound, independent creative decision/revision, human coedit, release/security/rights and G2–G4 remain unaccepted. No main merge or branch deletion.
 
+## 3 December — method correction (no creative acceptance)
+
+[Measured comparative review](EVIDENCE/2026-12-03-EXECUTION-PATTERN-REVIEW.md) establishes provider/search latency in real #46954064089 and repeated context/CI/WIP failure patterns, **not** a quantified total speedup. Live [AGENTS](../AGENTS.md) now has one execution handoff rule; [working agreement](../docs/continuity/WORKING_AGREEMENT.md) defines layer diagnosis, WIP, model preflight, stop rules and outcome-based measurement. Historic instructions/negative tests remain Git-recoverable. [#407](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/407) already integrated after exact brain integrity PASS. **Next:** offline source-specific model-visible current clip/timed A/V review capability before any authorized one-use genuine revised-export trial; A–L 0/12 OPEN.
+
 ## Update protocol
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=e48a6cb80bf18e953629bc44d00aed972d41e0e3` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=855555c5bf7dfa07d28f51c56f018b4bca78aea0` (Git content ID, not security attestation).

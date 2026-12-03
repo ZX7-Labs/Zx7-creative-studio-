@@ -1,11 +1,11 @@
-# Fresh-session resume
+# Optional fresh-session template — not required
 
-Owner shorthand: **Continue ZX7**.
+The owner can simply say **Continue** or **Continue ZX7**. Do not require copying a prompt, restating standards or manually providing the current SHA. Live [AGENTS](../../AGENTS.md) and [STATE](../../project-brain/STATE.md) have authority.
+
+For users who want a copyable prompt only:
 
 ```text
-Continue ZX7-Labs/Zx7-creative-studio- from the live head of draft PR #356 (canonical workstream), not stale main. Read AGENTS.md, BRIEF, STATE and relevant ledger/blueprint sections. Verify live refs and evidence; execute the highest-value unblocked acceptance dependency using outcome-first engineering, without repeating completed work. Preserve A–L, native foundations, consent and negative evidence; update STATE + ledger atomically. Do not restart planning, infer professional acceptance from CI or bypass authorization. Report actual blockers and verified outcomes.
+Continue ZX7 Creative Studio from the verified live canonical branch and STATE. Recover BRIEF, exact current source and relevant ledger/evidence. Solve the highest-value unblocked acceptance dependency with a falsifiable test, minimal correct production change and full required verification. No redoing finished work, no model-artistic hardcoding, no private egress or unsupported success. Update the existing canonical checkpoint, not another status file.
 ```
 
-For the acceptance dependency identified in STATE, consult the relevant evidence and closure criteria in the [28 November independent product audit](../../project-brain/EVIDENCE/2026-11-28-INDEPENDENT-PRODUCT-AUDIT.md).
-
-If the canonical workstream changes, follow the latest verified STATE/owner direction rather than this historical PR identifier.
+Full professional A–L acceptance, local-first runtime and native rights/security obligations remain unchanged.
