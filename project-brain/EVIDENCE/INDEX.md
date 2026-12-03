@@ -1,5 +1,10 @@
 # ZX7 evidence — retrieval index
 
+## 3 December 2026 — owner execution strategy root-cause review
+
+[Comparison, measured latency and failure-mode corrections](2026-12-03-EXECUTION-PATTERN-REVIEW.md) review real Super VL #46954064089 (15 searches/415,672.452ms, 1,735.163ms native MCP, no accepted second A/V cut), source vs real-model acceptance, PR/CI WIP and redundant dated instructions. [AGENTS](../../AGENTS.md) and [working agreement](../../docs/continuity/WORKING_AGREEMENT.md) replace duplicate/superseded operational instructions; old exact files and all negative evidence remain immutable. No measured whole-project speedup, no new paid run, A–L 0/12 OPEN.
+
+
 ## 3 December 2026 — finite terminal model error RED→GREEN and canonical integration
 
 Exact [PR #405](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/405) test-only [RED workflow #47034195592](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47034195592) ran 392 native-control tests with 1 intended targeted error: terminal model_decision_failed event had no reason_code (KeyError). Code correction 026f9c5e stored only the validated LocalModelOutputError.code and independently validated it against MODEL_OUTPUT_REJECTION_CODES, rejecting unknown/model-authored content while accepting historical code-less journal receipts. [GREEN source #47035231329](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47035231329) 4/4 (named test PASS); [installed native #47035222233](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47035222233) 2/2; [offline Omni #47035231353](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47035231353) 3/3. Canonical merge [f5ff4a29](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/f5ff4a29031a71c4996f018114304c5b8fe3126b). Non-protocol OSError has no model reason_code. No new model inference or widening of grants.
