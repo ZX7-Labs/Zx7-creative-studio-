@@ -46,7 +46,7 @@ def validate_av_trial_request(path: Path, *, dispatch_request_id: str, qualifica
     omni = type(value) is dict and value.get("model_id") == NVIDIA_OMNI_AUDIO_MODEL_ID
     fields = _FIELDS | {"cloud_synthetic_wav_allowed"} if omni else _FIELDS
     if resume_bundle_sha256 is not None:
-        if (not qualification or omni or not isinstance(resume_bundle_sha256, str) or
+        if (omni or not isinstance(resume_bundle_sha256, str) or
                 not re.fullmatch(r"[a-f0-9]{64}", resume_bundle_sha256) or
                 not isinstance(value, dict) or value.get("resume_bundle_sha256") != resume_bundle_sha256):
             raise SmokeRequestError("Resume requires the exact admitted Super VL synthetic bundle SHA")
@@ -79,10 +79,10 @@ def validate_workflow_av_trial_request(path: Path, *, dispatch_request_id: str,
     model credential exposure. This is admission, not one-time cryptographic proof.
     """
     if (type(trial_profile) is not str or
-            trial_profile not in ("revision", "first_export", "resume_first_export") or
+            trial_profile not in ("revision", "first_export", "resume_first_export", "resume_revision") or
             type(resume_artifact_id) is not str or type(resume_bundle_sha256) is not str):
         raise SmokeRequestError("Invalid manual audiovisual trial profile")
-    resume = trial_profile == "resume_first_export"
+    resume = trial_profile in ("resume_first_export", "resume_revision")
     if resume:
         if (not re.fullmatch(r"[1-9][0-9]{0,19}", resume_artifact_id)
                 or not re.fullmatch(r"[a-f0-9]{64}", resume_bundle_sha256)):
@@ -91,7 +91,7 @@ def validate_workflow_av_trial_request(path: Path, *, dispatch_request_id: str,
         raise SmokeRequestError("Non-resume trial must not admit a source archive")
     return validate_av_trial_request(
         path, dispatch_request_id=dispatch_request_id,
-        qualification=trial_profile != "revision",
+        qualification=trial_profile in ("first_export", "resume_first_export"),
         resume_bundle_sha256=resume_bundle_sha256 if resume else None)
 
 
@@ -103,7 +103,7 @@ def main(argv=None):
     parser.add_argument("--dispatch-request-id", required=True)
     parser.add_argument("--qualification", action="store_true")
     parser.add_argument("--resume-bundle-sha256")
-    parser.add_argument("--trial-profile", choices=("revision", "first_export", "resume_first_export"))
+    parser.add_argument("--trial-profile", choices=("revision", "first_export", "resume_first_export", "resume_revision"))
     parser.add_argument("--resume-artifact-id", default="")
     args = parser.parse_args(argv)
     if args.trial_profile is None:

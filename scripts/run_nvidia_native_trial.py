@@ -850,9 +850,11 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
     if type(qualification) is not bool or (qualification and audiovisual is not True):
         raise ValueError("Bounded qualification requires the synthetic audiovisual path")
     resume = resume_bundle is not None
-    if (resume != (resume_bundle_sha256 is not None)
-            or (resume and (not qualification or model_id != _ALLOWED_MODEL))):
-        raise ValueError("Resume requires an exact bundle SHA and the pinned capped Super VL trial")
+    if (resume != (resume_bundle_sha256 is not None) or
+            (resume and (audiovisual is not True or model_id != _ALLOWED_MODEL or
+                         not isinstance(resume_bundle_sha256, str) or
+                         not re.fullmatch(r"[a-f0-9]{64}", resume_bundle_sha256)))):
+        raise ValueError("Resume requires an exact bundle SHA and the pinned Super VL audiovisual trial")
     turn_cap = _QUALIFICATION_MAX_TURNS if qualification else _TRIAL_MAX_TURNS
     if type(indexed_catalog) is not bool or (indexed_catalog and not audiovisual):
         raise ValueError("Explicit indexed catalog requires a synthetic audiovisual trial")
@@ -882,9 +884,14 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         (workspace / "brief.txt").write_text(
             "Continue the opened native project. Inspect its existing staged picture and "
             "sound on the active timeline. Preserve both originals and independently choose "
-            "the next native operation. Establish one saved, independently verified audible "
-            "export before considering any editorial revision. " +
-            synthetic_trial_delivery_requirement(max_seconds=_TRIAL_MAX_SECONDS) +
+            "the next native operation. " + (
+                "Establish one saved, independently verified audible export before considering "
+                "any editorial revision. " if qualification else
+                "Deliver two distinct saved and independently verified audible cuts. Review the "
+                "first cut's actual timed picture and sound evidence before choosing a creative "
+                "revision. Then review the revised cut and verify that the chosen change is "
+                "present in the delivered export. "
+            ) + synthetic_trial_delivery_requirement(max_seconds=_TRIAL_MAX_SECONDS) +
             f" Authorized output root: {roots['outputs']}.", encoding="utf-8")
     elif qualification:
         with (workspace / "brief.txt").open("a", encoding="utf-8") as brief:
