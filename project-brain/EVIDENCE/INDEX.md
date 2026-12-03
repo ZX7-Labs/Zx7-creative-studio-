@@ -1,5 +1,13 @@
 # ZX7 evidence — retrieval index
 
+## 3 December 2026 — verified G1 code merges and bounded memory capacity
+
+[#403](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/403) previously failed [STATE size CI](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47007539124), passed [exact GREEN](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47032892333), merged ea63cfb8550d8cc4bc0ca10e73776c2cf779dde7. [#404](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/404) safely exposes existing granted fresh clip/asset inventory after native_reference_not_in_live_inventory, [4/4 source](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47033236852), [2/2 installed](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47033230340), [3/3 offline Omni](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47033237003); merged 35e9aa503edb8be2a31f34a1674be12197241b37. No auto edit, new grant or model inference. Initial isolated test-only CI was cancelled on subsequent commit and must not be reported as observed RED.
+
+[#401](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/401) source-locked `resume_revision` admitted synthetic A/V path merged f2716717740196299044b8cbf5e09cecb7c0698e after source/physical/installed tests, but genuine [run #46954064089](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46954064089) failed acceptance. [#405](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/405) finite model terminal failure reason is a separate still-open test-first task; do not claim neural or professional completion.
+
+Canonical STATE was within 94 bytes of 14KB and typed ledger within 163 bytes of 80KB. Historical dated ledger keys now indexed to byte-identical [immutable prior source](https://github.com/ZX7-Labs/Zx7-creative-studio-/blob/f2716717740196299044b8cbf5e09cecb7c0698e/project-brain/EXECUTION_LEDGER.json) instead of expanded in the current active ledger. No acceptance status, A-L scope, genuine failure, rights or security proof silently removed. Verify this documentation branch's own exact project-brain CI before integrating.
+
 [Greeting Response — durable engineering method](2026-12-03-GREETING-RESPONSE-ENGINEERING-METHOD.md) records the owner’s time, continuity and parallel-work requirements and the verified engineering sequence.
 
 ## 3 December 2026 — latest G1 Super VL resumed revision failure
