@@ -4573,6 +4573,75 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                     host_tool_access=grants, host_pre_dispatch_rejections=True
                     )["journal_chain_structurally_valid"])
 
+    async def test_rejected_nonexistent_clip_reference_exposes_fresh_granted_inventory(self):
+        """Real Super VL turn 29: unknown clip ID must not strand indexed recovery."""
+        from studio_next.body_editor_client import HOST_PRE_DISPATCH_META, native_input_digest
+        from studio_next.native_creative_audit import audit_native_journal
+
+        class ClipReferenceSession(FakeSession):
+            def __init__(self):
+                super().__init__()
+                self.tools = [
+                    SimpleNamespace(name="get_timeline", description="Inspect live clips",
+                        input_schema={"type": "object", "properties": {
+                            "includeClips": {"type": "boolean"}}}),
+                    SimpleNamespace(name="get_assets", description="Inspect live assets",
+                        input_schema={"type": "object", "properties": {
+                            "limit": {"type": "integer"}}}),
+                    SimpleNamespace(name="set_clip_audio", description="Edit existing clip audio",
+                        input_schema={"type": "object", "properties": {
+                            "clipId": {"type": "string"}}}),
+                ]
+
+            async def call_tool(self, name, inputs):
+                self.calls.append((name, inputs))
+                if name == "set_clip_audio":
+                    return SimpleNamespace(is_error=True, meta={
+                        HOST_PRE_DISPATCH_META: {
+                            "version": 1, "tool": name,
+                            "inputs_sha256": native_input_digest(inputs),
+                            "code": "native_reference_not_in_live_inventory",
+                        }}, content=[SimpleNamespace(
+                            type="text", text="No native write dispatched")])
+                if name == "get_timeline":
+                    return SimpleNamespace(is_error=False, content=[SimpleNamespace(
+                        type="text", text=json.dumps({
+                            "id": "native-timeline", "clipLimitApplied": False,
+                            "tracks": [{"id": "audio-track", "type": "audio"}],
+                            "clips": [{"id": "real-audio-clip", "trackId": "audio-track"}],
+                        }))])
+                raise AssertionError("No unselected native read may run: " + name)
+
+        session = ClipReferenceSession()
+        model = ScriptedModel([
+            decision("search", query="get_timeline", limit=1),
+            decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+            decision("search", query="set_clip_audio", limit=1),
+            decision("invoke", tool="set_clip_audio", inputs={"clipId": "invented-clip"}),
+            decision("finish", summary="Reject mistaken identity without modifying timeline"),
+        ])
+        model.requires_native_function_contracts = True
+        grants = {"get_timeline": "read", "get_assets": "read",
+                  "set_clip_audio": "write"}
+        result = await NativeCreativeControl(session, model,
+            max_turns=5, catalog_mode="indexed", host_tool_access=grants,
+            host_pre_dispatch_rejections=True).run("Inspect original audio and revise")
+        after = model.observed[4]
+        self.assertEqual(after["last_rejected_native_action_feedback"]["rejection_code"],
+                         "native_reference_not_in_live_inventory")
+        self.assertTrue({"get_timeline", "get_assets"}.issubset(
+            after["selectable_native_tools"]))
+        self.assertTrue({"get_timeline", "get_assets"}.issubset({
+            tool["name"] for tool in after["host_native_tool_contracts"]}))
+        self.assertNotIn("get_timeline", [
+            snapshot["tool"] for snapshot in after["native_read_snapshot_cache"]])
+        self.assertEqual(session.calls, [
+            ("get_timeline", {"includeClips": True}),
+            ("set_clip_audio", {"clipId": "invented-clip"})])
+        self.assertTrue(audit_native_journal(result["events"],
+            host_tool_access=grants, host_pre_dispatch_rejections=True
+            )["journal_chain_structurally_valid"])
+
     async def test_confirmed_placement_refusal_refreshes_observations_and_offers_reads(self):
         """A denied placement must not keep advertising a stale source inventory."""
         from studio_next.body_editor_client import HOST_PRE_DISPATCH_META, native_input_digest

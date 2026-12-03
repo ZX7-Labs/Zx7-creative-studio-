@@ -2525,7 +2525,8 @@ class NativeCreativeControl:
                     "native_export_delivery_audio_disabled")
                 if (self.catalog_mode == "indexed" and
                         (missing_audio_recovery or feedback.get("rejection_code") in
-                         {"placement_plan_unconfirmed", "native_identity_model_observation_stale",
+                         {"placement_plan_unconfirmed", "native_reference_not_in_live_inventory",
+                          "native_identity_model_observation_stale",
                           "native_identity_model_observation_required"})):
                     recovery = [name for name, inputs in (
                         ("get_project", {}),
@@ -3692,7 +3693,8 @@ class NativeCreativeControl:
                                 "project_state_unknown": True,
                                 "must_inspect_native_project": True,
                             }
-                        if code == "placement_plan_unconfirmed":
+                        if code in ("placement_plan_unconfirmed",
+                                    "native_reference_not_in_live_inventory"):
                             # Preserve the immutable journal and last write ACK,
                             # not potentially stale source-selection hints.
                             self._placement_observations.clear()
