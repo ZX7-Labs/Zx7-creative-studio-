@@ -101,12 +101,31 @@ jobs:
           cd "$ZX7_EDITORIAL_EDITOR"
           bash "$GITHUB_WORKSPACE/engines/velorn/install-ci-dependencies.sh" supported-electron
           npm run build
-          test -s dist/index.html
+          # Fail closed with a bounded classification, not an anonymous exit 1.
+          if ! test -s dist/index.html; then
+            echo "::error title=Native editorial build::Missing nonempty dist/index.html"
+            exit 1
+          fi
           helper="$PWD/node_modules/electron/dist/chrome-sandbox"
-          test -f "$helper"
+          if ! test -f "$helper"; then
+            echo "::error title=Native editorial Electron::Pinned chrome-sandbox helper missing"
+            exit 1
+          fi
           sudo chown root:root "$helper"
           sudo chmod 4755 "$helper"
-          test "$(xvfb-run -a node_modules/electron/dist/electron --version)" = "v45.2.3"
+          if ! test -u "$helper"; then
+            echo "::error title=Native editorial Electron::chrome-sandbox SUID bit not set"
+            exit 1
+          fi
+          electron_version=""
+          if ! electron_version="$(xvfb-run -a node_modules/electron/dist/electron --version)"; then
+            echo "::error title=Native editorial Electron::Pinned Electron failed to launch under Xvfb"
+            exit 1
+          fi
+          if test "$electron_version" != "v45.2.3"; then
+            echo "::error title=Native editorial Electron::Electron version mismatch (expected v45.2.3)"
+            exit 1
+          fi
       - name: Real GUI/AI editorial coedit, original A/V, process SIGKILL and native crash recovery
         run: |
           python -u engines/velorn/mcp-e2e.py \
