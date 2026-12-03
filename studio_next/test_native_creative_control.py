@@ -7263,12 +7263,18 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(model.observed), 3)
             self.assertEqual(session.calls, [])
             events = read_native_journal(receipt)
+            self.assertEqual(events[-1]["error_type"], "LocalModelOutputError")
+            self.assertEqual(events[-1]["reason_code"], "duplicate_json_field")
             self.assertEqual([e["kind"] for e in events][1:], [
                 "model_protocol_response_rejected",
                 "model_protocol_response_rejected",
                 "model_decision_failed"])
             self.assertTrue(audit_native_journal(
                 events, host_tool_access=grants)["journal_chain_structurally_valid"])
+            forged_terminal = json.loads(json.dumps(events))
+            forged_terminal[-1]["reason_code"] = "untrusted-model-content-or-path"
+            with self.assertRaises(NativeJournalError):
+                audit_native_journal(forged_terminal, host_tool_access=grants)
             for change in ({"reason_code": "invented"},
                            {"no_native_dispatch": False},
                            {"remaining_model_output_corrections": 8}):
