@@ -7470,7 +7470,8 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             decision("search", query="unmatchableword", limit=3),
             decision("search", query="edit text", limit=3),
             decision("describe", tool="update_text_clip"),
-            decision("search", query="unmatchableword", limit=3),
+            # Zero physical catalog candidates stay zero across search limits.
+            decision("search", query="unmatchableword", limit=6),
             decision("finish", summary="Only real metadata was inspected"),
         ])
         result = await NativeCreativeControl(
@@ -7491,6 +7492,23 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("unmatchableword", json.dumps(result["events"]))
         self.assertTrue(audit_native_journal(
             result["events"], host_tool_access=grants)["journal_chain_structurally_valid"])
+
+    async def test_zero_candidate_search_history_is_bounded_and_never_grants_tools(self):
+        session = FakeSession()
+        grants = {tool.name: ("write" if tool.name == "update_text_clip" else "read")
+                  for tool in session.tools}
+        decisions = [decision("search", query=f"no_such_native_tool_{n}", limit=8)
+                     for n in range(12)]
+        decisions.append(decision("finish", summary="Search diagnostics only"))
+        model = ScriptedModel(decisions)
+        control = NativeCreativeControl(session, model, max_turns=len(decisions),
+                                        catalog_mode="indexed", host_tool_access=grants)
+        outcome = await control.run("Explore only granted native capabilities")
+        self.assertEqual(outcome["status"], "model_finished_unverified")
+        self.assertLessEqual(len(control._empty_catalog_query_counts), 8)
+        self.assertEqual(session.calls, [])
+        self.assertFalse(any("no_such_native_tool_" in json.dumps(event)
+                             for event in outcome["events"]))
 
     async def test_intervening_model_describe_ends_identical_metadata_search_streak(self):
         session = FakeSession()

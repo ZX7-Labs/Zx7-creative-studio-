@@ -1289,6 +1289,10 @@ class NativeCreativeControl:
         self._last_search_result = None
         # At most max_turns (128) exact query identities per metadata streak.
         self._search_streak_counts: dict[tuple[str, int, str], int] = {}
+        # Zero-candidate queries remain empty for a fixed source-locked
+        # catalog even after unrelated model actions. Keep only SHA identities,
+        # never model text, and bound memory independently of session turns.
+        self._empty_catalog_query_counts: dict[tuple[str, str], int] = {}
         self._selectable_tools: list[str] = []
         # On a tied lexical search, show a bounded *inspectable-only*
         # set of actual host grants. A model must explicitly describe
@@ -3120,6 +3124,28 @@ class NativeCreativeControl:
                     self._search_streak_counts[signature] = repetitions + 1
                     self._last_search_result = self._capabilities.search(
                         args["query"], limit=args.get("limit", 6))
+                    # A genuine Super VL run repeated an identical query
+                    # with zero catalog candidates across native reads/edits.
+                    # The ordinary metadata streak deliberately resets after
+                    # non-search actions; retain only this mathematically
+                    # stable empty result across those turns. A result that
+                    # requires refinement or has any candidate is NOT empty.
+                    if (self._last_search_result.get("candidates_examined") == 0 and
+                            self._last_search_result.get("matches") == [] and
+                            self._last_search_result.get("requires_refinement") is False):
+                        key = (hashlib.sha256(args["query"].encode("utf-8")).hexdigest(),
+                               self._capabilities.revision)
+                        prior = self._empty_catalog_query_counts.get(key, 0)
+                        if prior:
+                            self._last_search_result["same_empty_catalog_query_seen_earlier"] = True
+                            self._last_search_result["earlier_empty_catalog_query_count"] = min(
+                                prior, 100)
+                            self._last_search_result["no_new_granted_tools_from_same_query"] = True
+                        if key not in self._empty_catalog_query_counts and len(
+                                self._empty_catalog_query_counts) >= 8:
+                            self._empty_catalog_query_counts.pop(
+                                next(iter(self._empty_catalog_query_counts)))
+                        self._empty_catalog_query_counts[key] = min(prior + 1, 101)
                     if repetitions:
                         self._last_search_result["same_metadata_query_without_new_evidence"] = True
                         self._last_search_result["identical_query_repeat_count"] = min(
