@@ -7263,12 +7263,18 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(model.observed), 3)
             self.assertEqual(session.calls, [])
             events = read_native_journal(receipt)
+            self.assertEqual(events[-1]["error_type"], "LocalModelOutputError")
+            self.assertEqual(events[-1]["reason_code"], "duplicate_json_field")
             self.assertEqual([e["kind"] for e in events][1:], [
                 "model_protocol_response_rejected",
                 "model_protocol_response_rejected",
                 "model_decision_failed"])
             self.assertTrue(audit_native_journal(
                 events, host_tool_access=grants)["journal_chain_structurally_valid"])
+            forged_terminal = json.loads(json.dumps(events))
+            forged_terminal[-1]["reason_code"] = "untrusted-model-content-or-path"
+            with self.assertRaises(NativeJournalError):
+                audit_native_journal(forged_terminal, host_tool_access=grants)
             for change in ({"reason_code": "invented"},
                            {"no_native_dispatch": False},
                            {"remaining_model_output_corrections": 8}):
@@ -7284,11 +7290,13 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                 raise OSError("Model server died; not a generated JSON error")
         session = FakeSession()
         model = NonProtocolFailure([])
+        control = NativeCreativeControl(session, model, max_turns=5)
         with self.assertRaisesRegex(OSError, "Model server died"):
-            await NativeCreativeControl(session, model, max_turns=5).run(
-                "A network error cannot be edited into a model action")
+            await control.run("A network error cannot be edited into a model action")
         self.assertEqual(len(model.observed), 1)
         self.assertEqual(session.calls, [])
+        self.assertEqual(control.events[-1]["error_type"], "OSError")
+        self.assertNotIn("reason_code", control.events[-1])
 
 
     async def test_native_preview_requires_independent_model_commit_and_exposes_exact_host_field(self):
