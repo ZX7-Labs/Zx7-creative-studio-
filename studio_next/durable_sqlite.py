@@ -7,6 +7,7 @@ https://www.sqlite.org/wal.html#the_wal_reset_bug
 from __future__ import annotations
 
 import sqlite3
+import time
 
 
 class _ClosingConnection(sqlite3.Connection):
@@ -33,10 +34,30 @@ def connect_durable_database(path):
         database.execute("PRAGMA busy_timeout=30000")
         # No write-buffer admission gap: acknowledged job/checkpoint data
         # uses FULL synchronization on every production connection.
-        mode = "WAL" if _safe_wal(sqlite3.sqlite_version_info) else "DELETE"
-        actual = database.execute("PRAGMA journal_mode=" + mode).fetchone()[0]
-        if actual.lower() != mode.lower():
-            raise RuntimeError("Studio database could not enable durable journal policy")
+        mode = "wal" if _safe_wal(sqlite3.sqlite_version_info) else "delete"
+        # Switching journal modes can return SQLITE_BUSY immediately
+        # even with a busy handler. Another opener may finish the switch
+        # first, so read the actual mode again before any retry.
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                actual = database.execute("PRAGMA journal_mode").fetchone()[0]
+                if actual.lower() != mode:
+                    actual = database.execute("PRAGMA journal_mode=" + mode).fetchone()[0]
+                if actual.lower() != mode:
+                    raise RuntimeError("Studio database could not enable durable journal policy")
+                break
+            except sqlite3.OperationalError as error:
+                remaining = deadline - time.monotonic()
+                if ((getattr(error, "sqlite_errorcode", 0) & 0xFF) != sqlite3.SQLITE_BUSY
+                        or remaining <= 0):
+                    raise
+                time.sleep(min(0.01, remaining))
+                remaining_ms = int((deadline - time.monotonic()) * 1000)
+                if remaining_ms <= 0:
+                    raise
+                database.execute(f"PRAGMA busy_timeout={remaining_ms}")
+        database.execute("PRAGMA busy_timeout=30000")
         database.execute("PRAGMA synchronous=FULL")
         return database
     except BaseException:

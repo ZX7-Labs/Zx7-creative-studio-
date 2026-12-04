@@ -1,0 +1,100 @@
+name: ZX7 G1 — Actual Neural Turn-Budget Forensics (Offline)
+on:
+  push:
+    branches: ["fix/g1-model-turn-budget-*"]
+    paths:
+      - ".github/workflows/zx7-g1-turn-forensics.yml"
+      - "scripts/native_trial_turn_budget.py"
+      - "scripts/test_native_trial_turn_budget.py"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline-forensics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Prove no raw prompt, path, secrets or false green verdict
+        run: |
+          set -euo pipefail
+          test -z "${NVIDIA_API_KEY:-}"
+          python -m pip install --no-cache-dir '.[editor,production]'
+          python -m unittest scripts.test_native_trial_turn_budget -v
+  exact-source-model-diagnostics:
+    needs: offline-forensics
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install trusted strict source journal reader
+        run: python -m pip install --no-cache-dir '.[editor,production]'
+      - name: Fetch exact original 20-decision synthetic-only trial ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -z "${NVIDIA_API_KEY:-}"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15637901234" > "$RUNNER_TEMP/model-metadata.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          item=json.loads((Path(os.environ["RUNNER_TEMP"]) / "model-metadata.json").read_text())
+          if (item.get("id") != 15637901234 or item.get("expired") is not False or
+                  item.get("name") != "zx7-oneuse-super-vl-source-audio-frontier-av-725e404a1fed5fd42f2e85059a6a03d3cd5e6d53" or
+                  item.get("digest") != "sha256:d513813f833330164557d67c5be4ecaf77135c8a7cd52e111cbc13e571067409" or
+                  type(item.get("size_in_bytes")) is not int or not 0 < item["size_in_bytes"] <= 32*1024*1024):
+              raise SystemExit("Original synthetic model ZIP is unreviewed/expired")
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15637901234/zip" > "$RUNNER_TEMP/audited.zip"
+          printf '%s  %s\n' 'd513813f833330164557d67c5be4ecaf77135c8a7cd52e111cbc13e571067409' "$RUNNER_TEMP/audited.zip" | sha256sum -c --status
+      - name: Produce only a bounded model turn/timing count (not a neural replay)
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, tempfile
+          from pathlib import Path
+          from zipfile import ZipFile
+          from studio_next.native_creative_audit import read_native_journal
+          from scripts.native_trial_turn_budget import summarize_trial_decisions
+          root=Path(os.environ["RUNNER_TEMP"])
+          with ZipFile(root / "audited.zip") as z:
+              names=z.namelist()
+              if len(names)>64 or len(set(names))!=len(names):
+                  raise SystemExit("Duplicate or excessive artifact entries")
+              selected={}
+              for suffix,limit in [("native-journal.jsonl",16*1024*1024),("native-evaluation.json",65536)]:
+                  match=[n for n in names if n==suffix or n.endswith("/"+suffix)]
+                  if len(match)!=1 or not 0 < z.getinfo(match[0]).file_size <= limit:
+                      raise SystemExit("Unexpected model evidence envelope")
+                  selected[suffix]=z.read(match[0])
+          with tempfile.TemporaryDirectory(dir=root) as temp:
+              path=Path(temp)/"native-journal.jsonl"
+              path.write_bytes(selected["native-journal.jsonl"])
+              events=read_native_journal(path)
+          evaluation=json.loads(selected["native-evaluation.json"])
+          if evaluation.get("resumed_synthetic_bundle_sha256") != "c7d68d16329ec19dac61ed71c4fa488af8f2ad6238eaa7bd26df4ee31f30bcf2":
+              raise SystemExit("Unrelated source trial refused")
+          result=summarize_trial_decisions(events,evaluation)
+          out=root/"zx7-real-model-turn-forensics.json"
+          out.write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")
+          print("G1_REDACTED_MODEL_ECONOMY",json.dumps(result,sort_keys=True))
+          PY
+      - name: Archive redacted counts only (never model transcript)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zx7-g1-model-turn-counts-${{ github.sha }}
+          path: ${{ runner.temp }}/zx7-real-model-turn-forensics.json
+          if-no-files-found: ignore
+          retention-days: 14
