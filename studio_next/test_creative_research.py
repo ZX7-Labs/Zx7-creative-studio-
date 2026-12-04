@@ -181,8 +181,12 @@ class CreativeResearchTests(unittest.TestCase):
                     self.assertEqual(_public_api_json(url), {"resultList": {"result": []}})
                 self.assertEqual([call.args[0].full_url for call in opener.open.call_args_list],
                                  [url, url])
+                # The live EBI endpoint repeatedly exhausted two short
+                # connections; a single longer retry is endpoint-scoped.
+                # This is an observable socket budget, never an invented
+                # provider result, domain switch or silent third attempt.
                 self.assertEqual([call.kwargs["timeout"] for call in opener.open.call_args_list],
-                                 [10, 10])
+                                 [10, 25])
         # A persistently unavailable endpoint still fails closed after two attempts.
         opener = MagicMock()
         opener.open.side_effect = TimeoutError("still unavailable")
