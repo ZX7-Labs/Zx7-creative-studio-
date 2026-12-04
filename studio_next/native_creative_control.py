@@ -7,6 +7,8 @@ No operation is inferred from the brief, encoded as a preset, or auto-retried.
 """
 from __future__ import annotations
 
+from .native_revision_window import source_bound_visual_revision_export_state
+
 import asyncio
 import copy
 import base64
@@ -1317,6 +1319,9 @@ class NativeCreativeControl:
         self._native_read_snapshots: dict[str, dict] = {}
         self._placement_observations: dict[str, tuple[str, Any]] = {}
         self._last_acknowledged_native_write: dict | None = None
+        # Only model-selected source READ establishes this in-memory pre-edit
+        # baseline. Never journal source graphics text or owner media paths.
+        self._post_review_visual_baseline: list[str] | None = None
         # Preserve only complete model-selected source IDs across native edits.
         # A host reconciliation is not a model observation.
         self._model_observed_native_source_inventory: dict | None = None
@@ -3646,6 +3651,35 @@ class NativeCreativeControl:
                                       "schema_location": "native/get_timeline/active_audio_clips",
                                       "no_native_dispatch": True})
                         continue
+                    # A new graphic exclusively outside the chosen custom
+                    # export window cannot change its decoded pixels. Refuse
+                    # only with complete source-bound before/after evidence;
+                    # the model chooses whether to move the edit or window.
+                    if self._post_review_visual_baseline is not None:
+                        visual = source_bound_visual_revision_export_state(
+                            self._post_review_visual_baseline,
+                            export_timeline_texts,
+                            active_timeline_id=active_timeline_id,
+                            export_inputs=args["inputs"])
+                        if visual.get("status") == "outside_export_window":
+                            self._last_preflight_feedback = {
+                                "tool": native_name,
+                                "validation_keyword": "native_visual_revision_outside_export_window",
+                                "added_visual_clip_count": visual["added_visual_clip_count"],
+                                "earliest_added_visual_start": visual["earliest_added_visual_start"],
+                                "model_selected_export_end_seconds": visual["export_end_seconds"],
+                                "model_can_choose_granted_edit_or_export_window": True,
+                                "no_host_selected_creative_edit": True,
+                                "no_native_dispatch": True}
+                            self._append({
+                                "kind": "model_action_rejected", "turn": turn,
+                                **timing, "tool": native_name,
+                                "inputs_sha256": hashlib.sha256(
+                                    _wire(args["inputs"]).encode()).hexdigest(),
+                                "validation_keyword": "native_visual_revision_outside_export_window",
+                                "schema_location": "native/get_timeline/visual_revision_export_window",
+                                "no_native_dispatch": True})
+                            continue
                 self._last_preflight_feedback = None
                 last_project_creation_preview_digest = None
                 source_preview_only = source_verified_preview_intent(
@@ -4294,6 +4328,25 @@ class NativeCreativeControl:
                     else None)
                 if (self.host_tool_access is not None and
                         self.host_tool_access.get(native_name) == "write"):
+                    # Source-locked before/after observation, never a host
+                    # inference about creative intent. Other edits invalidate
+                    # narrow attribution of the revision to one added title.
+                    if (self._requires_av_review and
+                            self._capture_render_project is not None and
+                            native_name not in (RENDER_TOOL, "save_project")):
+                        if (native_name == "add_text_clip" and
+                                native_name in self.host_content_revision_tools):
+                            previous = self._native_read_snapshots.get("get_timeline")
+                            reviewed = self._current_export_evidence()
+                            self._post_review_visual_baseline = (
+                                list(previous["result_texts"])
+                                if previous is not None and
+                                previous.get("source") == "model_selected" and
+                                reviewed["current_verified"] and
+                                type(previous.get("result_texts")) is list
+                                else None)
+                        else:
+                            self._post_review_visual_baseline = None
                     self._remember_native_write_ack(native_name, texts)
                 elif not images and not audio:
                     self._remember_native_read(native_name, args["inputs"], texts,
