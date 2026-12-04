@@ -151,9 +151,11 @@ class NativeVisualPreexportIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     "startSeconds": 0, "endSeconds": 6})])
         control = NativeCreativeControl(
             session, model, max_turns=1,
-            host_tool_access={"get_project": "read", "get_timeline": "read",
-                              "save_project": "write", "add_text_clip": "write",
-                              "export_timeline": "write"},
+            host_tool_access={
+                tool.name: ("write" if tool.name in (
+                    "save_project", "add_text_clip", "export_timeline",
+                    "update_text_clip") else "read")
+                for tool in session.tools},
             required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
             host_content_revision_tools=("add_text_clip",),
             host_capture_render_project=lambda *_: ("a" * 64, "b" * 64, "c" * 64))
