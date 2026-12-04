@@ -155,18 +155,30 @@ def _public_api_json(url):
                     isinstance(cause.reason, TimeoutError)))
         if (host, parsed.path) != ("www.ebi.ac.uk", "/europepmc/webservices/rest/search") or not timeout:
             raise
-        return _bounded_json_get(url)
+        # The first short EBI connection failed; give this *same* officially
+        # documented endpoint one longer bounded socket opportunity. Several
+        # real Ubuntu CI runs exhausted two 10-second connections. All other
+        # providers keep their existing 10-second budget; no alias, redirect,
+        # external proxy, credential, third attempt, or fabricated result.
+        return _bounded_json_get(url, timeout_seconds=25)
 
 
-def _bounded_json_get(url):
-    """Fetch from a caller-validated URL without ambient proxies or redirects."""
+def _bounded_json_get(url, *, timeout_seconds=10):
+    """Fetch from a validated HTTPS provider without ambient proxies/redirects.
+
+    A socket wait limit bounds each I/O operation; it does not guarantee a
+    total wall-time SLA if a remote peer continuously sends short fragments.
+    Response size remains independently bounded to 1 MB.
+    """
+    if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 25:
+        raise CreativeResearchError("Public research socket budget is invalid")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
     request = urllib.request.Request(url, headers={
         "User-Agent": "ZX7-BODY-CreativeResearch/0.1 (https://github.com/ZX7-Labs/Zx7-creative-studio-; metadata-only)",
         "Accept": "application/json"})
     stage = "connect_or_headers"
     try:
-        with opener.open(request, timeout=10) as response:
+        with opener.open(request, timeout=timeout_seconds) as response:
             if response.status != 200:
                 raise CreativeResearchError("Research provider returned an unsuccessful status")
             stage = "body_read"
