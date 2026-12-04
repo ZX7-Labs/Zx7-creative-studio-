@@ -7459,6 +7459,57 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(audit_native_journal(
             result["events"], host_tool_access=grants)["journal_chain_structurally_valid"])
 
+    async def test_interleaved_empty_catalog_query_retains_no_match_evidence(self):
+        """Real Super VL #46954064089 queried the same empty catalog four times."""
+        from studio_next.native_creative_audit import audit_native_journal
+
+        session = FakeSession()
+        grants = {tool.name: ("write" if tool.name == "update_text_clip" else "read")
+                  for tool in session.tools}
+        model = ScriptedModel([
+            decision("search", query="unmatchableword", limit=3),
+            decision("search", query="edit text", limit=3),
+            decision("describe", tool="update_text_clip"),
+            # Zero physical catalog candidates stay zero across search limits.
+            decision("search", query="unmatchableword", limit=6),
+            decision("finish", summary="Only real metadata was inspected"),
+        ])
+        result = await NativeCreativeControl(
+            session, model, max_turns=5, catalog_mode="indexed",
+            host_tool_access=grants).run("Find model-selected revision tools")
+        repeated = model.observed[4]["last_capability_search_result"]
+        self.assertEqual(repeated["matches"], [])
+        self.assertTrue(repeated["same_empty_catalog_query_seen_earlier"])
+        self.assertEqual(repeated["earlier_empty_catalog_query_count"], 1)
+        # Preserve the existing adjacent/metadata-only streak semantics.
+        self.assertNotIn("same_metadata_query_without_new_evidence", repeated)
+        self.assertEqual(session.calls, [])
+        searches = [e for e in result["events"]
+                    if e["kind"] == "capability_searched"]
+        self.assertEqual([e["identical_query_repeat_count"] for e in searches],
+                         [0, 0, 0])
+        # No private search text is written into durable journal events.
+        self.assertNotIn("unmatchableword", json.dumps(result["events"]))
+        self.assertTrue(audit_native_journal(
+            result["events"], host_tool_access=grants)["journal_chain_structurally_valid"])
+
+    async def test_zero_candidate_search_history_is_bounded_and_never_grants_tools(self):
+        session = FakeSession()
+        grants = {tool.name: ("write" if tool.name == "update_text_clip" else "read")
+                  for tool in session.tools}
+        decisions = [decision("search", query=f"zzzxynonexistenttoken{n}", limit=8)
+                     for n in range(12)]
+        decisions.append(decision("finish", summary="Search diagnostics only"))
+        model = ScriptedModel(decisions)
+        control = NativeCreativeControl(session, model, max_turns=len(decisions),
+                                        catalog_mode="indexed", host_tool_access=grants)
+        outcome = await control.run("Explore only granted native capabilities")
+        self.assertEqual(outcome["status"], "model_finished_unverified")
+        self.assertEqual(len(control._empty_catalog_query_counts), 8)
+        self.assertEqual(session.calls, [])
+        self.assertFalse(any("zzzxynonexistenttoken" in json.dumps(event)
+                             for event in outcome["events"]))
+
     async def test_intervening_model_describe_ends_identical_metadata_search_streak(self):
         session = FakeSession()
         grants = {tool.name: ("write" if tool.name == "update_text_clip" else "read")
