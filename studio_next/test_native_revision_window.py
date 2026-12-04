@@ -113,7 +113,9 @@ class NativeVisualPreexportIntegrationTests(unittest.IsolatedAsyncioTestCase):
         from types import SimpleNamespace
         from unittest.mock import patch
         from studio_next.native_creative_control import NativeCreativeControl
-        from studio_next.native_render_evidence import REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR
+        from studio_next.native_render_evidence import (
+            REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES, AUDIO_ENVELOPE,
+        )
         from studio_next.test_native_creative_control import FakeSession, ScriptedModel, decision
         earlier = native_timeline()
         later = native_timeline()
@@ -123,7 +125,8 @@ class NativeVisualPreexportIntegrationTests(unittest.IsolatedAsyncioTestCase):
         session = FakeSession()
         session.tools[0].input_schema["properties"]["limit"] = {
             "type": "integer"}
-        for name in ("get_project", "save_project", "add_text_clip", "export_timeline"):
+        for name in ("get_project", "save_project", "add_text_clip",
+                     "export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE):
             session.tools.append(SimpleNamespace(
                 name=name, description=name,
                 input_schema={"type": "object", "properties": {
