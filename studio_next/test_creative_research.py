@@ -209,6 +209,16 @@ class CreativeResearchTests(unittest.TestCase):
             with self.assertRaises(CreativeResearchError):
                 _public_api_json("https://images-api.nasa.gov/search?q=moon")
         self.assertEqual(opener.open.call_count, 1)
+        # A model, caller, or untrusted response cannot escalate public
+        # socket timeouts into an unbounded denial-of-service wait.
+        from studio_next.creative_research import _bounded_json_get
+        for invalid_budget in (0, -1, 26, True, 10.0, None):
+            with self.subTest(invalid_budget=invalid_budget):
+                with patch("studio_next.creative_research.urllib.request.build_opener") as mocked:
+                    with self.assertRaisesRegex(
+                            CreativeResearchError, "socket budget is invalid"):
+                        _bounded_json_get(url, timeout_seconds=invalid_budget)
+                    mocked.assert_not_called()
 
 
     def test_public_transport_failure_classifies_stage_without_leaking_query_or_response(self):
