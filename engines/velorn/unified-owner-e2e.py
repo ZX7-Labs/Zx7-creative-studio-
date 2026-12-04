@@ -260,6 +260,13 @@ async def exercise(source: Path, xvfb: str, display: str, *, with_blender=False,
                                    "-f", "rawvideo", "-"])
             assert len(image_decoded) == 320 * 180 * 3
             assert len(set(image_decoded)) > 64, "A fake/blank generated image is not evidence"
+            revised_image_decoded = decode([
+                "ffmpeg", "-nostdin", "-v", "error", "-i", str(revised_image),
+                "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+            assert len(revised_image_decoded) == len(image_decoded)
+            assert revised_image_decoded != image_decoded, (
+                "Authored graph revision must produce different source pixels")
+            revised_image_sha = digest(revised_image)
 
             if with_blender:
                 from zipfile import ZipFile
@@ -521,6 +528,51 @@ async def exercise(source: Path, xvfb: str, display: str, *, with_blender=False,
                 assert digest(original_bundle) == original_bundle_sha
                 assert digest(original_3d_video) == motion_video_sha
                 assert digest(original) == image_sha and digest(tone) == tone_sha
+                # An authored graph revision does not become visible by
+                # merely rendering a PNG outside the actual native film.
+                # Import it as distinct source, overlay in [0.5,1.5), and
+                # retain the original graphic, Blender footage and sound.
+                await invoke(studio, "get_project")
+                await invoke(studio, "import_asset_from_path", {
+                    "path": str(revised_image), "previewOnly": False})
+                await read_until(studio, lambda state: state.get("assetCount") == 4)
+                await invoke(studio, "get_project")
+                await invoke(studio, "add_track", {
+                    "type": "video", "name": "Editable graph revision overlay",
+                    "previewOnly": False})
+                await read_until(studio, lambda state:
+                    (state.get("currentTimeline") or {}).get("trackCount") == 3)
+                layered = await invoke(studio, "get_timeline", {
+                    "includeClips": True, "limit": 1000})
+                overlays = [track for track in layered["tracks"] if
+                            track.get("name") == "Editable graph revision overlay" and
+                            track.get("type") == "video"]
+                assert len(overlays) == 1, (
+                    "Native editor failed to create non-destructive video track")
+                await invoke(studio, "get_project")
+                await invoke(studio, "add_asset_to_timeline", {
+                    "assetName": revised_image.name,
+                    "trackId": overlays[0]["id"], "startSeconds": 0.5,
+                    "durationSeconds": 1, "includeAudio": False,
+                    "previewOnly": False})
+                await read_until(studio, lambda state:
+                    (state.get("currentTimeline") or {}).get("clipCount") == 6)
+                actual_revision = await invoke(studio, "get_timeline", {
+                    "includeClips": True, "limit": 1000})
+                assert len(actual_revision["clips"]) == 6
+                assert next(c for c in actual_revision["clips"]
+                            if c["id"] == graph_clip["id"]) == graph_clip, (
+                    "New graph overlay unexpectedly overwrote original clip")
+                overlay_clips = [clip for clip in actual_revision["clips"]
+                                 if clip.get("trackId") == overlays[0]["id"]]
+                assert len(overlay_clips) == 1, (
+                    "Native clip for revised graph missing or duplicated")
+                overlay_clip = overlay_clips[0]
+                assert (overlay_clip.get("type") == "image" and
+                        abs(overlay_clip.get("startTime", -1) - 0.5) < 1e-6 and
+                        abs(overlay_clip.get("duration", -1) - 1) < 1e-6), (
+                    "Graph revision not inside model-independent test export window")
+                assert digest(revised_image) == revised_image_sha
                 updated_save = await invoke(studio, "save_project", {
                     "previewOnly": False})
                 updated_sha = digest(document)
@@ -533,7 +585,7 @@ async def exercise(source: Path, xvfb: str, display: str, *, with_blender=False,
                 assert digest(previous_source) == saved_sha
                 persisted = json.loads(document.read_text(encoding="utf-8"))
                 assert persisted["modified"] == updated_save["result"]["project"]["modified"]
-                assert any(len(t.get("clips") or []) == 5 for t in persisted["timelines"])
+                assert any(len(t.get("clips") or []) == 6 for t in persisted["timelines"])
                 edited_export = root / "outputs" / "graph-cgi-atomic-range.mp4"
                 final_render = await invoke(studio, "export_timeline", {
                     "outputPath": str(edited_export), "target": "h264_project",
@@ -550,8 +602,11 @@ async def exercise(source: Path, xvfb: str, display: str, *, with_blender=False,
                 assert revised_native_sha == updated_sha != first_native_sha
                 assert len(first_options_sha) == len(revised_options_sha) == 64
                 assert len(first_media_sha) == len(revised_media_sha) == 64
-                assert first_media_sha == revised_media_sha, (
-                    "Original source media unexpectedly changed between actual renders")
+                assert first_media_sha != revised_media_sha, (
+                    "Newly added graphical revision must extend native media closure")
+                assert digest(original) == image_sha and digest(tone) == tone_sha
+                assert digest(original_3d_video) == motion_video_sha
+                assert digest(revised_image) == revised_image_sha
                 assert digest(render_snapshots /
                     (final_binding[DESTINATION_FIELD] + ".comfystudio")) == updated_sha
                 assert digest(render_snapshots /
@@ -577,9 +632,27 @@ async def exercise(source: Path, xvfb: str, display: str, *, with_blender=False,
                 assert len(edited_pcm) >= 2 * 16000 * 2 and any(edited_pcm)
                 assert len(video_pcm) == 72 * 320 * 180 * 3
                 assert edited_rgb != video_pcm and edited_pcm != audio_pcm
-                # Neither presence of clips nor successful RPC means the
-                # original graph and CGI actually appear in the final picture.
+                # A shorter film is not proof of visual revision: compare
+                # aligned 1-second frames with the actual BODY-authored
+                # revised source (red-channel inversion in this fixed fixture).
                 frame_bytes = 320 * 180 * 3
+                frame_index = 24
+                prior_frame = video_pcm[
+                    frame_index*frame_bytes:(frame_index+1)*frame_bytes]
+                changed_frame = edited_rgb[
+                    frame_index*frame_bytes:(frame_index+1)*frame_bytes]
+                assert len(prior_frame) == len(changed_frame) == frame_bytes
+                source_delta = sum(abs(a-b) for a, b in zip(
+                    changed_frame, prior_frame)) / frame_bytes
+                revised_error = sum(abs(a-b) for a, b in zip(
+                    changed_frame, revised_image_decoded)) / frame_bytes
+                original_error = sum(abs(a-b) for a, b in zip(
+                    changed_frame, image_decoded)) / frame_bytes
+                assert source_delta > 20 and revised_error < 25
+                assert revised_error < original_error / 2, (
+                    "Native revised export never incorporated authored graph pixels",
+                    round(source_delta, 2), round(revised_error, 2))
+                # Original source is still rendered elsewhere inside film.
                 assert sum(abs(a-b) for a, b in zip(
                     edited_rgb[:frame_bytes], image_decoded)) / frame_bytes < 25
                 cg_frame = edited_rgb[55*frame_bytes:56*frame_bytes]
@@ -599,9 +672,9 @@ async def exercise(source: Path, xvfb: str, display: str, *, with_blender=False,
                 "projectPath": str(project), "previewOnly": False})
             await read_until(reopened, lambda s:
                 (s.get("currentTimeline") or {}).get("clipCount") == (
-                    5 if with_atomic_range else 3 if with_blender else 2))
+                    6 if with_atomic_range else 3 if with_blender else 2))
             actual = await invoke(reopened, "get_timeline", {"includeClips": True})
-            assert len(actual["clips"]) == (5 if with_atomic_range else 3 if with_blender else 2)
+            assert len(actual["clips"]) == (6 if with_atomic_range else 3 if with_blender else 2)
             if with_blender:
                 assert any(abs(c.get("startTime", -1) - 2) < .001
                            and c["type"] == "video" for c in actual["clips"])
@@ -671,9 +744,9 @@ async def exercise(source: Path, xvfb: str, display: str, *, with_blender=False,
                     await invoke(attached, "open_project", {
                         "projectPath": str(project), "previewOnly": False})
                     await read_until(attached, lambda state:
-                        (state.get("currentTimeline") or {}).get("clipCount") == 5)
+                        (state.get("currentTimeline") or {}).get("clipCount") == 6)
                     assert len((await invoke(attached, "get_timeline",
-                                             {"includeClips": True}))["clips"]) == 5
+                                             {"includeClips": True}))["clips"]) == 6
                     assert digest(document) == saved_sha
             print("ACTUAL_STANDARD_MCP_UNIFIED_BODY_ATTACH_REOPEN_AND_AUTHOR_PASS", flush=True)
         if evidence_out is not None:
@@ -701,6 +774,7 @@ async def exercise(source: Path, xvfb: str, display: str, *, with_blender=False,
                 ("original-sound-source.wav", tone),
                 ("original-native-Blender-bundle.zxmotion", original_bundle),
                 ("revised-native-Blender-bundle.zxmotion", revised_bundle),
+                ("revised-graph-source.png", revised_image),
             )
             witnesses = []
             for name, source_file in copies:
@@ -728,6 +802,7 @@ async def exercise(source: Path, xvfb: str, display: str, *, with_blender=False,
                 "original-art.png": image_sha,
                 "original-tone.wav": tone_sha,
                 "native-3d-original.mp4": motion_video_sha,
+                "revised-art.png": revised_image_sha,
             }
             original_media_seen = set()
             for asset in media:
@@ -804,6 +879,7 @@ async def exercise(source: Path, xvfb: str, display: str, *, with_blender=False,
             # and renders. Restore even if the test fails.
             old_sources = (
                 project / "assets", original, tone, original_3d_video,
+                revised_image,
             )
             quarantine = root / "state" / "original-media-unavailable"
             quarantine.mkdir(mode=0o700)
@@ -822,11 +898,11 @@ async def exercise(source: Path, xvfb: str, display: str, *, with_blender=False,
                     recovered = await read_until(relocated_editor, lambda state:
                         (state.get("project") or {}).get("path") == str(relocated) and
                         state.get("assetCount") == len(media) and
-                        (state.get("currentTimeline") or {}).get("clipCount") == 5)
+                        (state.get("currentTimeline") or {}).get("clipCount") == 6)
                     assert recovered["project"]["path"] == str(relocated)
                     recovered_timeline = await invoke(relocated_editor, "get_timeline", {
                         "includeClips": True, "limit": 1000})
-                    assert len(recovered_timeline["clips"]) == 5
+                    assert len(recovered_timeline["clips"]) == 6
                     assert {clip["assetId"] for clip in recovered_timeline["clips"]} == source_ids
                     await invoke(relocated_editor, "get_project")
                     await invoke(relocated_editor, "export_timeline", {
