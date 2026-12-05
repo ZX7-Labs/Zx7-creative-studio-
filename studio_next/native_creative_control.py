@@ -3661,6 +3661,33 @@ class NativeCreativeControl:
                             export_timeline_texts,
                             active_timeline_id=active_timeline_id,
                             export_inputs=args["inputs"])
+                        if visual.get("status") == "inactive_visual_revision":
+                            # The model added real native graphics, but they
+                            # cannot contribute pixels while their clip is
+                            # disabled or their picture track is hidden.
+                            # Do not silently enable content or change timing.
+                            self._last_preflight_feedback = {
+                                "tool": native_name,
+                                "validation_keyword":
+                                    "native_visual_revision_inactive_in_export",
+                                "added_visual_clip_count":
+                                    visual["added_visual_clip_count"],
+                                "inactive_visual_clip_count":
+                                    visual["inactive_visual_clip_count"],
+                                "model_must_choose_visible_revision_before_export": True,
+                                "no_host_selected_creative_edit": True,
+                                "no_native_dispatch": True}
+                            self._append({
+                                "kind": "model_action_rejected", "turn": turn,
+                                **timing, "tool": native_name,
+                                "inputs_sha256": hashlib.sha256(
+                                    _wire(args["inputs"]).encode()).hexdigest(),
+                                "validation_keyword":
+                                    "native_visual_revision_inactive_in_export",
+                                "schema_location":
+                                    "native/get_timeline/visual_revision_visibility",
+                                "no_native_dispatch": True})
+                            continue
                         if visual.get("status") == "outside_export_window":
                             self._last_preflight_feedback = {
                                 "tool": native_name,
