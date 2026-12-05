@@ -49,7 +49,7 @@ def _read(texts, active_id):
 
 def source_bound_visual_revision_export_state(
         before_texts, after_texts, *, active_timeline_id, export_inputs):
-    """Warn only if all added native graphics are outside the MODEL export.
+    """Check whether new active graphics can intersect the MODEL export.
 
     Exactly matching old tracks/clip objects ensures ambiguous creative
     changes are never assumed invisible. No model text or owner paths leak.
@@ -77,6 +77,8 @@ def source_bound_visual_revision_export_state(
     if not added:
         return unknown
     timing = []
+    active_inside = False
+    inactive_inside = 0
     for clip in added:
         if (clip.get("type") not in ("text", "shape") or
                 new_tracks[clip["trackId"]].get("type") != "video"):
@@ -86,9 +88,23 @@ def source_bound_visual_revision_export_state(
                 not math.isfinite(at) or not math.isfinite(duration) or
                 at < 0 or duration <= 0):
             return unknown
+        enabled = clip.get("enabled", True)
+        visible = new_tracks[clip["trackId"]].get("visible", True)
+        if type(enabled) is not bool or type(visible) is not bool:
+            return unknown
         timing.append((at, duration))
-    if any(at < end and at + duration > begin for at, duration in timing):
+        if at < end and at + duration > begin:
+            if enabled and visible:
+                active_inside = True
+            else:
+                inactive_inside += 1
+    if active_inside:
         return {"status": "visible_candidate", "no_host_selected_creative_edit": True}
+    if inactive_inside:
+        return {"status": "inactive_visual_revision",
+                "added_visual_clip_count": len(timing),
+                "inactive_visual_clip_count": inactive_inside,
+                "no_host_selected_creative_edit": True}
     return {"status": "outside_export_window",
             "added_visual_clip_count": len(timing),
             "earliest_added_visual_start": min(at for at, _ in timing),
