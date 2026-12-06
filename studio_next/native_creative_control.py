@@ -3255,8 +3255,25 @@ class NativeCreativeControl:
                             "already_acknowledged_host_once_tools"] = exhausted[:8]
                         self._last_search_result[
                             "host_requires_new_capability_query"] = True
-                    self._selectable_tools = [
+                    # Genuine Super VL trial #46954064089 independently
+                    # found add_text_clip (turn 11) and add_track (turn 12).
+                    # The second search replaced the FIRST actionable native
+                    # choice; later unrelated/empty searches erased both.
+                    # Retain only previously exposed, still-granted exact
+                    # tool identities, with latest model discoveries first.
+                    # This does not auto-select an operation or make a search
+                    # result into native dispatch authority. Current source
+                    # schema/grants and one-shot ACK checks still govern every
+                    # invocation. An ambiguous *new* tie remains noninvokable.
+                    discovered_names = [
                         match["tool"] for match in self._last_search_result["matches"]]
+                    previous_names = [
+                        name for name in self._selectable_tools
+                        if (name in self.tools and
+                            self.host_tool_access.get(name) in ("read", "write") and
+                            not self._host_write_already_acknowledged(name))]
+                    self._selectable_tools = list(dict.fromkeys(
+                        [*discovered_names, *previous_names]))[:8]
                     # When broad terms tie, the retrieval layer refuses to
                     # grant executable matches. But making the real examples
                     # uninspectable trapped the actual 2B model for seven
