@@ -7727,9 +7727,13 @@ class ModelObservedAudioClipGrammarTests(unittest.IsolatedAsyncioTestCase):
                             input_schema={"type": "object", "properties": {
                                 "includeClips": {"type": "boolean"}, "limit": {"type": "integer"}}}),
             SimpleNamespace(name="set_clip_audio", description="Model-selected audio",
+                            # Exact pinned native MCP contract has optional
+                            # singular/plural IDs; neither is in required.
                             input_schema={"type": "object", "properties": {
-                                "clipId": {"type": "string"}, "gainDb": {"type": "number"}},
-                                "required": ["clipId"]}),
+                                "clipId": {"type": "string"},
+                                "clipIds": {"type": "array",
+                                            "items": {"type": "string"}},
+                                "gainDb": {"type": "number"}}}),
         ]
         project_reads = 0
 
@@ -7787,9 +7791,14 @@ class ModelObservedAudioClipGrammarTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("enum", audio_contract(1)["properties"]["clipId"])
         self.assertEqual(audio_contract(2)["properties"]["clipId"]["enum"],
                          ["clip-0", "clip-1"])
+        self.assertEqual(audio_contract(2)["properties"]["clipIds"]["items"]["enum"],
+                         ["clip-0", "clip-1"])
+        self.assertNotIn("required", audio_contract(2))
         # A confirmed write invalidates the old inventory, NOT the host grant.
         self.assertNotIn("enum", audio_contract(3)["properties"]["clipId"])
+        self.assertNotIn("enum", audio_contract(3)["properties"]["clipIds"]["items"])
         self.assertNotIn("enum", session.tools[2].input_schema["properties"]["clipId"])
+        self.assertNotIn("enum", session.tools[2].input_schema["properties"]["clipIds"]["items"])
         self.assertEqual([name for name, _ in session.calls if name == "set_clip_audio"],
                          ["set_clip_audio"])
 
@@ -7810,6 +7819,7 @@ class ModelObservedAudioClipGrammarTests(unittest.IsolatedAsyncioTestCase):
                 schema = next(x["input_schema"] for x in model.observed[2][
                     "host_native_tool_contracts"] if x["name"] == "set_clip_audio")
                 self.assertNotIn("enum", schema["properties"]["clipId"])
+                self.assertNotIn("enum", schema["properties"]["clipIds"]["items"])
 
     async def test_new_project_identity_invalidates_old_complete_clip_ids(self):
         class NativeAwareModel(ScriptedModel):
@@ -7830,4 +7840,5 @@ class ModelObservedAudioClipGrammarTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(schema_at(2)["properties"]["clipId"]["enum"],
                          ["clip-0", "clip-1"])
         self.assertNotIn("enum", schema_at(3)["properties"]["clipId"])
+        self.assertNotIn("enum", schema_at(3)["properties"]["clipIds"]["items"])
         self.assertFalse(any(name == "set_clip_audio" for name, _ in session.calls))
