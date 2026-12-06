@@ -360,7 +360,8 @@ class ShapeRevisionBaselineCaptureTests(unittest.IsolatedAsyncioTestCase):
         from types import SimpleNamespace
         from unittest.mock import patch
         from studio_next.native_creative_control import NativeCreativeControl
-        from studio_next.native_render_evidence import REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR
+        from studio_next.native_render_evidence import (
+            REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES, AUDIO_ENVELOPE)
         from studio_next.test_native_creative_control import (
             FakeSession, ScriptedModel, decision)
 
@@ -372,6 +373,9 @@ class ShapeRevisionBaselineCaptureTests(unittest.IsolatedAsyncioTestCase):
         session.tools.extend([
             SimpleNamespace(name="get_project", description="Read native identity",
                             input_schema={"type": "object", "properties": {}}),
+            *[SimpleNamespace(name=name, description="Granted A/V evidence tool",
+                              input_schema={"type": "object", "properties": {}})
+              for name in ("export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE)],
             SimpleNamespace(name="save_project", description="Trusted native save grant",
                             input_schema={"type": "object", "properties": {}}),
             SimpleNamespace(name="add_shape_clip", description="Model-selected native shape",
@@ -406,7 +410,7 @@ class ShapeRevisionBaselineCaptureTests(unittest.IsolatedAsyncioTestCase):
                              "durationSeconds": 2}),
         ])
         grants = {tool.name: ("write" if tool.name in
-                  ("add_shape_clip", "update_text_clip", "save_project") else "read")
+                  ("add_shape_clip", "update_text_clip", "save_project", "export_timeline") else "read")
                   for tool in session.tools}
         control = NativeCreativeControl(
             session, model, max_turns=3, host_tool_access=grants,
