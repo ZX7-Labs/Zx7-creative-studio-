@@ -7740,8 +7740,9 @@ class ModelObservedAudioClipGrammarTests(unittest.IsolatedAsyncioTestCase):
                 project_reads += 1
                 active = "film-new" if project_switch and project_reads >= 3 else "film"
                 value = {"mcp": {"hasProject": True},
-                         "project": {"id": "owner-project", "currentTimelineId": active,
-                                     "assetCount": 2},
+                         "project": {"id": "owner-project", "path": "/synthetic/model-selected-project",
+                                     "created": "2026-12-06T00:00:00Z",
+                                     "currentTimelineId": active, "assetCount": 2},
                          "currentTimeline": {"id": active, "clipCount": clips},
                          "assetCount": 2}
             elif name == "get_timeline":
