@@ -365,6 +365,7 @@ class ShapeRevisionBaselineCaptureTests(unittest.IsolatedAsyncioTestCase):
             FakeSession, ScriptedModel, decision)
 
         before = native_timeline()
+        before.update({"fps": 24, "playheadPosition": 0})
         before["tracks"].insert(1, {
             "id": "overlay", "type": "video", "visible": True, "locked": False})
         session = FakeSession()
