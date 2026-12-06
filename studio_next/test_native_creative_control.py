@@ -7712,3 +7712,100 @@ class HostNativeFunctionContractTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelObservedAudioClipGrammarTests(unittest.IsolatedAsyncioTestCase):
+    """Real G1 model fabricated set_clip_audio IDs despite a prior native read."""
+
+    @staticmethod
+    def session(*, complete=True, project_switch=False, clips=2):
+        session = FakeSession()
+        session.tools = [
+            SimpleNamespace(name="get_project", description="Actual native project",
+                            input_schema={"type": "object", "properties": {}}),
+            SimpleNamespace(name="get_timeline", description="Actual native clips",
+                            input_schema={"type": "object", "properties": {
+                                "includeClips": {"type": "boolean"}, "limit": {"type": "integer"}}}),
+            SimpleNamespace(name="set_clip_audio", description="Model-selected audio",
+                            input_schema={"type": "object", "properties": {
+                                "clipId": {"type": "string"}, "gainDb": {"type": "number"}},
+                                "required": ["clipId"]}),
+        ]
+        project_reads = 0
+
+        async def call(name, arguments):
+            nonlocal project_reads
+            session.calls.append((name, arguments))
+            if name == "get_project":
+                project_reads += 1
+                active = "film-new" if project_switch and project_reads >= 3 else "film"
+                value = {"mcp": {"hasProject": True},
+                         "project": {"id": "owner-project", "currentTimelineId": active,
+                                     "assetCount": 2},
+                         "currentTimeline": {"id": active, "clipCount": clips},
+                         "assetCount": 2}
+            elif name == "get_timeline":
+                value = {
+                    "id": "film", "clipLimitApplied": not complete,
+                    "tracks": [{"id": "picture", "type": "video"},
+                               {"id": "sound", "type": "audio"}],
+                    "clips": [
+                        {"id": f"clip-{i}", "trackId": "sound" if i % 2 else "picture",
+                         "type": "audio" if i % 2 else "video",
+                         "assetId": f"source-{i}"}
+                        for i in range(clips)],
+                }
+            elif name == "set_clip_audio":
+                value = {"success": True, "editable": True}
+            else:
+                raise AssertionError("No additional native action is authorized")
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(value))])
+        session.call_tool = call
+        return session
+
+    async def test_model_selected_complete_native_clip_read_constrains_audio_tool_grammar(self):
+        session = self.session()
+        class NativeAwareModel(ScriptedModel):
+            requires_native_function_contracts = True
+        model = NativeAwareModel([
+            decision("invoke", tool="get_project", inputs={}),
+            decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+            decision("invoke", tool="set_clip_audio",
+                     inputs={"clipId": "clip-1", "gainDb": -3}),
+            decision("finish", summary="No creative quality claimed"),
+        ])
+        grants = {"get_project": "read", "get_timeline": "read",
+                  "set_clip_audio": "write"}
+        await NativeCreativeControl(session, model, max_turns=4,
+                                    host_tool_access=grants).run("Revise source audio")
+        def audio_contract(i):
+            return next(x["input_schema"] for x in model.observed[i][
+                "host_native_tool_contracts"] if x["name"] == "set_clip_audio")
+        self.assertNotIn("enum", audio_contract(0)["properties"]["clipId"])
+        self.assertNotIn("enum", audio_contract(1)["properties"]["clipId"])
+        self.assertEqual(audio_contract(2)["properties"]["clipId"]["enum"],
+                         ["clip-0", "clip-1"])
+        # A confirmed write invalidates the old inventory, NOT the host grant.
+        self.assertNotIn("enum", audio_contract(3)["properties"]["clipId"])
+        self.assertNotIn("enum", session.tools[2].input_schema["properties"]["clipId"])
+        self.assertEqual([name for name, _ in session.calls if name == "set_clip_audio"],
+                         ["set_clip_audio"])
+
+    async def test_partial_or_oversized_model_read_never_creates_artificial_clip_choices(self):
+        class NativeAwareModel(ScriptedModel):
+            requires_native_function_contracts = True
+        for complete, clips in ((False, 2), (True, 33)):
+            with self.subTest(complete=complete, clips=clips):
+                session = self.session(complete=complete, clips=clips)
+                model = NativeAwareModel([
+                    decision("invoke", tool="get_project", inputs={}),
+                    decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+                    decision("finish", summary="Read only"),
+                ])
+                await NativeCreativeControl(session, model, max_turns=3,
+                    host_tool_access={"get_project": "read", "get_timeline": "read",
+                                      "set_clip_audio": "write"}).run("Read current clip IDs")
+                schema = next(x["input_schema"] for x in model.observed[2][
+                    "host_native_tool_contracts"] if x["name"] == "set_clip_audio")
+                self.assertNotIn("enum", schema["properties"]["clipId"])
