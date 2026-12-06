@@ -107,6 +107,12 @@ def source_bound_visual_revision_export_state(
         visible = new_tracks[clip["trackId"]].get("visible", True)
         if type(enabled) is not bool or type(visible) is not bool:
             return unknown
+        # A video clip can carry native source sound independently of its
+        # picture visibility. Do not call a potentially audible A/V revision
+        # inactive on picture flags alone; source sound needs separate proof.
+        if (kind == "video" and (not enabled or not visible) and
+                (selection == "full" or (at < end and at + duration > begin))):
+            return unknown
         timing.append((at, duration))
         if selection == "full" or (at < end and at + duration > begin):
             if enabled and visible:
