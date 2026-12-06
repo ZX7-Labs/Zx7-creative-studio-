@@ -936,3 +936,79 @@ class SourceOrderPreservationTests(unittest.TestCase):
         self.assertEqual(result["added_visual_clip_count"], 1)
         self.assertEqual(self.classify(add_at_head=True, range_mode="full")["status"],
                          "inactive_visual_revision")
+
+
+class NativeMixAndTransitionSourceDriftTests(unittest.TestCase):
+    """Source-pinned master bus and transition changes can alter exported A/V."""
+
+    @staticmethod
+    def evaluate(*, edit=None, selected_range="custom"):
+        before = native_timeline()
+        before.update({
+            "width": 640, "height": 360, "fps": 24,
+            "masterAudio": {"volume": 100, "inserts": []},
+            "transitionCount": 0, "transitions": [],
+        })
+        after = json.loads(json.dumps(before))
+        after["clips"].append({
+            "id": "late-model-title", "trackId": "picture",
+            "type": "text", "startTime": 6, "duration": 2,
+            "enabled": selected_range == "custom"})
+        if edit is not None:
+            edit(after)
+        export = ({"range": "custom", "startSeconds": 0, "endSeconds": 6}
+                  if selected_range == "custom" else {"range": "full"})
+        return source_bound_visual_revision_export_state(
+            [json.dumps(before)], [json.dumps(after)],
+            active_timeline_id="source-native", export_inputs=export)
+
+    def test_unchanged_real_native_master_bus_still_allows_proven_window_exclusion(self):
+        self.assertEqual(self.evaluate()["status"], "outside_export_window")
+        self.assertEqual(self.evaluate(selected_range="full")["status"],
+                         "inactive_visual_revision")
+
+    def test_master_gain_or_inserts_change_invalidates_custom_and_full_exclusions(self):
+        def silence(t):
+            t["masterAudio"]["volume"] = 0
+        def insert(t):
+            t["masterAudio"]["inserts"].append({
+                "id": "fx-1", "type": "limiter", "enabled": True})
+        for modification in (silence, insert):
+            for selected_range in ("custom", "full"):
+                with self.subTest(change=modification.__name__,
+                                  range=selected_range):
+                    self.assertEqual(
+                        self.evaluate(edit=modification,
+                                      selected_range=selected_range)["status"],
+                        "unconfirmed")
+
+    def test_native_transition_count_or_properties_change_invalidates_picture_exclusion(self):
+        def add_transition(t):
+            t["transitionCount"] = 1
+            t["transitions"].append({
+                "id": "transition-1", "type": "dissolve",
+                "clipAId": "original-pic", "clipBId": "late-model-title"})
+        def change_transition_with_same_count(t):
+            t["transitions"].append({
+                "id": "transition-1", "type": "dissolve"})
+        for modification in (add_transition, change_transition_with_same_count):
+            with self.subTest(change=modification.__name__):
+                self.assertEqual(self.evaluate(edit=modification)["status"],
+                                 "unconfirmed")
+
+    def test_malformed_or_partial_live_master_and_transition_proof_fails_closed(self):
+        def invalid_volume(t):
+            t["masterAudio"]["volume"] = True
+        def invalid_inserts(t):
+            t["masterAudio"]["inserts"] = "not a list"
+        def missing_master(t):
+            t.pop("masterAudio")
+        def missing_transition_count(t):
+            t.pop("transitionCount")
+        def bad_transition_count(t):
+            t["transitionCount"] = True
+        for modification in (invalid_volume, invalid_inserts, missing_master,
+                             missing_transition_count, bad_transition_count):
+            with self.subTest(change=modification.__name__):
+                self.assertEqual(self.evaluate(edit=modification)["status"],
+                                 "unconfirmed")

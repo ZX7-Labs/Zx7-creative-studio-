@@ -44,7 +44,34 @@ def _read(texts, active_id):
                 item.get("trackId") not in tracks):
             return None
         clips[item["id"]] = item
-    profile = {key: body[key] for key in ("fps", "width", "height") if key in body}
+    # Pinned Velorn mcpSnapshot.buildTimelineSnapshot exposes the ACTUAL
+    # master fader/insert chain and transitionCount even when get_timeline
+    # omits optional transition details. A different mix or transition can
+    # change decoded sound/picture without changing any clip or track.
+    # Compare only export-affecting native fields, not volatile playhead,
+    # selection, modified time, or automatically extended duration.
+    master = body.get("masterAudio")
+    if "masterAudio" in body:
+        if (type(master) is not dict or
+                type(master.get("volume")) not in (int, float) or
+                not math.isfinite(master["volume"]) or
+                not 0 <= master["volume"] <= 200 or
+                type(master.get("inserts")) is not list or
+                len(master["inserts"]) > 128 or
+                any(type(item) is not dict for item in master["inserts"])):
+            return None
+    if "transitionCount" in body:
+        count = body["transitionCount"]
+        if type(count) is not int or not 0 <= count <= 10000:
+            return None
+    if "transitions" in body:
+        entries = body["transitions"]
+        if (type(entries) is not list or len(entries) > 10000 or
+                any(type(entry) is not dict for entry in entries)):
+            return None
+    profile = {key: body[key] for key in (
+        "fps", "width", "height", "masterAudio",
+        "transitionCount", "transitions") if key in body}
     return tracks, clips, profile
 
 
@@ -52,7 +79,8 @@ def source_bound_visual_revision_export_state(
         before_texts, after_texts, *, active_timeline_id, export_inputs):
     """Check whether new native visual clips can intersect the MODEL export.
 
-    Exactly matching old tracks/clip objects ensures ambiguous creative
+    Exactly matching old tracks/clip objects and any provided native master
+    audio, transition count and transition details ensures ambiguous creative
     changes are never assumed invisible. Full-range exports only classify
     fully inactive additions; enabled pixels still require physical review.
     No model text or owner paths leak.
