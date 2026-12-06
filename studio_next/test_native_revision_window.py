@@ -351,3 +351,89 @@ class NativeRenderProfileDriftTests(unittest.TestCase):
         before, after = self.timelines()
         self.assertEqual(self.evaluate(before, after)["status"],
                          "outside_export_window")
+
+
+class ShapeRevisionBaselineCaptureTests(unittest.IsolatedAsyncioTestCase):
+    """An actual model-selected shape insert must retain verified pre-edit state."""
+
+    async def test_shape_write_keeps_model_observed_pre_edit_timeline(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.native_render_evidence import REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR
+        from studio_next.test_native_creative_control import (
+            FakeSession, ScriptedModel, decision)
+
+        before = native_timeline()
+        before["tracks"].insert(1, {
+            "id": "overlay", "type": "video", "visible": True, "locked": False})
+        session = FakeSession()
+        session.tools.extend([
+            SimpleNamespace(name="get_project", description="Read native identity",
+                            input_schema={"type": "object", "properties": {}}),
+            SimpleNamespace(name="add_shape_clip", description="Model-selected native shape",
+                            input_schema={"type": "object", "properties": {
+                                "trackId": {"type": "string"},
+                                "startSeconds": {"type": "number"},
+                                "durationSeconds": {"type": "number"},
+                                "previewOnly": {"type": "boolean"}}}),
+        ])
+
+        async def native_call(name, inputs):
+            session.calls.append((name, inputs))
+            if name == "get_project":
+                value = {"mcp": {"hasProject": True},
+                         "project": {"currentTimelineId": "source-native"},
+                         "currentTimeline": {"id": "source-native", "clipCount": 2}}
+            elif name == "get_timeline":
+                value = before
+            elif name == "add_shape_clip":
+                value = {"success": True, "editable": True}
+            else:
+                raise AssertionError("Unexpected real native operation: " + name)
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(value))])
+        session.call_tool = native_call
+
+        model = ScriptedModel([
+            decision("invoke", tool="get_project", inputs={}),
+            decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+            decision("invoke", tool="add_shape_clip",
+                     inputs={"trackId": "overlay", "startSeconds": 6,
+                             "durationSeconds": 2}),
+        ])
+        grants = {tool.name: ("write" if tool.name in
+                  ("add_shape_clip", "update_text_clip") else "read")
+                  for tool in session.tools}
+        control = NativeCreativeControl(
+            session, model, max_turns=3, host_tool_access=grants,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("add_shape_clip",),
+            host_verified_top_level_preview_tools=("add_shape_clip",),
+            host_capture_render_project=lambda *_: ("a" * 64, "b" * 64, "c" * 64))
+        original_evidence = control._current_export_evidence
+
+        def scoped_verified_fixture():
+            # Only models prior verified-export state; no media or artistic claim.
+            evidence = original_evidence()
+            evidence["current_verified"] = {"f" * 64}
+            return evidence
+
+        with patch.object(control, "_current_export_evidence",
+                          side_effect=scoped_verified_fixture):
+            await control.run("Revise the already reviewed native export")
+        self.assertEqual(len([name for name, _ in session.calls
+                              if name == "add_shape_clip"]), 1)
+        self.assertEqual(control._post_review_visual_baseline,
+                         [json.dumps(before)])
+        revised = json.loads(json.dumps(before))
+        revised["clips"].append({
+            "id": "shape-after-window", "trackId": "overlay",
+            "type": "shape", "startTime": 6, "duration": 2,
+            "enabled": True})
+        proof = source_bound_visual_revision_export_state(
+            control._post_review_visual_baseline, [json.dumps(revised)],
+            active_timeline_id="source-native",
+            export_inputs={"range": "custom",
+                           "startSeconds": 0, "endSeconds": 6})
+        self.assertEqual(proof["status"], "outside_export_window")
