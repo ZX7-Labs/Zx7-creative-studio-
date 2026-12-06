@@ -50,11 +50,12 @@ def _read(texts, active_id):
 
 def source_bound_visual_revision_export_state(
         before_texts, after_texts, *, active_timeline_id, export_inputs):
-    """Check whether new active graphics can intersect the MODEL export.
+    """Check whether new native visual clips can intersect the MODEL export.
 
     Exactly matching old tracks/clip objects ensures ambiguous creative
     changes are never assumed invisible. Full-range exports only classify
-    fully inactive additions; enabled pixels still require physical review. No model text or owner paths leak.
+    fully inactive additions; enabled pixels still require physical review.
+    No model text or owner paths leak.
     A visible candidate is not rendered-pixel or artistic acceptance.
     """
     unknown = {"status": "unconfirmed"}
@@ -85,9 +86,18 @@ def source_bound_visual_revision_export_state(
     active_inside = False
     inactive_inside = 0
     for clip in added:
-        if (clip.get("type") not in ("text", "shape") or
+        kind = clip.get("type")
+        if (kind not in ("text", "shape", "video", "image") or
                 new_tracks[clip["trackId"]].get("type") != "video"):
             return unknown
+        # Only actual source-backed media on a native video track may be
+        # classified as a new visual candidate. Audio clips, malformed assets
+        # and unknown creative operations remain unconfirmed.
+        if kind in ("video", "image"):
+            asset = clip.get("assetId")
+            if (type(asset) is not str or not 1 <= len(asset) <= 128 or
+                    asset != asset.strip() or any(ord(char) < 32 for char in asset)):
+                return unknown
         at, duration = clip.get("startTime"), clip.get("duration")
         if (type(at) not in (int, float) or type(duration) not in (int, float) or
                 not math.isfinite(at) or not math.isfinite(duration) or
@@ -96,6 +106,12 @@ def source_bound_visual_revision_export_state(
         enabled = clip.get("enabled", True)
         visible = new_tracks[clip["trackId"]].get("visible", True)
         if type(enabled) is not bool or type(visible) is not bool:
+            return unknown
+        # A video clip can carry native source sound independently of its
+        # picture visibility. Do not call a potentially audible A/V revision
+        # inactive on picture flags alone; source sound needs separate proof.
+        if (kind == "video" and (not enabled or not visible) and
+                (selection == "full" or (at < end and at + duration > begin))):
             return unknown
         timing.append((at, duration))
         if selection == "full" or (at < end and at + duration > begin):
