@@ -7451,7 +7451,12 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             "same_metadata_query_without_new_evidence", False))
         self.assertFalse(model.observed[7]["last_capability_search_result"].get(
             "same_metadata_query_without_new_evidence", False))
-        self.assertEqual(model.observed[4]["selectable_native_tools"], [])
+        # An empty CURRENT search never invents a new candidate. An earlier
+        # exact, genuine model-selected native choice is still selectable:
+        # erasing it made the 120B model rediscover its own tools repeatedly.
+        self.assertEqual(model.observed[4]["last_capability_search_result"]["matches"], [])
+        self.assertEqual(model.observed[4]["selectable_native_tools"],
+                         ["update_text_clip"])
         self.assertEqual(session.calls, [])
         searches = [ev for ev in result["events"] if ev["kind"] == "capability_searched"]
         self.assertEqual([ev["identical_query_repeat_count"] for ev in searches],
