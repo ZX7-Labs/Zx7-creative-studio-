@@ -244,11 +244,14 @@ def execute_durable_film_graph(ir,catalog,*,fact_ids,store,
                                 input_material_fingerprint=None,
                                 boundary_control=None,
                                 allowed_access=frozenset({"read","write"}),
-                                lease_seconds=3600,step_budget=10000):
+                                lease_seconds=3600,step_budget=10000,
+                                return_verified_outputs=False):
     """Resume any genre/media/scene-count by actual graph, with per-step custody.
 
     `output_verifier(tool_id,result)` MUST inspect real output files/vault
     references, not just result JSON schema. False means no usable artifact.
+    The host may request receipts for a fully verified graph to compose an
+    installed tool result. Default progress reports do not include them.
     """
     if not isinstance(catalog,ToolCatalog) or not isinstance(store,DurableFilmGraph):
         raise TypeError("Trusted installed ToolCatalog and durable SQLite runtime required")
@@ -258,6 +261,8 @@ def execute_durable_film_graph(ir,catalog,*,fact_ids,store,
         raise ValueError("Source media fingerprint must come from trusted body code")
     if boundary_control is not None and not callable(boundary_control):
         raise ValueError("Only trusted operator control may stop production")
+    if type(return_verified_outputs) is not bool:
+        raise ValueError("Only trusted host callers select verified output receipts")
     import math
     if not isinstance(lease_seconds,(int,float)) or isinstance(lease_seconds,bool) or (
             not math.isfinite(lease_seconds) or lease_seconds<=0):
@@ -376,5 +381,6 @@ def execute_durable_film_graph(ir,catalog,*,fact_ids,store,
                     ("failed_partial" if complete else "blocked"),
             "project_key":project_key,"completed":complete,"reused":reused,
             "trace":trace,"errors":errors,
+            **({"verified_outputs":outputs} if return_verified_outputs and not errors else {}),
             "video_proven":False,
             "disclaimer":"This is tool graph custody. Actual final MP4 + audio + creative approval need independent checks."}

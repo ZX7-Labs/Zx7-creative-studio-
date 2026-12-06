@@ -18,10 +18,32 @@ from .providers import LocalCreativeModel, LocalModelOutputError, _CREATIVE_SYST
 
 
 _NVIDIA_ENDPOINT = "https://integrate.api.nvidia.com"
+NVIDIA_SUPER_VL_MODEL_ID = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 _KEY_FORMAT = re.compile(r"nvapi-[A-Za-z0-9_-]{20,512}\Z")
 _MODEL_FORMAT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
 _NVIDIA_PARAMS = frozenset({"temperature", "top_p", "seed", "chat_template_kwargs",
                             "reasoning_effort"})
+
+
+def _rejected_request_field(error):
+    """Report only a known top-level field explicitly named by the provider."""
+    if error.code != 400:
+        return None
+    try:
+        raw = error.read(8193)
+        if len(raw) > 8192:
+            return None
+        reply = json.loads(raw)
+    except (OSError, ValueError, RecursionError):
+        return None
+    detail = reply.get("error") if isinstance(reply, dict) else None
+    param = detail.get("param") if isinstance(detail, dict) else None
+    if isinstance(param, str) and param in {
+        "model", "messages", "tools", "tool_choice", "parallel_tool_calls",
+        "max_tokens", "temperature", "chat_template_kwargs", "reasoning_effort",
+    }:
+        return param
+    return None
 
 
 class NvidiaConfigurationError(ValueError):
@@ -114,6 +136,8 @@ class NvidiaCreativeModel(LocalCreativeModel):
     Sending original image bytes requires explicit host opt-in. Never log inputs,
     response bodies, remote errors, or Authorization headers.
     """
+    # Visual endpoints inherit an audio method that intentionally rejects WAV.
+    supports_source_bound_wav_input = False
 
     def __init__(self, settings: NvidiaModelSettings | None = None, *,
                  system_prompt: str = _CREATIVE_SYSTEM, allow_image_upload: bool = False):
@@ -134,7 +158,7 @@ class NvidiaCreativeModel(LocalCreativeModel):
         """Fail early at operator startup without making a remote request."""
         self._credential()
 
-    def _open_request(self, payload):
+    def _open_request(self, payload, *, direct_native_recovery=False):
         key = self._credential()
         if payload.get("model") != self.settings.model_id or payload.get("stream") is not False:
             raise NvidiaConfigurationError("Model identity and streaming are host-controlled")
@@ -153,13 +177,17 @@ class NvidiaCreativeModel(LocalCreativeModel):
             raise NvidiaConfigurationError("NVIDIA sampling changed after host admission")
         # Revalidate mutable nested sampling at the actual egress boundary.
         self.settings.__post_init__()
+        configured_effort = self.settings.sampling.get("reasoning_effort")
+        if direct_native_recovery and (self.settings.model_id != NVIDIA_SUPER_VL_MODEL_ID or
+                                       configured_effort not in ("low", "high")):
+            raise NvidiaConfigurationError("Direct recovery requires the admitted Super VL profile")
         remote = dict(payload)
         del remote["response_format"]
         remote["max_tokens"] = self.settings.max_tokens
-        if "reasoning_effort" in self.settings.sampling:
+        if configured_effort is not None:
             if "chat_template_kwargs" in remote:
                 raise NvidiaConfigurationError("Conflicting NVIDIA reasoning fields")
-            remote["reasoning_effort"] = self.settings.sampling["reasoning_effort"]
+            remote["reasoning_effort"] = "none" if direct_native_recovery else configured_effort
         else:
             if "reasoning_effort" in remote:
                 raise NvidiaConfigurationError("Conflicting NVIDIA reasoning fields")
@@ -179,8 +207,10 @@ class NvidiaCreativeModel(LocalCreativeModel):
             return opener.open(request, timeout=self.settings.timeout_seconds)
         except HTTPError as exc:
             # Never print API error bodies; they may echo prompt/private media.
-            raise NvidiaTransportError("NVIDIA rejected inference request (HTTP %d)" %
-                                       exc.code) from None
+            with exc:
+                field = _rejected_request_field(exc)
+            suffix = f", provider field {field}" if field else ""
+            raise NvidiaTransportError(f"NVIDIA rejected inference request (HTTP {exc.code}{suffix})") from None
         except (URLError, OSError, ssl.SSLError) as exc:
             # A timed-out POST may have been processed and consume quota.
             # Classify without retrying, exposing the request or leaking keys.

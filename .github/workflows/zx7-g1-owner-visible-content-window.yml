@@ -1,0 +1,29 @@
+name: ZX7 G1 — Owner-Visible Native Content Placement Contract
+on:
+  push:
+    branches: ["candidate/g1-native-edit-window-feedback-20261202"]
+    paths:
+      - "studio_next/native_creative_control.py"
+      - "studio_next/body_editor_policy.py"
+      - "studio_next/test_native_content_delivery_window.py"
+      - ".github/workflows/zx7-g1-owner-visible-content-window.yml"
+permissions:
+  contents: read
+jobs:
+  no-provider-owner-delivery-geometry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install only BODY source contract dependencies, no model credentials
+        run: python -m pip install --no-cache-dir '.[editor,production]'
+      - name: RED and GREEN exact native content owner-window test
+        run: |
+          set -euo pipefail
+          test -z "${NVIDIA_API_KEY:-}"
+          python -m unittest -v studio_next.test_native_content_delivery_window
