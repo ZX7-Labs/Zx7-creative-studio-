@@ -226,6 +226,50 @@ class InactiveVisualRevisionRegressionTests(unittest.TestCase):
             "startTime": 2, "duration": 2, "enabled": True})
         self.assertEqual(result["status"], "visible_candidate")
 
+    def test_full_range_inactive_graphics_are_still_nonvisible(self):
+        # Model-selected full export need not have a custom clock interval:
+        # disabled/hidden additions cannot affect ANY decoded frame.
+        before = native_timeline()
+        after = json.loads(json.dumps(before))
+        after["clips"].append({
+            "id": "model-shape", "trackId": "picture", "type": "shape",
+            "startTime": 1, "duration": 2, "enabled": False})
+        selection = {"range": "full", "includeAudio": True}
+        result = source_bound_visual_revision_export_state(
+            [json.dumps(before)], [json.dumps(after)],
+            active_timeline_id="source-native", export_inputs=selection)
+        self.assertEqual(result["status"], "inactive_visual_revision")
+        self.assertEqual(result["inactive_visual_clip_count"], 1)
+
+        # An explicit hidden picture track is equally unrenderable.
+        before["tracks"][0]["visible"] = False
+        after["tracks"][0]["visible"] = False
+        after["clips"][-1]["enabled"] = True
+        result = source_bound_visual_revision_export_state(
+            [json.dumps(before)], [json.dumps(after)],
+            active_timeline_id="source-native", export_inputs=selection)
+        self.assertEqual(result["status"], "inactive_visual_revision")
+
+    def test_full_range_enabled_or_mixed_graphics_remain_unconfirmed(self):
+        before = native_timeline()
+        after = json.loads(json.dumps(before))
+        after["clips"].append({"id": "visible", "trackId": "picture",
+                               "type": "text", "startTime": 8, "duration": 2,
+                               "enabled": True})
+        selection = {"range": "full"}
+        def status():
+            return source_bound_visual_revision_export_state(
+                [json.dumps(before)], [json.dumps(after)],
+                active_timeline_id="source-native",
+                export_inputs=selection)["status"]
+        self.assertEqual(status(), "unconfirmed")
+        after["clips"].append({"id": "disabled", "trackId": "picture",
+                               "type": "shape", "startTime": 1, "duration": 2,
+                               "enabled": False})
+        self.assertEqual(status(), "unconfirmed")
+        after["clips"][2]["enabled"] = False
+        self.assertEqual(status(), "inactive_visual_revision")
+
     def test_malformed_native_visibility_flags_are_unconfirmed(self):
         self.assertEqual(self.evaluate(clip_enabled="false")["status"], "unconfirmed")
         self.assertEqual(self.evaluate(track_visible="false")["status"], "unconfirmed")
@@ -242,75 +286,78 @@ class InactiveVisualPreexportIntegrationTests(unittest.IsolatedAsyncioTestCase):
             FakeSession, ScriptedModel, decision)
 
         for inactive_reason in ("disabled_clip", "hidden_track"):
-            with self.subTest(inactive_reason=inactive_reason):
-                before = native_timeline()
-                after = json.loads(json.dumps(before))
-                if inactive_reason == "hidden_track":
-                    before["tracks"][0]["visible"] = False
-                    after["tracks"][0]["visible"] = False
-                after["clips"].append({
-                    "id": "new-model-title", "trackId": "picture",
-                    "type": "text", "startTime": 1, "duration": 2,
-                    "enabled": inactive_reason != "disabled_clip",
-                    "textProperties": {"text": "PRIVATE_UNLOGGED_GRAPHIC"}})
-                session = FakeSession()
-                session.tools[0].input_schema["properties"]["limit"] = {"type": "integer"}
-                for name in ("get_project", "save_project", "add_text_clip",
-                             "export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE):
-                    session.tools.append(SimpleNamespace(
-                        name=name, description=name,
-                        input_schema={"type": "object", "properties": {
-                            "previewOnly": {"type": "boolean"},
-                            "includeClips": {"type": "boolean"}, "limit": {"type": "integer"},
-                            "range": {"type": "string"},
-                            "startSeconds": {"type": "number"},
-                            "endSeconds": {"type": "number"}}}))
+            for selected_range in ("custom", "full"):
+                with self.subTest(inactive_reason=inactive_reason, export_range=selected_range):
+                    before = native_timeline()
+                    after = json.loads(json.dumps(before))
+                    if inactive_reason == "hidden_track":
+                        before["tracks"][0]["visible"] = False
+                        after["tracks"][0]["visible"] = False
+                    after["clips"].append({
+                        "id": "new-model-title", "trackId": "picture",
+                        "type": "text", "startTime": 1, "duration": 2,
+                        "enabled": inactive_reason != "disabled_clip",
+                        "textProperties": {"text": "PRIVATE_UNLOGGED_GRAPHIC"}})
+                    session = FakeSession()
+                    session.tools[0].input_schema["properties"]["limit"] = {"type": "integer"}
+                    for name in ("get_project", "save_project", "add_text_clip",
+                                 "export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE):
+                        session.tools.append(SimpleNamespace(
+                            name=name, description=name,
+                            input_schema={"type": "object", "properties": {
+                                "previewOnly": {"type": "boolean"},
+                                "includeClips": {"type": "boolean"}, "limit": {"type": "integer"},
+                                "range": {"type": "string"},
+                                "startSeconds": {"type": "number"},
+                                "endSeconds": {"type": "number"}}}))
 
-                async def call(name, arguments):
-                    session.calls.append((name, arguments))
-                    if name == "get_project":
-                        value = {"mcp": {"hasProject": True},
-                                 "project": {"currentTimelineId": "source-native",
-                                             "assetCount": 2},
-                                 "currentTimeline": {"id": "source-native",
-                                                     "clipCount": 3},
-                                 "assetCount": 2}
-                    elif name == "get_timeline":
-                        value = after
-                    else:
-                        raise AssertionError("Inactive revision must not produce second export")
-                    return SimpleNamespace(is_error=False, content=[
-                        SimpleNamespace(type="text", text=json.dumps(value))])
-                session.call_tool = call
-                model = ScriptedModel([decision(
-                    "invoke", tool="export_timeline",
-                    inputs={"previewOnly": False, "range": "custom",
-                            "startSeconds": 0, "endSeconds": 6})])
-                control = NativeCreativeControl(
-                    session, model, max_turns=1,
-                    host_tool_access={
-                        tool.name: ("write" if tool.name in (
-                            "save_project", "add_text_clip", "export_timeline",
-                            "update_text_clip") else "read")
-                        for tool in session.tools},
-                    required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
-                    host_content_revision_tools=("add_text_clip",),
-                    host_capture_render_project=lambda *_: (
-                        "a" * 64, "b" * 64, "c" * 64))
-                control._post_review_visual_baseline = [json.dumps(before)]
-                with patch.object(NativeCreativeControl,
-                                  "_source_bound_render_save_current", return_value=True):
-                    outcome = await control.run("A/V reviewed second cut")
-                self.assertFalse(any(name == "export_timeline" for name, _ in session.calls))
-                failures = [event for event in outcome["events"]
-                            if event.get("validation_keyword") ==
-                            "native_visual_revision_inactive_in_export"]
-                self.assertEqual(len(failures), 1)
-                self.assertTrue(failures[0]["no_native_dispatch"])
-                self.assertEqual(control._last_preflight_feedback[
-                    "inactive_visual_clip_count"], 1)
-                self.assertNotIn("PRIVATE_UNLOGGED_GRAPHIC",
-                                 str(control._last_preflight_feedback))
+                    async def call(name, arguments):
+                        session.calls.append((name, arguments))
+                        if name == "get_project":
+                            value = {"mcp": {"hasProject": True},
+                                     "project": {"currentTimelineId": "source-native",
+                                                 "assetCount": 2},
+                                     "currentTimeline": {"id": "source-native",
+                                                         "clipCount": 3},
+                                     "assetCount": 2}
+                        elif name == "get_timeline":
+                            value = after
+                        else:
+                            raise AssertionError("Inactive revision must not produce second export")
+                        return SimpleNamespace(is_error=False, content=[
+                            SimpleNamespace(type="text", text=json.dumps(value))])
+                    session.call_tool = call
+                    model = ScriptedModel([decision(
+                        "invoke", tool="export_timeline",
+                        inputs=({"previewOnly": False, "range": "full"}
+                                if selected_range == "full" else
+                                {"previewOnly": False, "range": "custom",
+                                 "startSeconds": 0, "endSeconds": 6}))])
+                    control = NativeCreativeControl(
+                        session, model, max_turns=1,
+                        host_tool_access={
+                            tool.name: ("write" if tool.name in (
+                                "save_project", "add_text_clip", "export_timeline",
+                                "update_text_clip") else "read")
+                            for tool in session.tools},
+                        required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+                        host_content_revision_tools=("add_text_clip",),
+                        host_capture_render_project=lambda *_: (
+                            "a" * 64, "b" * 64, "c" * 64))
+                    control._post_review_visual_baseline = [json.dumps(before)]
+                    with patch.object(NativeCreativeControl,
+                                      "_source_bound_render_save_current", return_value=True):
+                        outcome = await control.run("A/V reviewed second cut")
+                    self.assertFalse(any(name == "export_timeline" for name, _ in session.calls))
+                    failures = [event for event in outcome["events"]
+                                if event.get("validation_keyword") ==
+                                "native_visual_revision_inactive_in_export"]
+                    self.assertEqual(len(failures), 1)
+                    self.assertTrue(failures[0]["no_native_dispatch"])
+                    self.assertEqual(control._last_preflight_feedback[
+                        "inactive_visual_clip_count"], 1)
+                    self.assertNotIn("PRIVATE_UNLOGGED_GRAPHIC",
+                                     str(control._last_preflight_feedback))
 
 
 class NativeRenderProfileDriftTests(unittest.TestCase):

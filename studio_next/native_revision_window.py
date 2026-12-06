@@ -53,18 +53,21 @@ def source_bound_visual_revision_export_state(
     """Check whether new active graphics can intersect the MODEL export.
 
     Exactly matching old tracks/clip objects ensures ambiguous creative
-    changes are never assumed invisible. No model text or owner paths leak.
+    changes are never assumed invisible. Full-range exports only classify
+    fully inactive additions; enabled pixels still require physical review. No model text or owner paths leak.
     A visible candidate is not rendered-pixel or artistic acceptance.
     """
     unknown = {"status": "unconfirmed"}
     if (type(active_timeline_id) is not str or not active_timeline_id or
             type(export_inputs) is not dict or
-            export_inputs.get("range") != "custom"):
+            export_inputs.get("range") not in ("custom", "full")):
         return unknown
+    selection = export_inputs["range"]
     begin, end = export_inputs.get("startSeconds"), export_inputs.get("endSeconds")
-    if (type(begin) not in (int, float) or type(end) not in (int, float) or
-            not math.isfinite(begin) or not math.isfinite(end) or
-            begin < 0 or end <= begin):
+    if (selection == "custom" and
+            (type(begin) not in (int, float) or type(end) not in (int, float) or
+             not math.isfinite(begin) or not math.isfinite(end) or
+             begin < 0 or end <= begin)):
         return unknown
     before, after = _read(before_texts, active_timeline_id), _read(after_texts, active_timeline_id)
     if before is None or after is None:
@@ -95,11 +98,23 @@ def source_bound_visual_revision_export_state(
         if type(enabled) is not bool or type(visible) is not bool:
             return unknown
         timing.append((at, duration))
-        if at < end and at + duration > begin:
+        if selection == "full" or (at < end and at + duration > begin):
             if enabled and visible:
                 active_inside = True
             else:
                 inactive_inside += 1
+    # An inactive inserted graphic cannot contribute pixels to ANY export.
+    # Full-range bounds are not source-attested here: do not infer visibility
+    # for an enabled graphic or invent a custom clock interval.
+    if selection == "full":
+        if active_inside:
+            return unknown
+        if inactive_inside:
+            return {"status": "inactive_visual_revision",
+                    "added_visual_clip_count": len(timing),
+                    "inactive_visual_clip_count": inactive_inside,
+                    "no_host_selected_creative_edit": True}
+        return unknown
     if active_inside:
         return {"status": "visible_candidate", "no_host_selected_creative_edit": True}
     if inactive_inside:
