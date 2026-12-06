@@ -7867,3 +7867,65 @@ class ModelObservedAudioClipGrammarTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("enum", schema_at(3)["properties"]["clipId"])
         self.assertNotIn("enum", schema_at(3)["properties"]["clipIds"]["items"])
         self.assertFalse(any(name == "set_clip_audio" for name, _ in session.calls))
+
+
+class RetainedModelNativeCapabilityTests(unittest.IsolatedAsyncioTestCase):
+    """Source G1: sequential AI searches must not erase prior exact tool choices."""
+
+    @staticmethod
+    def session(names):
+        session = FakeSession()
+        session.tools = [
+            SimpleNamespace(name=name, description="Real host-granted read " + name,
+                            input_schema={"type": "object", "properties": {}})
+            for name in names]
+        return session
+
+    async def test_separate_exact_searches_retain_both_model_found_native_tools(self):
+        session = self.session(["zx7_read_alpha", "zx7_read_beta"])
+        model = ScriptedModel([
+            decision("search", query="zx7_read_alpha", limit=1),
+            decision("search", query="zx7_read_beta", limit=1),
+            decision("search", query="not_a_real_host_tool_ffffffff", limit=1),
+            decision("invoke", tool="zx7_read_alpha", inputs={}),
+            decision("finish", summary="Only the model chose the real read"),
+        ])
+        model.requires_native_function_contracts = True
+        ctl = NativeCreativeControl(
+            session, model, catalog_mode="indexed", max_turns=5,
+            host_tool_access={"zx7_read_alpha": "read", "zx7_read_beta": "read"})
+        result = await ctl.run("Find two useful native tools, then read the first")
+        self.assertEqual(model.observed[0]["selectable_native_tools"], [])
+        self.assertEqual(set(model.observed[1]["selectable_native_tools"]),
+                         {"zx7_read_alpha"})
+        self.assertEqual(set(model.observed[2]["selectable_native_tools"]),
+                         {"zx7_read_alpha", "zx7_read_beta"})
+        self.assertEqual(set(model.observed[3]["selectable_native_tools"]),
+                         {"zx7_read_alpha", "zx7_read_beta"})
+        self.assertEqual({t["name"] for t in model.observed[3]["host_native_tool_contracts"]},
+                         {"zx7_read_alpha", "zx7_read_beta"})
+        self.assertEqual(session.calls, [("zx7_read_alpha", {})])
+        self.assertEqual(result["status"], "model_finished_unverified")
+        found = [e for e in result["events"] if e["kind"] == "capability_searched"]
+        self.assertEqual(len(found), 3)
+        self.assertEqual([e["result_tool_names"] for e in found],
+                         [["zx7_read_alpha"], ["zx7_read_beta"], []])
+
+    async def test_multiple_model_selected_searches_never_exceed_eight_current_choices(self):
+        names = [f"zx7_read_exact_{i:02d}" for i in range(10)]
+        session = self.session(names)
+        model = ScriptedModel([
+            *(decision("search", query=name, limit=1) for name in names),
+            decision("finish", summary="No tool was invoked"),
+        ])
+        model.requires_native_function_contracts = True
+        result = await NativeCreativeControl(
+            session, model, catalog_mode="indexed", max_turns=11,
+            host_tool_access={name: "read" for name in names}).run(
+                "Browse real granted tools, do not execute them")
+        self.assertLessEqual(len(model.observed[-1]["selectable_native_tools"]), 8)
+        self.assertEqual(set(model.observed[-1]["selectable_native_tools"]),
+                         set(names[-8:]))
+        self.assertEqual(len(model.observed[-1]["host_native_tool_contracts"]), 8)
+        self.assertEqual(session.calls, [])
+        self.assertEqual(result["status"], "model_finished_unverified")
