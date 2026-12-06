@@ -879,3 +879,60 @@ class LinkedSourceAVPreexportIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("new-model-embedded-sound", str(control._last_preflight_feedback))
 
 
+class SourceOrderPreservationTests(unittest.TestCase):
+    """Same old clip IDs/fields but changed compositing order is not no-op proof."""
+
+    @staticmethod
+    def classify(*, swap_tracks=False, swap_old_clips=False,
+                 add_at_head=False, range_mode="custom"):
+        before = native_timeline()
+        # Two genuinely overlapping native picture layers: pinned Velorn
+        # CanvasPreviewRenderer sorts by tracks.findIndex, making order
+        # a real compositing input rather than arbitrary JSON formatting.
+        before["tracks"].append({"id": "overlay", "type": "video", "visible": True})
+        before["clips"].append({
+            "id": "original-overlay", "trackId": "overlay", "type": "shape",
+            "startTime": 0, "duration": 6, "enabled": True,
+        })
+        after = json.loads(json.dumps(before))
+        if swap_tracks:
+            after["tracks"][0], after["tracks"][2] = (
+                after["tracks"][2], after["tracks"][0])
+        if swap_old_clips:
+            after["clips"][0], after["clips"][2] = (
+                after["clips"][2], after["clips"][0])
+        new = {"id": "new-title", "trackId": "picture", "type": "text",
+               "startTime": 6, "duration": 2,
+               "enabled": range_mode != "full"}
+        if add_at_head:
+            after["clips"].insert(0, new)
+        else:
+            after["clips"].append(new)
+        export = ({"range": "custom", "startSeconds": 0, "endSeconds": 6}
+                  if range_mode == "custom" else {"range": "full"})
+        return source_bound_visual_revision_export_state(
+            [json.dumps(before)], [json.dumps(after)],
+            active_timeline_id="source-native", export_inputs=export)
+
+    def test_reordering_existing_overlapping_video_tracks_is_not_unchanged_original(self):
+        for mode in ("custom", "full"):
+            with self.subTest(export_range=mode):
+                self.assertEqual(self.classify(swap_tracks=True,
+                                               range_mode=mode)["status"],
+                                 "unconfirmed")
+
+    def test_reordering_existing_clips_is_not_unchanged_original(self):
+        for mode in ("custom", "full"):
+            with self.subTest(export_range=mode):
+                self.assertEqual(self.classify(swap_old_clips=True,
+                                               range_mode=mode)["status"],
+                                 "unconfirmed")
+
+    def test_new_clip_insertion_does_not_falsely_count_as_original_reordering(self):
+        # Existing native clips kept in their original relative order even
+        # though the model's newly created clip appears at the beginning.
+        result = self.classify(add_at_head=True)
+        self.assertEqual(result["status"], "outside_export_window")
+        self.assertEqual(result["added_visual_clip_count"], 1)
+        self.assertEqual(self.classify(add_at_head=True, range_mode="full")["status"],
+                         "inactive_visual_revision")
