@@ -56,6 +56,7 @@ def source_bound_visual_revision_export_state(
     changes are never assumed invisible. Full-range exports only classify
     fully inactive additions; enabled pixels still require physical review.
     No model text or owner paths leak.
+    One source-pinned linked audio addition must also miss a custom export.
     A visible candidate is not rendered-pixel or artistic acceptance.
     """
     unknown = {"status": "unconfirmed"}
@@ -90,10 +91,46 @@ def source_bound_visual_revision_export_state(
     added = [clip for key, clip in new_clips.items() if key not in old_clips]
     if not added:
         return unknown
+    # Pinned Velorn add_asset_to_timeline (the ordinary video default) adds
+    # one source video AND one embedded audio clip when source sound exists.
+    # A picture-only classifier previously discarded that entire valid native
+    # revision, even when neither clip intersected a model-selected export.
+    # Admit this single exact-source pair ONLY from its live linked metadata.
+    # Changed original media, extra standalone sound, malformed links, new
+    # tracks and non-custom full-range assumptions remain unconfirmed.
+    linked_audio = [clip for clip in added if clip.get("type") == "audio"]
+    visual_added = [clip for clip in added if clip.get("type") != "audio"]
+    if linked_audio:
+        videos = [clip for clip in visual_added if clip.get("type") == "video"]
+        if (selection != "custom" or len(linked_audio) != 1 or
+                len(visual_added) != 1 or len(videos) != 1):
+            return unknown
+        audio, video = linked_audio[0], videos[0]
+        metadata = audio.get("metadata")
+        group = video.get("linkGroupId")
+        sound_at, sound_length = audio.get("startTime"), audio.get("duration")
+        source = video.get("assetId")
+        if (new_tracks[audio["trackId"]].get("type") != "audio" or
+                type(source) is not str or not 1 <= len(source) <= 128 or
+                audio.get("assetId") != source or
+                type(group) is not str or not 1 <= len(group) <= 128 or
+                audio.get("linkGroupId") != group or
+                type(metadata) is not dict or
+                metadata.get("linkedVideoClipId") != video.get("id") or
+                metadata.get("sourceTool") != "add_asset_to_timeline" or
+                metadata.get("embeddedAudioFromVideoAsset") is not True or
+                audio.get("enabled", True) is not True or
+                type(sound_at) not in (int, float) or
+                type(sound_length) not in (int, float) or
+                not math.isfinite(sound_at) or not math.isfinite(sound_length) or
+                sound_at < 0 or sound_length <= 0 or
+                sound_at != video.get("startTime") or
+                sound_length != video.get("duration")):
+            return unknown
     timing = []
     active_inside = False
     inactive_inside = 0
-    for clip in added:
+    for clip in visual_added:
         kind = clip.get("type")
         if (kind not in ("text", "shape", "video", "image") or
                 new_tracks[clip["trackId"]].get("type") != "video"):
@@ -141,6 +178,12 @@ def source_bound_visual_revision_export_state(
         return unknown
     if active_inside:
         return {"status": "visible_candidate", "no_host_selected_creative_edit": True}
+    # An out-of-window picture can STILL change the exported soundtrack.
+    # This one source-pinned linked audio clip must also be outside.
+    if linked_audio and (
+            linked_audio[0]["startTime"] < end and
+            linked_audio[0]["startTime"] + linked_audio[0]["duration"] > begin):
+        return unknown
     if inactive_inside:
         return {"status": "inactive_visual_revision",
                 "added_visual_clip_count": len(timing),
@@ -148,6 +191,7 @@ def source_bound_visual_revision_export_state(
                 "no_host_selected_creative_edit": True}
     return {"status": "outside_export_window",
             "added_visual_clip_count": len(timing),
+            **({"added_linked_audio_clip_count": 1} if linked_audio else {}),
             "earliest_added_visual_start": min(at for at, _ in timing),
             "export_end_seconds": end,
             "no_host_selected_creative_edit": True}
