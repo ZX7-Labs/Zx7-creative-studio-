@@ -492,3 +492,160 @@ class ShapeRevisionBaselineCaptureTests(unittest.IsolatedAsyncioTestCase):
             export_inputs={"range": "custom",
                            "startSeconds": 0, "endSeconds": 6})
         self.assertEqual(proof["status"], "outside_export_window")
+
+
+class SourceMediaRevisionWindowTests(unittest.TestCase):
+    """A model-placed real native image/video can also miss the exported picture."""
+
+    @staticmethod
+    def classify(added, *, range_mode="custom", mutated_original=False):
+        before = native_timeline()
+        before["tracks"].append(
+            {"id": "overlay", "type": "video", "visible": True})
+        after = json.loads(json.dumps(before))
+        if mutated_original:
+            after["clips"][0]["startTime"] = 0.5
+        after["clips"].extend(added)
+        settings = ({"range": "custom", "startSeconds": 0, "endSeconds": 6}
+                    if range_mode == "custom" else {"range": "full"})
+        return source_bound_visual_revision_export_state(
+            [json.dumps(before)], [json.dumps(after)],
+            active_timeline_id="source-native", export_inputs=settings)
+
+    def test_source_backed_video_or_photo_outside_custom_export_is_nonvisual(self):
+        for kind in ("video", "image"):
+            with self.subTest(kind=kind):
+                clip = {"id": "new-picture", "assetId": "host-asset-3",
+                        "trackId": "overlay", "type": kind,
+                        "startTime": 6, "duration": 3, "enabled": True}
+                result = self.classify([clip])
+                self.assertEqual(result["status"], "outside_export_window")
+                self.assertEqual(result["earliest_added_visual_start"], 6)
+                clip["startTime"] = 1
+                self.assertEqual(self.classify([clip])["status"], "visible_candidate")
+
+    def test_source_backed_full_export_inactive_video_is_not_a_revision(self):
+        clip = {"id": "new-video", "assetId": "host-asset-4",
+                "trackId": "overlay", "type": "video",
+                "startTime": 1, "duration": 2, "enabled": False}
+        result = self.classify([clip], range_mode="full")
+        self.assertEqual(result["status"], "inactive_visual_revision")
+        self.assertEqual(result["inactive_visual_clip_count"], 1)
+        clip["enabled"] = True
+        self.assertEqual(self.classify([clip], range_mode="full")["status"],
+                         "unconfirmed")
+
+    def test_missing_source_or_mixed_audio_or_modified_footage_is_not_certified(self):
+        video = {"id": "new-video", "assetId": "host-asset-4",
+                 "trackId": "overlay", "type": "video",
+                 "startTime": 6, "duration": 2, "enabled": True}
+        bad = {**video, "assetId": None}
+        self.assertEqual(self.classify([bad])["status"], "unconfirmed")
+        bad = {**video, "assetId": ""}
+        self.assertEqual(self.classify([bad])["status"], "unconfirmed")
+        audio = {"id": "new-audio", "assetId": "host-wav",
+                 "trackId": "sound", "type": "audio",
+                 "startTime": 0, "duration": 6}
+        self.assertEqual(self.classify([audio])["status"], "unconfirmed")
+        self.assertEqual(self.classify([video, audio])["status"], "unconfirmed")
+        self.assertEqual(self.classify([video], mutated_original=True)["status"],
+                         "unconfirmed")
+
+
+class SourceMediaPlacementBaselineCaptureTests(unittest.IsolatedAsyncioTestCase):
+    """An actual model-selected media placement must retain verified pre-edit state."""
+
+    async def test_source_asset_write_keeps_model_observed_pre_edit_timeline(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.native_render_evidence import (
+            REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES, AUDIO_ENVELOPE)
+        from studio_next.test_native_creative_control import (
+            FakeSession, ScriptedModel, decision)
+
+        before = native_timeline()
+        before.update({"fps": 24, "playheadPosition": 0})
+        before["tracks"].insert(1, {
+            "id": "overlay", "type": "video", "visible": True, "locked": False})
+        session = FakeSession()
+        session.tools[0].input_schema["properties"]["limit"] = {"type": "integer"}
+        session.tools.extend([
+            SimpleNamespace(name="get_project", description="Read native identity",
+                            input_schema={"type": "object", "properties": {}}),
+            *[SimpleNamespace(name=name, description="Granted A/V evidence tool",
+                              input_schema={"type": "object", "properties": {}})
+              for name in ("export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE)],
+            SimpleNamespace(name="save_project", description="Trusted native save grant",
+                            input_schema={"type": "object", "properties": {}}),
+            SimpleNamespace(name="add_asset_to_timeline", description="Model-selected source media placement",
+                            input_schema={"type": "object", "properties": {
+                                "trackId": {"type": "string"},
+                                "assetId": {"type": "string"},
+                                "includeAudio": {"type": "boolean"},
+                                "startSeconds": {"type": "number"},
+                                "durationSeconds": {"type": "number"},
+                                "previewOnly": {"type": "boolean"}}}),
+        ])
+
+        async def native_call(name, inputs):
+            session.calls.append((name, inputs))
+            if name == "get_project":
+                value = {"mcp": {"hasProject": True},
+                         "project": {"currentTimelineId": "source-native"},
+                         "currentTimeline": {"id": "source-native", "clipCount": 2}}
+            elif name == "get_timeline":
+                value = before
+            elif name == "add_asset_to_timeline":
+                value = {"success": True, "editable": True}
+            else:
+                raise AssertionError("Unexpected real native operation: " + name)
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(value))])
+        session.call_tool = native_call
+
+        model = ScriptedModel([
+            decision("invoke", tool="get_project", inputs={}),
+            decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+            decision("invoke", tool="add_asset_to_timeline",
+                     inputs={"trackId": "overlay", "assetId": "host-video",
+                             "startSeconds": 6, "includeAudio": False,
+                             "previewOnly": False}),
+        ])
+        grants = {tool.name: ("write" if tool.name in
+                  ("add_asset_to_timeline", "update_text_clip", "save_project", "export_timeline") else "read")
+                  for tool in session.tools}
+        control = NativeCreativeControl(
+            session, model, max_turns=3, host_tool_access=grants,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("add_asset_to_timeline",),
+            host_verified_top_level_preview_tools=("add_asset_to_timeline",),
+            host_capture_render_project=lambda *_: ("a" * 64, "b" * 64, "c" * 64))
+        original_evidence = control._current_export_evidence
+
+        def scoped_verified_fixture():
+            # Only models prior verified-export state; no media or artistic claim.
+            evidence = original_evidence()
+            evidence["current_verified"] = {"f" * 64}
+            return evidence
+
+        with patch.object(control, "_current_export_evidence",
+                          side_effect=scoped_verified_fixture):
+            await control.run("Revise the already reviewed native export")
+        self.assertEqual(len([name for name, _ in session.calls
+                              if name == "add_asset_to_timeline"]), 1)
+        self.assertEqual(control._post_review_visual_baseline,
+                         [json.dumps(before)])
+        revised = json.loads(json.dumps(before))
+        revised["clips"].append({
+            "id": "video-after-window", "trackId": "overlay",
+            "type": "video", "assetId": "host-video",
+            "startTime": 6, "duration": 2,
+            "enabled": True})
+        proof = source_bound_visual_revision_export_state(
+            control._post_review_visual_baseline, [json.dumps(revised)],
+            active_timeline_id="source-native",
+            export_inputs={"range": "custom",
+                           "startSeconds": 0, "endSeconds": 6})
+        self.assertEqual(proof["status"], "outside_export_window")
+
