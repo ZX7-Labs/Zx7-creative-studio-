@@ -4357,11 +4357,14 @@ class NativeCreativeControl:
                         self.host_tool_access.get(native_name) == "write"):
                     # Source-locked before/after observation, never a host
                     # inference about creative intent. Other edits invalidate
-                    # narrow attribution of the revision to one added graphic.
+                    # narrow attribution of the revision to a new visual clip.
+                    # For model-placed source media, the following readback
+                    # still rejects changed original clips and mixed audio.
                     if (self._requires_av_review and
                             self._capture_render_project is not None and
                             native_name not in (RENDER_TOOL, "save_project")):
-                        if (native_name in ("add_text_clip", "add_shape_clip") and
+                        if (native_name in ("add_text_clip", "add_shape_clip",
+                                            "add_asset_to_timeline") and
                                 native_name in self.host_content_revision_tools):
                             previous = self._native_read_snapshots.get("get_timeline")
                             reviewed = self._current_export_evidence()
