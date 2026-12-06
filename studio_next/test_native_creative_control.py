@@ -7810,3 +7810,24 @@ class ModelObservedAudioClipGrammarTests(unittest.IsolatedAsyncioTestCase):
                 schema = next(x["input_schema"] for x in model.observed[2][
                     "host_native_tool_contracts"] if x["name"] == "set_clip_audio")
                 self.assertNotIn("enum", schema["properties"]["clipId"])
+
+    async def test_new_project_identity_invalidates_old_complete_clip_ids(self):
+        class NativeAwareModel(ScriptedModel):
+            requires_native_function_contracts = True
+        session = self.session(project_switch=True)
+        model = NativeAwareModel([
+            decision("invoke", tool="get_project", inputs={}),
+            decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+            decision("invoke", tool="get_project", inputs={}),
+            decision("finish", summary="Different project now active"),
+        ])
+        await NativeCreativeControl(session, model, max_turns=4,
+            host_tool_access={"get_project": "read", "get_timeline": "read",
+                              "set_clip_audio": "write"}).run("Do not edit old project")
+        def schema_at(i):
+            return next(x["input_schema"] for x in model.observed[i][
+                "host_native_tool_contracts"] if x["name"] == "set_clip_audio")
+        self.assertEqual(schema_at(2)["properties"]["clipId"]["enum"],
+                         ["clip-0", "clip-1"])
+        self.assertNotIn("enum", schema_at(3)["properties"]["clipId"])
+        self.assertFalse(any(name == "set_clip_audio" for name, _ in session.calls))
