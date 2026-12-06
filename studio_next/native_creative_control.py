@@ -2961,14 +2961,28 @@ class NativeCreativeControl:
                         if candidate == "set_clip_audio":
                             observed_ids = _model_selected_native_audio_clip_choices(
                                 self._native_read_snapshots)
-                            clip_id = schema.get("properties", {}).get("clipId")
-                            if (observed_ids is not None and
-                                    isinstance(clip_id, dict) and
-                                    clip_id.get("type") == "string" and
-                                    "clipId" in schema.get("required", []) and
-                                    "enum" not in clip_id and "const" not in clip_id):
+                            properties = schema.get("properties", {})
+                            clip_id = properties.get("clipId")
+                            clip_ids = properties.get("clipIds")
+                            # Source-pinned Velorn b3c02adb exposes BOTH as
+                            # optional: one clipId OR an array of clipIds.
+                            # Never manufacture a required field, suppress
+                            # omission, or replace any native enum/const.
+                            one = (isinstance(clip_id, dict) and
+                                   clip_id.get("type") == "string" and
+                                   "enum" not in clip_id and "const" not in clip_id)
+                            many = (isinstance(clip_ids, dict) and
+                                    clip_ids.get("type") == "array" and
+                                    isinstance(clip_ids.get("items"), dict) and
+                                    clip_ids["items"].get("type") == "string" and
+                                    "enum" not in clip_ids["items"] and
+                                    "const" not in clip_ids["items"])
+                            if observed_ids is not None and (one or many):
                                 schema = copy.deepcopy(schema)
-                                schema["properties"]["clipId"]["enum"] = observed_ids
+                                if one:
+                                    schema["properties"]["clipId"]["enum"] = observed_ids
+                                if many:
+                                    schema["properties"]["clipIds"]["items"]["enum"] = observed_ids
                         description = _field(item, "description", "")
                         description = " ".join(description.split()) if isinstance(description, str) else ""
                         if candidate in same_track_overwrite_tools:
