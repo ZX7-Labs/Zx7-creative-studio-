@@ -524,9 +524,9 @@ class SourceMediaRevisionWindowTests(unittest.TestCase):
                 clip["startTime"] = 1
                 self.assertEqual(self.classify([clip])["status"], "visible_candidate")
 
-    def test_source_backed_full_export_inactive_video_is_not_a_revision(self):
-        clip = {"id": "new-video", "assetId": "host-asset-4",
-                "trackId": "overlay", "type": "video",
+    def test_full_export_image_inactivity_but_video_sound_remains_uncertain(self):
+        clip = {"id": "new-picture", "assetId": "host-asset-4",
+                "trackId": "overlay", "type": "image",
                 "startTime": 1, "duration": 2, "enabled": False}
         result = self.classify([clip], range_mode="full")
         self.assertEqual(result["status"], "inactive_visual_revision")
@@ -534,6 +534,17 @@ class SourceMediaRevisionWindowTests(unittest.TestCase):
         clip["enabled"] = True
         self.assertEqual(self.classify([clip], range_mode="full")["status"],
                          "unconfirmed")
+        # A native video can have soundtrack effects not established by
+        # its picture track's visible/enabled flag. Never certify total
+        # A/V inactivity from picture visibility alone.
+        clip["type"] = "video"
+        clip["enabled"] = False
+        self.assertEqual(self.classify([clip], range_mode="full")["status"],
+                         "unconfirmed")
+        self.assertEqual(self.classify([clip])["status"], "unconfirmed")
+        clip["startTime"] = 6
+        self.assertEqual(self.classify([clip])["status"],
+                         "outside_export_window")
 
     def test_missing_source_or_mixed_audio_or_modified_footage_is_not_certified(self):
         video = {"id": "new-video", "assetId": "host-asset-4",
