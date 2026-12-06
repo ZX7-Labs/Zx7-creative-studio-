@@ -747,7 +747,8 @@ class SourceOrderPreservationTests(unittest.TestCase):
         if swap_old_clips:
             after["clips"].reverse()
         new = {"id": "new-title", "trackId": "picture", "type": "text",
-               "startTime": 6, "duration": 2, "enabled": True}
+               "startTime": 6, "duration": 2,
+               "enabled": range_mode != "full"}
         if add_at_head:
             after["clips"].insert(0, new)
         else:
@@ -778,3 +779,5 @@ class SourceOrderPreservationTests(unittest.TestCase):
         result = self.classify(add_at_head=True)
         self.assertEqual(result["status"], "outside_export_window")
         self.assertEqual(result["added_visual_clip_count"], 1)
+        self.assertEqual(self.classify(add_at_head=True, range_mode="full")["status"],
+                         "inactive_visual_revision")
