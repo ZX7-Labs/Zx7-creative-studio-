@@ -795,3 +795,87 @@ class LinkedNativeAvPlacementWindowTests(unittest.TestCase):
         # Existing standalone video without embedded sound remains admissible.
         self.assertEqual(self.evaluate(with_audio=False)["status"],
                          "outside_export_window")
+
+
+class LinkedSourceAVPreexportIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_source_bound_embedded_sound_and_video_outside_export_refuses_second_render(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.native_render_evidence import (
+            REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES, AUDIO_ENVELOPE,
+        )
+        from studio_next.test_native_creative_control import FakeSession, ScriptedModel, decision
+        earlier = native_timeline()
+        later = native_timeline()
+        later["clips"].extend([
+            {"id": "new-model-video", "trackId": "picture",
+             "assetId": "host-imported-video", "type": "video",
+             "startTime": 6, "duration": 6, "enabled": True,
+             "linkGroupId": "native-mcp-link"},
+            {"id": "new-model-embedded-sound", "trackId": "sound",
+             "assetId": "host-imported-video", "type": "audio",
+             "startTime": 6, "duration": 6, "enabled": True,
+             "linkGroupId": "native-mcp-link",
+             "metadata": {"sourceTool": "add_asset_to_timeline",
+                          "linkedVideoClipId": "new-model-video",
+                          "embeddedAudioFromVideoAsset": True}},
+        ])
+        session = FakeSession()
+        session.tools[0].input_schema["properties"]["limit"] = {
+            "type": "integer"}
+        for name in ("get_project", "save_project", "add_asset_to_timeline",
+                     "export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE):
+            session.tools.append(SimpleNamespace(
+                name=name, description=name,
+                input_schema={"type": "object", "properties": {
+                    "previewOnly": {"type": "boolean"},
+                    "includeClips": {"type": "boolean"}, "limit": {"type": "integer"},
+                    "range": {"type": "string"}, "startSeconds": {"type": "number"},
+                    "endSeconds": {"type": "number"}}}))
+        async def call(name, arguments):
+            session.calls.append((name, arguments))
+            if name == "get_project":
+                value = {"mcp": {"hasProject": True},
+                         "project": {"currentTimelineId": "source-native", "assetCount": 2},
+                         "currentTimeline": {"id": "source-native", "clipCount": 4},
+                         "assetCount": 2}
+            elif name == "get_timeline":
+                value = later
+            else:
+                raise AssertionError("Native second export must not be dispatched")
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(value))])
+        session.call_tool = call
+        model = ScriptedModel([decision(
+            "invoke", tool="export_timeline",
+            inputs={"previewOnly": False, "range": "custom",
+                    "startSeconds": 0, "endSeconds": 6})])
+        control = NativeCreativeControl(
+            session, model, max_turns=1,
+            host_tool_access={
+                tool.name: ("write" if tool.name in (
+                    "save_project", "add_asset_to_timeline", "export_timeline",
+                    "update_text_clip") else "read")
+                for tool in session.tools},
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("add_asset_to_timeline",),
+            host_capture_render_project=lambda *_: ("a" * 64, "b" * 64, "c" * 64))
+        control._post_review_visual_baseline = [json.dumps(earlier)]
+        with patch.object(NativeCreativeControl,
+                          "_source_bound_render_save_current", return_value=True):
+            outcome = await control.run("A/V reviewed second cut")
+        self.assertFalse(any(name == "export_timeline" for name, _ in session.calls))
+        events = [event for event in outcome["events"]
+                  if event.get("validation_keyword") ==
+                  "native_visual_revision_outside_export_window"]
+        self.assertEqual(len(events), 1)
+        self.assertTrue(events[0]["no_native_dispatch"])
+        self.assertEqual(control._last_preflight_feedback[
+            "earliest_added_visual_start"], 6)
+        self.assertTrue(control._last_preflight_feedback[
+            "model_can_choose_granted_edit_or_export_window"])
+        self.assertNotIn("host-imported-video", str(control._last_preflight_feedback))
+        self.assertNotIn("new-model-embedded-sound", str(control._last_preflight_feedback))
+
+
