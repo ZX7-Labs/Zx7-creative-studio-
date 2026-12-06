@@ -908,7 +908,23 @@ def _model_selected_native_audio_clip_choices(snapshots):
         active_timeline_id=active_id)
     if observed is None:
         return None
-    ids = sorted(set(observed["video"]) | set(observed["audio"]))
+    # Exact pinned Velorn set_clip_audio source edits an audio clip, OR a
+    # video clip with a linked audio clip sharing its source asset on an
+    # actual audio track. An image or unlinked video is not an audio target.
+    # This is native behavioral admissibility, not a Brain-selected edit.
+    try:
+        state = _strict_receipt(timeline["result_texts"],
+                                "model observed native audio targets")
+    except NativeCreativeControlError:
+        return None
+    audio_tracks = {track["id"] for track in state["tracks"]
+                    if track["type"] == "audio"}
+    linked_assets = {clip["assetId"] for clip in state["clips"]
+                     if clip["type"] == "audio"
+                     and clip["trackId"] in audio_tracks}
+    ids = sorted(clip["id"] for clip in state["clips"]
+                 if clip["type"] == "audio" or
+                 (clip["type"] == "video" and clip["assetId"] in linked_assets))
     # Avoid empty enums, arbitrary truncation or huge private identity dumps.
     return ids if 1 <= len(ids) <= 32 else None
 
