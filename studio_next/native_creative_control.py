@@ -883,6 +883,36 @@ def _model_read_native_source_clip_inventory(texts, *, project_id, active_timeli
 
 
 
+def _model_selected_native_audio_clip_choices(snapshots):
+    """Bounded genuine timeline clip IDs, never names or invented action options.
+
+    A model must have itself inspected both the saved project identity and a
+    COMPLETE current native timeline. After any acknowledged write the read
+    cache is invalidated; a host-only reconciliation cannot refresh this
+    authority for the model. The source gateway still validates live IDs at
+    dispatch, so these are only provider function parameter constraints.
+    """
+    if type(snapshots) is not dict:
+        return None
+    project, timeline = snapshots.get("get_project"), snapshots.get("get_timeline")
+    if (type(project) is not dict or type(timeline) is not dict or
+            project.get("source") != "model_selected" or
+            timeline.get("source") != "model_selected" or
+            type(project.get("result_texts")) is not list or
+            type(timeline.get("result_texts")) is not list):
+        return None
+    active_id = _native_active_timeline_id_from_text(project["result_texts"])
+    project_id = _model_observed_project_source_identity(project["result_texts"])
+    observed = _model_read_native_source_clip_inventory(
+        timeline["result_texts"], project_id=project_id,
+        active_timeline_id=active_id)
+    if observed is None:
+        return None
+    ids = sorted(set(observed["video"]) | set(observed["audio"]))
+    # Avoid empty enums, arbitrary truncation or huge private identity dumps.
+    return ids if 1 <= len(ids) <= 32 else None
+
+
 def _native_export_graphics_exclusions(texts, *, active_timeline_id, export_inputs):
     """Describe graphic placement relative to an explicit export choice."""
     if (not active_timeline_id or export_inputs.get("range") != "custom" or
@@ -2921,6 +2951,24 @@ class NativeCreativeControl:
                                 schema = copy.deepcopy(schema)
                                 schema["properties"]["assetId"]["enum"] = [
                                     "", *[asset["id"] for asset in placement_assets["assets"]]]
+                        # Actual Super VL A/V turn 29 fabricated a nonexistent
+                        # clipId for set_clip_audio after earlier native reads.
+                        # Ground the direct provider grammar in *model-selected*
+                        # complete source clip IDs only. Never turn a host-only
+                        # reconciliation into the Brain's own observation,
+                        # restrict the controller's real dispatch authority, or
+                        # disallow omitted/legacy optional native arguments.
+                        if candidate == "set_clip_audio":
+                            observed_ids = _model_selected_native_audio_clip_choices(
+                                self._native_read_snapshots)
+                            clip_id = schema.get("properties", {}).get("clipId")
+                            if (observed_ids is not None and
+                                    isinstance(clip_id, dict) and
+                                    clip_id.get("type") == "string" and
+                                    "clipId" in schema.get("required", []) and
+                                    "enum" not in clip_id and "const" not in clip_id):
+                                schema = copy.deepcopy(schema)
+                                schema["properties"]["clipId"]["enum"] = observed_ids
                         description = _field(item, "description", "")
                         description = " ".join(description.split()) if isinstance(description, str) else ""
                         if candidate in same_track_overwrite_tools:
