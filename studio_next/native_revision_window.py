@@ -75,8 +75,16 @@ def source_bound_visual_revision_export_state(
         return unknown
     old_tracks, old_clips, old_profile = before
     new_tracks, new_clips, new_profile = after
+    # Python dict equality ignores insertion order, but Velorn keeps native
+    # tracks/clips as ORDERED timeline arrays. A timeline reorder can change
+    # layer compositing or same-track playback even when every old clip's ID
+    # and metadata are byte-for-byte identical. Preserve old relative order;
+    # legitimate newly inserted model clips may appear anywhere.
     if (old_profile != new_profile or old_tracks != new_tracks or
+            tuple(old_tracks) != tuple(new_tracks) or
             not set(old_clips).issubset(new_clips) or
+            tuple(old_clips) != tuple(
+                clip_id for clip_id in new_clips if clip_id in old_clips) or
             any(new_clips[key] != clip for key, clip in old_clips.items())):
         return unknown
     added = [clip for key, clip in new_clips.items() if key not in old_clips]
