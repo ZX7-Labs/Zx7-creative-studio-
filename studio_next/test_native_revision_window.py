@@ -372,6 +372,8 @@ class ShapeRevisionBaselineCaptureTests(unittest.IsolatedAsyncioTestCase):
         session.tools.extend([
             SimpleNamespace(name="get_project", description="Read native identity",
                             input_schema={"type": "object", "properties": {}}),
+            SimpleNamespace(name="save_project", description="Trusted native save grant",
+                            input_schema={"type": "object", "properties": {}}),
             SimpleNamespace(name="add_shape_clip", description="Model-selected native shape",
                             input_schema={"type": "object", "properties": {
                                 "trackId": {"type": "string"},
@@ -404,7 +406,7 @@ class ShapeRevisionBaselineCaptureTests(unittest.IsolatedAsyncioTestCase):
                              "durationSeconds": 2}),
         ])
         grants = {tool.name: ("write" if tool.name in
-                  ("add_shape_clip", "update_text_clip") else "read")
+                  ("add_shape_clip", "update_text_clip", "save_project") else "read")
                   for tool in session.tools}
         control = NativeCreativeControl(
             session, model, max_turns=3, host_tool_access=grants,
