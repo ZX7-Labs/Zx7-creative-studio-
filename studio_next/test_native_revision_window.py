@@ -311,3 +311,43 @@ class InactiveVisualPreexportIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     "inactive_visual_clip_count"], 1)
                 self.assertNotIn("PRIVATE_UNLOGGED_GRAPHIC",
                                  str(control._last_preflight_feedback))
+
+
+class NativeRenderProfileDriftTests(unittest.TestCase):
+    """Changing native render identity makes clip-window inference inconclusive."""
+
+    def evaluate(self, before, after):
+        return source_bound_visual_revision_export_state(
+            [json.dumps(before)], [json.dumps(after)],
+            active_timeline_id="source-native",
+            export_inputs={"range": "custom", "startSeconds": 0, "endSeconds": 6})
+
+    def timelines(self, *, at=6):
+        before = native_timeline()
+        before.update({"fps": 24, "width": 640, "height": 360})
+        after = json.loads(json.dumps(before))
+        after["clips"].append({
+            "id": "model-title", "trackId": "picture", "type": "text",
+            "startTime": at, "duration": 1, "enabled": True,
+        })
+        return before, after
+
+    def test_fps_change_invalidates_outside_window_inference(self):
+        before, after = self.timelines()
+        after["fps"] = 30
+        self.assertEqual(self.evaluate(before, after)["status"], "unconfirmed")
+
+    def test_size_change_invalidates_visible_candidate_inference(self):
+        before, after = self.timelines(at=1)
+        after["width"] = 1280
+        self.assertEqual(self.evaluate(before, after)["status"], "unconfirmed")
+
+    def test_one_sided_profile_presence_is_unconfirmed(self):
+        before, after = self.timelines()
+        del after["height"]
+        self.assertEqual(self.evaluate(before, after)["status"], "unconfirmed")
+
+    def test_unchanged_render_profile_preserves_window_classification(self):
+        before, after = self.timelines()
+        self.assertEqual(self.evaluate(before, after)["status"],
+                         "outside_export_window")
