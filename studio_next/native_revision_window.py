@@ -44,7 +44,8 @@ def _read(texts, active_id):
                 item.get("trackId") not in tracks):
             return None
         clips[item["id"]] = item
-    return tracks, clips
+    profile = {key: body[key] for key in ("fps", "width", "height") if key in body}
+    return tracks, clips, profile
 
 
 def source_bound_visual_revision_export_state(
@@ -68,9 +69,10 @@ def source_bound_visual_revision_export_state(
     before, after = _read(before_texts, active_timeline_id), _read(after_texts, active_timeline_id)
     if before is None or after is None:
         return unknown
-    old_tracks, old_clips = before
-    new_tracks, new_clips = after
-    if (old_tracks != new_tracks or not set(old_clips).issubset(new_clips) or
+    old_tracks, old_clips, old_profile = before
+    new_tracks, new_clips, new_profile = after
+    if (old_profile != new_profile or old_tracks != new_tracks or
+            not set(old_clips).issubset(new_clips) or
             any(new_clips[key] != clip for key, clip in old_clips.items())):
         return unknown
     added = [clip for key, clip in new_clips.items() if key not in old_clips]
