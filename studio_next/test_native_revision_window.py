@@ -741,11 +741,21 @@ class SourceOrderPreservationTests(unittest.TestCase):
     def classify(*, swap_tracks=False, swap_old_clips=False,
                  add_at_head=False, range_mode="custom"):
         before = native_timeline()
+        # Two genuinely overlapping native picture layers: pinned Velorn
+        # CanvasPreviewRenderer sorts by tracks.findIndex, making order
+        # a real compositing input rather than arbitrary JSON formatting.
+        before["tracks"].append({"id": "overlay", "type": "video", "visible": True})
+        before["clips"].append({
+            "id": "original-overlay", "trackId": "overlay", "type": "shape",
+            "startTime": 0, "duration": 6, "enabled": True,
+        })
         after = json.loads(json.dumps(before))
         if swap_tracks:
-            after["tracks"].reverse()
+            after["tracks"][0], after["tracks"][2] = (
+                after["tracks"][2], after["tracks"][0])
         if swap_old_clips:
-            after["clips"].reverse()
+            after["clips"][0], after["clips"][2] = (
+                after["clips"][2], after["clips"][0])
         new = {"id": "new-title", "trackId": "picture", "type": "text",
                "startTime": 6, "duration": 2,
                "enabled": range_mode != "full"}
@@ -759,7 +769,7 @@ class SourceOrderPreservationTests(unittest.TestCase):
             [json.dumps(before)], [json.dumps(after)],
             active_timeline_id="source-native", export_inputs=export)
 
-    def test_reordering_existing_picture_and_audio_tracks_is_not_unchanged_original(self):
+    def test_reordering_existing_overlapping_video_tracks_is_not_unchanged_original(self):
         for mode in ("custom", "full"):
             with self.subTest(export_range=mode):
                 self.assertEqual(self.classify(swap_tracks=True,
