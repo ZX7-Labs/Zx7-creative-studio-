@@ -370,6 +370,7 @@ class ShapeRevisionBaselineCaptureTests(unittest.IsolatedAsyncioTestCase):
         before["tracks"].insert(1, {
             "id": "overlay", "type": "video", "visible": True, "locked": False})
         session = FakeSession()
+        session.tools[0].input_schema["properties"]["limit"] = {"type": "integer"}
         session.tools.extend([
             SimpleNamespace(name="get_project", description="Read native identity",
                             input_schema={"type": "object", "properties": {}}),
