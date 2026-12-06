@@ -7528,6 +7528,42 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session.calls, [])
         self.assertFalse(result["native_editing_capability_complete"])
 
+    async def test_interleaved_native_read_reports_same_granted_catalog_result(self):
+        """Live Super VL #46954064089 repeated exact searches across READs.
+
+        This is a catalog-fact hint, not an assertion that native state or
+        model creativity remained unchanged. Only the model chooses tools.
+        """
+        from studio_next.native_creative_audit import audit_native_journal
+        session = FakeSession()
+        grants = {tool.name: ("write" if tool.name == "update_text_clip" else "read")
+                  for tool in session.tools}
+        model = ScriptedModel([
+            decision("search", query="edit text", limit=3),
+            decision("invoke", tool="get_timeline", inputs={}),
+            decision("search", query="edit text", limit=3),
+            decision("finish", summary="Catalog diagnostic only"),
+        ])
+        outcome = await NativeCreativeControl(
+            session, model, max_turns=4, catalog_mode="indexed",
+            host_tool_access=grants).run("Inspect granted native tools")
+        self.assertEqual(outcome["status"], "model_finished_unverified")
+        self.assertEqual([name for name, _ in session.calls], ["get_timeline"])
+        earlier = model.observed[1]["last_capability_search_result"]
+        repeated = model.observed[3]["last_capability_search_result"]
+        self.assertEqual([x["tool"] for x in earlier["matches"]],
+                         [x["tool"] for x in repeated["matches"]])
+        self.assertNotIn("same_catalog_query_result_seen_earlier", earlier)
+        self.assertTrue(repeated["same_catalog_query_result_seen_earlier"])
+        self.assertEqual(repeated["identical_catalog_result_repeat_count"], 1)
+        self.assertNotIn("no_native_edit_or_inspection_performed", repeated)
+        self.assertFalse(repeated.get("same_metadata_query_without_new_evidence", False))
+        self.assertEqual(len([e for e in outcome["events"]
+                              if e["kind"] == "capability_searched"]), 2)
+        self.assertTrue(audit_native_journal(
+            outcome["events"], host_tool_access=grants)["journal_chain_structurally_valid"])
+        self.assertNotIn("edit text", json.dumps(outcome["events"]))
+
     async def test_host_hints_preserve_exact_property_names_and_source_scalar_limits(self):
         from studio_next.native_creative_control import _selected_native_input_hints
         native = SimpleNamespace(input_schema={
