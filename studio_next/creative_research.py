@@ -11,7 +11,7 @@ import ipaddress
 import json
 import re
 import socket
-from time import sleep
+from time import monotonic, sleep
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -34,7 +34,8 @@ _ASSET_PROVIDER_MEDIA = {
     "ambientcg": ("3d", "texture", "hdri"),
 }
 ASSET_RESEARCH_PROVIDERS = tuple(_ASSET_PROVIDER_MEDIA)
-STUDY_RESEARCH_PROVIDERS = ("crossref", "europe_pmc")
+STUDY_RESEARCH_PROVIDERS = ("auto", "crossref", "europe_pmc", "pubmed")
+_AUTO_STUDY_PROVIDERS = ("crossref", "europe_pmc", "pubmed")
 REFERENCE_RESEARCH_PROVIDERS = ("wikipedia", "searxng", "nasa_archive")
 _DEFAULT_ASSET_PROVIDERS = {
     "image": ("openverse", "art_institute_chicago", "wikimedia_commons"),
@@ -46,6 +47,8 @@ _DEFAULT_ASSET_PROVIDERS = {
 }
 _WIKIPEDIA_HOST = re.compile(r"([a-z]{2,8}(?:-[a-z0-9]{1,8}){0,3})\.wikipedia\.org")
 _WIKIMEDIA_SITE_MATRIX = "https://meta.wikimedia.org/w/api.php"
+_NCBI_REQUEST_LOCK = Lock()
+_NCBI_NEXT_REQUEST_AT = 0.0
 
 
 class CreativeResearchError(ValueError):
@@ -139,10 +142,22 @@ def _public_api_json(url):
         ("openaccess-api.clevelandart.org", "/api/artworks/"),
         ("images-api.nasa.gov", "/search"),
         ("www.ebi.ac.uk", "/europepmc/webservices/rest/search"),
+        ("eutils.ncbi.nlm.nih.gov", "/entrez/eutils/esearch.fcgi"),
+        ("eutils.ncbi.nlm.nih.gov", "/entrez/eutils/esummary.fcgi"),
     }
     if (parsed.scheme != "https" or parsed.netloc != host or parsed.fragment or
             (host not in hosts and not wikimedia_api and not specialist_api)):
         raise CreativeResearchError("Research request is not an approved free API")
+    if host == "eutils.ncbi.nlm.nih.gov":
+        # NCBI limits anonymous E-utilities calls to 3 requests per second.
+        # Serialize and space local process requests without inventing a key.
+        global _NCBI_NEXT_REQUEST_AT
+        with _NCBI_REQUEST_LOCK:
+            now = monotonic()
+            if now < _NCBI_NEXT_REQUEST_AT:
+                sleep(_NCBI_NEXT_REQUEST_AT - now)
+            _NCBI_NEXT_REQUEST_AT = monotonic() + 0.36
+        return _bounded_json_get(url)
     try:
         return _bounded_json_get(url)
     except CreativeResearchError as exc:
@@ -472,23 +487,56 @@ class CreativeResearch:
                 "3d": "3d-model", "texture": "material", "hdri": "hdri"}[media])
         raise CreativeResearchError("Asset provider is not installed")
 
-    def studies(self, *, query, limit=8, provider="crossref"):
+    def studies(self, *, query, limit=8, provider="auto"):
+        """Bounded scholarly lookup; only auto can cross public providers.
+
+        The host-owned network grant and exact allowed destinations remain
+        mandatory. Requested exact providers never silently use another host.
+        """
         query = _check(query, limit)
         if not isinstance(provider, str) or provider not in STUDY_RESEARCH_PROVIDERS:
             raise CreativeResearchError("Scholarly research provider is not installed")
-        if provider == "europe_pmc":
-            from .creative_research_sources import europe_pmc_abstracts
-            out = europe_pmc_abstracts(self._fetch, query, limit)
-            claim = ("Abstract excerpts are unreviewed source text, not "
-                     "independent evidence of audience or creative effects.")
-        else:
-            out = self._crossref_studies(query, limit)
-            claim = ("Bibliographic search leads only. A paper title is not "
-                     "evidence that an editing or storytelling style improves "
-                     "retention, emotional response, or audience preference.")
+        choices = _AUTO_STUDY_PROVIDERS if provider == "auto" else (provider,)
+        failures, empty_sources = [], []
+        selected, out = None, []
+        for source in choices:
+            try:
+                if source == "europe_pmc":
+                    from .creative_research_sources import europe_pmc_abstracts
+                    found = europe_pmc_abstracts(self._fetch, query, limit)
+                elif source == "pubmed":
+                    from .creative_research_sources import pubmed_reference_metadata
+                    found = pubmed_reference_metadata(self._fetch, query, limit)
+                else:
+                    found = self._crossref_studies(query, limit)
+            except CreativeResearchError:
+                if provider != "auto":
+                    raise
+                # Only installed source names, never remote bodies/errors,
+                # source query text, owner paths or private data.
+                failures.append(source)
+                continue
+            if provider != "auto" or found:
+                selected, out = source, found
+                break
+            empty_sources.append(source)
+        if selected is None:
+            if not empty_sources:
+                raise CreativeResearchError("All approved scholarly providers unavailable")
+            selected = empty_sources[-1]
+        claim = (
+            "Abstract excerpts are unreviewed source text, not "
+            "independent evidence of audience or creative effects."
+            if selected == "europe_pmc" else
+            "Bibliographic search leads only. A paper title is not "
+            "evidence that an editing or storytelling style improves "
+            "retention, emotional response, or audience preference.")
         return {
             "kind": "creative_audience_research",
-            "query": query, "provider": provider, "results": out,
+            "query": query, "provider": selected, "results": out,
+            "fallback_used": provider == "auto" and bool(failures or empty_sources),
+            "provider_failures": failures, "provider_empty_results": empty_sources,
+            "research_incomplete": selected in empty_sources and bool(failures),
             "claim": claim,
             "required_next_step": (
                 "Read eligible papers and methods; distinguish tested audiences, "
