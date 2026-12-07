@@ -79,7 +79,8 @@ jobs:
         run: |
           python -m unittest -v \
             scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_integrated_trial_uses_exact_cumulative_native_source_not_bare_upstream \
-            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_bounded_history_exposes_revoked_audiovisual_pair_without_reaccepting_it
+            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_bounded_history_exposes_revoked_audiovisual_pair_without_reaccepting_it \
+            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_hosted_model_run_requires_broad_offline_native_av_gates_before_secret
 
   real-model-native-editor-and-export:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/workstream/g1-existing-owner-project-av-snapshot-20261115' && inputs.trial_mode == 'audiovisual'
@@ -167,6 +168,21 @@ jobs:
             scripts.test_nvidia_smoke_request \
             scripts.test_nvidia_av_trial_request \
             scripts.test_run_nvidia_native_trial -v
+      - name: Preflight offline native model, picture, sound and revision contracts
+        # Real model calls cost many turns. Fail BEFORE credential exposure if
+        # source-locked native state, graphics, original audio or verification
+        # contracts break. No external API, NVIDIA key, automatic edits,
+        # private owner media or invented artistic acceptance in these tests.
+        run: |
+          python -m unittest \
+            studio_next.test_native_creative_control \
+            studio_next.test_native_render_evidence \
+            studio_next.test_native_editor_diagnostics \
+            studio_next.test_native_revision_window \
+            studio_next.test_native_export_audio_preflight \
+            studio_next.test_native_audio_model_input \
+            studio_next.test_native_creative_audit \
+            scripts.test_audit_native_av_trial -v
       - name: Revalidate the exact newly admitted A/V consent and fixed provider model
         id: grant
         env:
