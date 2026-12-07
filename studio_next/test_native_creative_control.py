@@ -260,6 +260,46 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             "validation_keyword"], "host_clip_style_target_unconfirmed")
         self.assertEqual(result["status"], "model_finished_unverified")
 
+    async def test_human_selected_native_clip_can_receive_model_chosen_style(self):
+        """Actual source selection, not clip order, authorizes a native write."""
+        session = self._live_clip_style_session()
+        original_call = session.call_tool
+
+        async def native_selected_call(name, arguments):
+            if name == "get_timeline":
+                response = await original_call(name, arguments)
+                snapshot = json.loads(response.content[0].text)
+                snapshot["selectedClipIds"] = ["clip-1"]
+                snapshot["selectedClipCount"] = 1
+                response.content[0].text = json.dumps(snapshot)
+                return response
+            if name == "set_clip_style":
+                session.calls.append((name, arguments))
+                self.assertEqual(arguments, {
+                    "filter": "selected", "positionX": 40, "previewOnly": False})
+                return SimpleNamespace(is_error=False, content=[
+                    SimpleNamespace(type="text", text=json.dumps({
+                        "success": True, "clipCount": 1}))])
+            return await original_call(name, arguments)
+
+        session.call_tool = native_selected_call
+        model = ScriptedModel([
+            decision("invoke", tool="set_clip_style",
+                     inputs={"filter": "selected", "positionX": 40,
+                             "previewOnly": False}),
+            decision("finish", summary="Host-bound selection was edited"),
+        ])
+        grants = {"get_project": "read", "get_timeline": "read",
+                  "set_clip_style": "write"}
+        result = await NativeCreativeControl(
+            session, model, host_tool_access=grants, max_turns=2).run(
+            "Change the human-selected original clip, retaining all others")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        self.assertEqual(sum(name == "set_clip_style" for name, _ in session.calls), 1)
+        self.assertTrue(any(e.get("tool") == "set_clip_style" and
+                            e["kind"] == "native_tool_result"
+                            for e in result["events"]))
+
     async def test_source_attested_failed_preview_allows_only_a_new_model_decision(self):
         for preview in (None, True):
             with self.subTest(preview=preview):
