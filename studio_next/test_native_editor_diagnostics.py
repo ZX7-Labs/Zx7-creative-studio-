@@ -130,16 +130,31 @@ class NativeContentDiagnosticsTests(unittest.TestCase):
 
     def test_semantic_description_changes_do_not_rewrite_schema_rules_or_original(self):
         schema = {"type": "object", "properties": {
-            "transform": {"type": "object", "properties": {"opacity": {"type": "number"}}},
+            "transform": {"type": "object", "properties": {
+                "opacity": {"type": "number"}, "positionY": {"type": "number"}}},
             "animationPreset": {"type": "string", "enum": ["fade", "none"]}}}
         original = copy.deepcopy(schema)
-        enriched = describe_native_text_semantics("add_text_clip", schema)
-        self.assertEqual(schema, original)
-        self.assertIn("steady-state target", enriched["properties"]["transform"]["properties"]["opacity"]["description"])
-        for node in (enriched["properties"]["transform"]["properties"]["opacity"],
-                     enriched["properties"]["animationPreset"]):
-            node.pop("description")
-        self.assertEqual(enriched, original)
+        for native_name in ("add_text_clip", "update_text_clip"):
+            enriched = describe_native_text_semantics(native_name, schema)
+            self.assertEqual(schema, original)
+            self.assertIn("steady-state target",
+                          enriched["properties"]["transform"]["properties"]["opacity"]["description"])
+            y_semantics = enriched["properties"]["transform"]["properties"]["positionY"]["description"]
+            # In original genuine model #47838945566, an acknowledged
+            # bottom-aligned text clip at native Y=+130 rendered exactly
+            # the original MP4. The model later changed it to Y=-130,
+            # making the title visible only on the final unreviewed export.
+            # Source-attested canvas direction, not a host-chosen position,
+            # must reach the model before any optional title placement.
+            self.assertIn("down", y_semantics.lower())
+            self.assertIn("bottom-aligned", y_semantics)
+            self.assertIn("out of frame", y_semantics)
+            self.assertIn("negative", y_semantics.lower())
+            for node in (enriched["properties"]["transform"]["properties"]["opacity"],
+                         enriched["properties"]["transform"]["properties"]["positionY"],
+                         enriched["properties"]["animationPreset"]):
+                node.pop("description")
+            self.assertEqual(enriched, original)
         with self.assertRaises(ValueError):
             describe_native_text_semantics("add_text_clip", {"type": "object"})
 
