@@ -800,10 +800,13 @@ def _bounded_indexed_native_choices(frontier, discovered):
     grant, or the model's creative operation.
     """
     visible = list(dict.fromkeys([*frontier, *discovered]))[:8]
-    if discovered and not any(name in visible for name in discovered):
-        # Most recently discovered exact name is first in the retained list.
-        # Preserve the first seven host safety/read affordances unchanged.
-        visible[-1] = discovered[0]
+    # An existing host read also mentioned in a search is already visible;
+    # it must not conceal a different native tool the Brain actually found.
+    distinct = [name for name in discovered if name not in frontier]
+    if distinct and not any(name in visible for name in distinct):
+        # Most recently discovered distinct name comes first. Keep seven
+        # higher-priority host read/recovery affordances unchanged.
+        visible[-1] = distinct[0]
     return visible
 
 
