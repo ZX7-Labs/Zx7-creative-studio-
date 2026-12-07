@@ -203,6 +203,71 @@ class NativeTypedNvidiaTransportTests(unittest.TestCase):
             other.decide(dict(base, last_rejected_model_output_feedback=rejected))
         self.assertEqual(transport.call_args.args[0]["reasoning_effort"], "low")
 
+    def test_super_vl_verified_delivery_shortens_reasoning_without_forcing_finish(self):
+        """Real G1: after a verified A/V pair, extra 8192-token reasoning
+        can truncate a tool call and destroy the opportunity to deliver.
+        Host evidence must be current, and the Brain must still choose which
+        one of its currently offered functions to call.
+        """
+        model = NvidiaNativeToolCreativeModel(
+            NvidiaModelSettings(
+                model_id="nvidia/nemotron-3.5-super-vl-120b-a12b",
+                max_tokens=8192,
+                sampling={"temperature": 1.0, "reasoning_effort": "low"}),
+            system_prompt=NATIVE_DIRECT_TOOL_SYSTEM)
+        base = _context(compact=True)
+        valid = {
+            "available_actions": ["search", "describe", "invoke", "finish"],
+            "current_required_host_evidence_satisfied": True,
+            "delivery_decision": {"state": "ready_to_finish", "ready_since_turn": 26},
+            "decision_turn_budget": {"maximum": 48, "remaining_including_current": 21},
+        }
+        cases = [
+            ("current-pair", dict(base, **valid), "none"),
+            ("model-still-can-edit", dict(base, **valid), "none"),
+            ("pair-revoked", dict(base, **{**valid,
+                "delivery_decision": {"state": "verification_required_again",
+                                      "ready_since_turn": 26}}), "low"),
+            ("no-host-attestation", dict(base, **{**valid,
+                "current_required_host_evidence_satisfied": False}), "low"),
+            ("finish-not-offered", dict(base, **{**valid,
+                "available_actions": ["search", "describe", "invoke"]}), "low"),
+            ("no-readiness-state", dict(base,
+                available_actions=valid["available_actions"],
+                current_required_host_evidence_satisfied=True), "low"),
+        ]
+        wire = []
+        class Opener:
+            def __init__(self, function):
+                self.function = function
+            def open(self, request, timeout):
+                wire.append(json.loads(request.data))
+                return _reply(
+                    self.function,
+                    '{"summary":"Deliver verified synthetic revision","reason":"Checked actual A/V"}'
+                    if self.function == "zx7_finish_verified_session" else
+                    '{"inputs":{"assetId":"native-source","previewOnly":false},'
+                    '"reason":"Model chooses further native editing"}')
+
+        for label, context, expected in cases:
+            function = ("zx7_finish_verified_session" if label == "current-pair"
+                        else _provider_function("add_asset_to_timeline"))
+            with self.subTest(case=label), patch.dict(
+                    os.environ, {"NVIDIA_API_KEY": "nvapi-" + "A" * 32}), patch(
+                    "studio_next.nvidia_model.build_opener",
+                    return_value=Opener(function)):
+                decision = model.decide(context)
+                self.assertEqual(wire[-1]["reasoning_effort"], expected)
+                self.assertEqual(wire[-1]["max_tokens"], 8192)
+                self.assertEqual(wire[-1]["tool_choice"], "required")
+                offered = {t["function"]["name"] for t in wire[-1]["tools"]}
+                self.assertIn(_provider_function("add_asset_to_timeline"), offered)
+                self.assertEqual("zx7_finish_verified_session" in offered,
+                                 "finish" in context["available_actions"])
+                self.assertEqual(decision["action"],
+                                 "finish" if label == "current-pair" else "invoke")
+        self.assertEqual(model.settings.sampling["reasoning_effort"], "low")
+
     def test_latest_native_read_reuses_only_one_exact_wire_snapshot(self):
         model = NvidiaNativeToolCreativeModel(system_prompt="Native test")
         latest = ["Native timeline with current clip identity"]
