@@ -878,9 +878,13 @@ async def exercise(options):
         assert first_profile == second_profile
         assert first_capture[0] == digest(fixture / "revision-1.comfystudio")
         assert second_capture[0] == digest(fixture / "revision-2.comfystudio")
-        assert len(list((snapshots / "save-witnesses").glob("*.comfystudio"))) == 2
+        # The new first-title oracle captures a separate immutable
+        # two-source original snapshot, plus the unchanged two title-cut
+        # snapshots. Verify all three, not a lower count that would lose
+        # the new exact-source physical comparison.
+        assert len(list((snapshots / "save-witnesses").glob("*.comfystudio"))) == 3
         print("ACTUAL_NATIVE_SAVE_WITNESSES_ISOLATED "
-              "two model-like explicit saves and real physical A/V exports",
+              "three source-bound explicit saves and real physical A/V exports",
               flush=True)
         assert first_capture[1] == second_capture[1]
         assert first_frames != second_frames, "The saved title edit did not change paired decoded frames"
