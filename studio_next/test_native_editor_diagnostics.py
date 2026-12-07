@@ -158,6 +158,40 @@ class NativeContentDiagnosticsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             describe_native_text_semantics("add_text_clip", {"type": "object"})
 
+    def test_y_direction_survives_model_facing_native_tool_schema(self):
+        # A helper warning that never reaches the real model's function
+        # parameters cannot prevent the genuine off-frame placement failure.
+        # Exercise the same provider function mapping as the native model
+        # adapter; do not call an external model or change its tool grants.
+        from studio_next.nvidia_native_tool_model import NvidiaNativeToolCreativeModel
+        for name in ("add_text_clip", "update_text_clip"):
+            with self.subTest(name=name):
+                original_schema = {"type": "object", "properties": {
+                    "transform": {"type": "object", "properties": {
+                        "opacity": {"type": "number"},
+                        "positionY": {"type": "number"},
+                    }},
+                    "animationPreset": {"type": "string", "enum": ["fade", "none"]},
+                }}
+                native = {"name": name, "description": "Source-pinned native text tool",
+                          "input_schema": describe_native_text_semantics(
+                              name, original_schema)}
+                functions, routes = NvidiaNativeToolCreativeModel._tool_surface({
+                    "available_actions": ["invoke"],
+                    "compact_tool_catalog": False,
+                    "actual_granted_native_tools": [name],
+                    "host_native_tool_contracts": [native]})
+                self.assertEqual(routes, {"zx7_native_" + name: ("invoke", name)})
+                parameters = functions[0]["function"]["parameters"]
+                forwarded = parameters["properties"]["inputs"]["properties"][
+                    "transform"]["properties"]["positionY"]
+                self.assertEqual(forwarded["type"], "number")
+                self.assertIn("down", forwarded["description"].lower())
+                self.assertIn("out of frame", forwarded["description"])
+                self.assertNotIn("description",
+                                 original_schema["properties"]["transform"][
+                                     "properties"]["positionY"])
+
     def test_source_pinned_overlay_tool_warning_reaches_actual_model_function_schema(self):
         from studio_next.nvidia_native_tool_model import NvidiaNativeToolCreativeModel
         for native_name in ("add_text_clip", "add_shape_clip"):
