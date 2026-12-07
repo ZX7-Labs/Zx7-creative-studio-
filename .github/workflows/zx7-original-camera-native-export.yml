@@ -2,12 +2,13 @@ name: ZX7 BODY — Real Original-Camera Native Export Discrimination
 # Real source+engine+decode proof; not a neural editing or creative-quality trial.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, workstream/g1-existing-owner-project-av-snapshot-20261115]
     paths:
       - engines/velorn/mcp-e2e.py
       - "engines/velorn/install-ci-dependencies.sh"
       - "engines/velorn/rebuild-ci-native-modules.sh"
       - .github/workflows/zx7-original-camera-native-export.yml
+      - "scripts/test_original_camera_workflow.py"
       - "studio_next/editor_runtime/**"
       - "studio_next/native_editor_diagnostics.py"
       - "engines/velorn/proof_contract.py"
@@ -20,7 +21,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  source-provenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refuse bare upstream camera proof before network downloads
+        run: python -m unittest scripts.test_original_camera_workflow -v
+
   independently-decoded-original-camera:
+    needs: source-provenance
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -39,10 +49,16 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            ffmpeg xvfb xauth x11-xkb-utils xkb-data \
+            ffmpeg xvfb xauth xdotool x11-xkb-utils xkb-data \
             libnss3 libatk-bridge2.0-0 libasound2t64 libgtk-3-0 \
             libgbm1 libxss1 libxdamage1 libxcomposite1 libxrandr2 libx11-xcb1
           python -m pip install --no-cache-dir '.[editor,production]'
+          # Real GUI marker, undo and redo must inject into the actual
+          # isolated Xvfb desktop; never infer success from MCP alone.
+          command -v xdotool >/dev/null || {
+            echo "::error::Native camera GUI proof requires installed xdotool"
+            exit 1
+          }
       - name: Acquire exactly the previously SHA-attested genuine camera source
         run: |
           python - <<'PY'
@@ -98,10 +114,21 @@ jobs:
           test "$(git -C third_party/velorn rev-parse HEAD)" = "b3c02adbd5c0779feb8abf34978299e9502cc0e7"
           git -C third_party/velorn diff --exit-code HEAD --
           python -m compileall -q engines/velorn/mcp-e2e.py
-      - name: Build real complete Velorn/Electron application
-        working-directory: third_party/velorn
+      - name: Prepare source-locked ZX7 editor with native save authority
         run: |
-          bash ../../engines/velorn/install-ci-dependencies.sh
+          set -euo pipefail
+          editor="$RUNNER_TEMP/zx7-original-camera-integrated-editor"
+          bash engines/velorn/prepare-native-loss-aware-extract-candidate.sh \
+            "$GITHUB_WORKSPACE/third_party/velorn" "$editor" --install
+          expected=$(python -c 'import json;print(json.load(open("studio_next/editor_runtime/source-lock.json"))["loss_aware_extract_revision"])')
+          test "$(git -C "$editor" rev-parse HEAD)" = "$expected"
+          git -C "$editor" diff --exit-code HEAD --
+          echo "ZX7_CAMERA_EDITOR=$editor" >> "$GITHUB_ENV"
+      - name: Build source-locked real ZX7 Velorn/Electron application
+        run: |
+          set -euo pipefail
+          cd "$ZX7_CAMERA_EDITOR"
+          bash "$GITHUB_WORKSPACE/engines/velorn/install-ci-dependencies.sh" supported-electron
           npm run build
           test -s dist/index.html
           helper="$PWD/node_modules/electron/dist/chrome-sandbox"
@@ -112,9 +139,9 @@ jobs:
       - name: Prove original camera native import, edit, readiness, MP4 and full video decode
         run: |
           python -u engines/velorn/mcp-e2e.py \
-            --source "$GITHUB_WORKSPACE/third_party/velorn" \
+            --source "$ZX7_CAMERA_EDITOR" \
             --xvfb-binary /usr/bin/Xvfb \
-            --display 127.0.0.1:95 \
+            --display 127.0.0.1:97 \
             --camera-video "$RUNNER_TEMP/zx7-attested-camera/camera_take_01.webm" \
             --camera-sha256 52d9b05bec542094c5bada760bad18af2fdbec03374488db65ae0f45ef96184f
       - name: Diagnose editor startup without hiding an actual failure
@@ -125,8 +152,13 @@ jobs:
               tail -n 100 "$log"
             fi
           done
-      - name: Confirm third-party editor source was not changed
+      - name: Confirm pinned upstream and exact integrated camera source unchanged
         if: always()
         run: |
           test "$(git -C third_party/velorn rev-parse HEAD)" = "b3c02adbd5c0779feb8abf34978299e9502cc0e7"
           git -C third_party/velorn diff --exit-code HEAD --
+          if [[ -n "${ZX7_CAMERA_EDITOR:-}" ]]; then
+            expected=$(python -c 'import json;print(json.load(open("studio_next/editor_runtime/source-lock.json"))["loss_aware_extract_revision"])')
+            test "$(git -C "$ZX7_CAMERA_EDITOR" rev-parse HEAD)" = "$expected"
+            git -C "$ZX7_CAMERA_EDITOR" diff --exit-code HEAD --
+          fi
