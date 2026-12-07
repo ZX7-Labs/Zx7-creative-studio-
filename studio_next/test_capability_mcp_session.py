@@ -406,7 +406,7 @@ class CrossDomainCreativeResearchAndNativeToolTests(unittest.IsolatedAsyncioTest
             }, session_budget=budget)
             await gateway.refresh()
             view = CombinedCapabilityMcpSession(gateway, "research", "zx7")
-            file_name = "studio-graph/original.json"
+            file_name = "creative-graphs/original.json"
             plan = graph()
             model = ScriptedModel([
                 decision("invoke", tool="research_assets", inputs={
