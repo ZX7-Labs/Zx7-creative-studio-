@@ -28,12 +28,41 @@ class ExplicitNvidiaAudiovisualAdmissionTests(unittest.TestCase):
             source.write_text(json.dumps(data))
             return validate_av_trial_request(source, dispatch_request_id=request_id)
 
-    def test_repo_request_is_deliberately_not_a_paid_authorization(self):
+    def test_repo_scoped_resume_grant_requires_exact_artifact_and_manual_dispatch(self):
+        # This staged request has no effect on PR/push: only canonical branch
+        # workflow_dispatch with explicit inputs can expose the provider secret.
+        # The grant is for one bounded *synthetic* attempt, not private media.
         request = (Path(__file__).resolve().parents[1] / "research" /
                    "nvidia-native-audiovisual-request.json")
-        with self.assertRaisesRegex(SmokeRequestError, "not newly approved"):
-            validate_av_trial_request(
-                request, dispatch_request_id="PENDING_UNAPPROVED_NO_EXECUTION")
+        reviewed = json.loads(request.read_text(encoding="utf-8"))
+        expected_id = "ZX7_G1_RESUME_REVISION_20261207_15647129404"
+        digest = "4f7395bf6ce65a01a7a1ffc889f58f66276f7144f716b281c8afd894e2edbf99"
+        self.assertEqual(reviewed["request_id"], expected_id)
+        self.assertEqual(reviewed["resume_bundle_sha256"], digest)
+        self.assertEqual(reviewed["model_id"], _ALLOWED_MODEL)
+        self.assertEqual(reviewed["max_turns"], 48)
+        self.assertIs(reviewed["synthetic_only"], True)
+        self.assertIs(reviewed["cloud_synthetic_frames_allowed"], True)
+        self.assertIs(reviewed["cloud_numerical_audio_diagnostics_allowed"], True)
+        self.assertIs(reviewed["owner_media_allowed"], False)
+        self.assertIs(reviewed["run_authorized"], True)
+        self.assertEqual(validate_workflow_av_trial_request(
+            request, dispatch_request_id=expected_id,
+            trial_profile="resume_revision", resume_artifact_id="15647129404",
+            resume_bundle_sha256=digest), _ALLOWED_MODEL)
+        for wrong_id, wrong_sha, mode in (
+                ("PENDING_UNAPPROVED_NO_EXECUTION", digest, "resume_revision"),
+                (expected_id, "e" * 64, "resume_revision"),
+                (expected_id, digest, "resume_first_export"),
+                (expected_id, "", "revision")):
+            with self.subTest(id=wrong_id, mode=mode):
+                with self.assertRaises(SmokeRequestError):
+                    validate_workflow_av_trial_request(
+                        request, dispatch_request_id=wrong_id,
+                        trial_profile=mode,
+                        resume_artifact_id="15647129404" if mode.startswith("resume") else "",
+                        resume_bundle_sha256=wrong_sha)
+
 
     def test_exact_new_approved_media_scope_and_manual_dispatch_identity(self):
         self.assertEqual(self.validate(_VALID), _ALLOWED_MODEL)
