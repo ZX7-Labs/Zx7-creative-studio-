@@ -400,7 +400,15 @@ def _graphic_insert_source_overlap(texts, inputs):
     tracks = _native_placement_tracks(texts, timeline.get("id"))
     clips, fps = timeline.get("clips"), timeline.get("fps")
     if (not timeline.get("id") or timeline.get("clipLimitApplied") is not False or
-            type(clips) is not list or len(clips) > 1000 or not number(fps) or not 1 <= fps <= 240):
+            type(clips) is not list or len(clips) > 1000 or not number(fps) or not 1 <= fps <= 240 or
+            type(timeline.get("trackCount")) is not int or
+            timeline["trackCount"] != len(tracks) or
+            type(timeline.get("clipCount")) is not int or
+            timeline["clipCount"] != len(clips)):
+        # Pinned get_timeline returns both counts with the arrays. A falsely
+        # complete/partial clip list could conceal original footage and make
+        # graphic insertion appear non-overlapping. Never license a write on
+        # contradictory source evidence; keep previous human edits intact.
         raise NativeCreativeControlError("A complete native placement snapshot is required")
     requested = inputs.get("trackId", "").strip()
     video_tracks = [track["id"] for track in tracks if track["type"] == "video"
