@@ -812,7 +812,7 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
         self.assertIn("scripts.nvidia_av_trial_request", workflow)
         self.assertIn("--audiovisual-trial --allow-cloud-audio-diagnostics", workflow)
         self.assertLess(workflow.index("Require a newly approved synthetic"),
-                        workflow.index("NVIDIA_API_KEY:"))
+                        workflow.index("NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}"))
         self.assertNotIn("github.event_name == 'pull_request' && github.ref == 'refs/heads/main'",
                          workflow)
 
