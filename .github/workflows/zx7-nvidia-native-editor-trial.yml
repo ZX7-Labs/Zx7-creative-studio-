@@ -22,17 +22,17 @@ on:
         required: true
         type: string
       trial_profile:
-        description: "Exact consented scope; qualification spends at most 20 model decisions"
+        description: "Full 48-turn revision or bounded 20-turn first-export qualification"
         required: true
         type: choice
-        options: [revision, first_export, resume_first_export]
+        options: [revision, first_export, resume_first_export, resume_revision]
         default: revision
       resume_artifact_id:
-        description: "Only for resume_first_export; existing synthetic Actions artifact ID"
+        description: "For resume_first_export or resume_revision; synthetic Actions artifact ID"
         required: false
         type: string
       resume_bundle_sha256:
-        description: "Only for resume_first_export; reviewed exact ZIP SHA-256"
+        description: "For either resume mode; reviewed exact ZIP SHA-256"
         required: false
         type: string
   # Pull requests only validate the reviewed request. They never execute a
@@ -115,12 +115,12 @@ jobs:
           # the original absolute workspace. Use the same isolated RUNNER_TEMP
           # path for that exact source class, or fail closed before inference.
           trial_workspace="$RUNNER_TEMP/zx7-nvidia-native-trial"
-          if [[ "$TRIAL_PROFILE" == resume_first_export ]]; then
+          if [[ "$TRIAL_PROFILE" == resume_first_export || "$TRIAL_PROFILE" == resume_revision ]]; then
             trial_workspace="$RUNNER_TEMP/zx7-omni-native-trial"
           fi
           echo "ZX7_TRIAL_WORKSPACE=$trial_workspace" >> "$GITHUB_ENV"
       - name: Fetch only the exact reviewed synthetic resume artifact
-        if: inputs.trial_profile == 'resume_first_export'
+        if: inputs.trial_profile == 'resume_first_export' || inputs.trial_profile == 'resume_revision'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -225,10 +225,10 @@ jobs:
             audio_flags+=(--allow-cloud-synthetic-wav)
           fi
           profile_flags=()
-          if [[ "$TRIAL_PROFILE" != revision ]]; then
+          if [[ "$TRIAL_PROFILE" == first_export || "$TRIAL_PROFILE" == resume_first_export ]]; then
             profile_flags+=(--qualification --indexed-catalog)
           fi
-          if [[ "$TRIAL_PROFILE" == resume_first_export ]]; then
+          if [[ "$TRIAL_PROFILE" == resume_first_export || "$TRIAL_PROFILE" == resume_revision ]]; then
             profile_flags+=(--resume-bundle "$RUNNER_TEMP/zx7-synthetic-resume.zip")
             profile_flags+=(--resume-bundle-sha256 "$RESUME_BUNDLE_SHA256")
           fi
