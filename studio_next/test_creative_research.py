@@ -192,6 +192,8 @@ class CreativeResearchTests(unittest.TestCase):
         self.assertEqual(opener.open.call_count, 2)
         # HTTP denial/redirect or invalid payload are not retryable transport timeouts.
         for invalid in (HTTPError(url, 403, "denied", {}, None),
+                        HTTPError(url, 429, "rate limited", {}, None),
+                        HTTPError(url, 503, "overloaded", {}, None),
                         HTTPError(url, 302, "redirect", {}, None), ValueError("invalid JSON")):
             opener = MagicMock()
             opener.open.side_effect = invalid
@@ -216,7 +218,16 @@ class CreativeResearchTests(unittest.TestCase):
         for stage, failure, expected in (
                 ("open", URLError(TimeoutError("PRIVATE_BODY")), "connect_or_headers:timeout"),
                 ("open", URLError(socket.gaierror(-2, "PRIVATE_BODY")), "connect_or_headers:dns"),
-                ("open", HTTPError(url, 403, "PRIVATE_BODY", {}, None), "connect_or_headers:http_status"),
+                # RFC 6585 (429) and RFC 9110 (403/404/5xx) require
+                # different remediation, but NONE permits an automatic retry.
+                # Only the safe class may reach journal/model/log, never
+                # provider headers, query, response body or detailed URL.
+                ("open", HTTPError(url, 403, "PRIVATE_BODY", {}, None), "connect_or_headers:http_denied"),
+                ("open", HTTPError(url, 429, "PRIVATE_BODY", {}, None), "connect_or_headers:http_rate_limited"),
+                ("open", HTTPError(url, 500, "PRIVATE_BODY", {}, None), "connect_or_headers:http_server_error"),
+                ("open", HTTPError(url, 503, "PRIVATE_BODY", {}, None), "connect_or_headers:http_server_error"),
+                ("open", HTTPError(url, 404, "PRIVATE_BODY", {}, None), "connect_or_headers:http_not_found"),
+                ("open", HTTPError(url, 418, "PRIVATE_BODY", {}, None), "connect_or_headers:http_status"),
                 ("read", TimeoutError("PRIVATE_BODY"), "body_read:timeout"),
                 ("json", b'{"PRIVATE_BODY":', "json_decode:invalid_json")):
             with self.subTest(stage=stage, expected=expected):
