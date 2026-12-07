@@ -164,7 +164,7 @@ class CreativeResearchTests(unittest.TestCase):
         self.assertEqual([urlsplit(url).hostname for url in calls],
                          ["api.polyhaven.com", "ambientcg.com"])
 
-    def test_europe_pmc_timeout_get_has_one_bounded_same_url_retry(self):
+    def test_europe_pmc_transient_get_has_one_bounded_same_url_retry(self):
         from unittest.mock import MagicMock
         from urllib.error import HTTPError, URLError
         url = "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=attention"
@@ -190,11 +190,45 @@ class CreativeResearchTests(unittest.TestCase):
             with self.assertRaises(CreativeResearchError):
                 _public_api_json(url)
         self.assertEqual(opener.open.call_count, 2)
-        # HTTP denial/redirect or invalid payload are not retryable transport timeouts.
+        # 500/502/503/504 are transient *for this idempotent GET only*.
+        # Preserve the exact URL, 10s per-attempt timeout and bounded backoff.
+        for code in (500, 502, 503, 504):
+            with self.subTest(code=code):
+                opener = MagicMock()
+                opener.open.side_effect = [HTTPError(url, code, "PRIVATE", {}, None), response]
+                with (patch("studio_next.creative_research.urllib.request.build_opener", return_value=opener),
+                      patch("studio_next.creative_research.sleep") as delay):
+                    self.assertEqual(_public_api_json(url), {"resultList": {"result": []}})
+                self.assertEqual([call.args[0].full_url for call in opener.open.call_args_list],
+                                 [url, url])
+                self.assertEqual([call.kwargs["timeout"] for call in opener.open.call_args_list],
+                                 [10, 10])
+                delay.assert_called_once_with(0.5)
+        # Persistent 503 remains a genuine failure; never fake a green.
+        opener = MagicMock()
+        opener.open.side_effect = HTTPError(url, 503, "unavailable", {}, None)
+        with (patch("studio_next.creative_research.urllib.request.build_opener", return_value=opener),
+              patch("studio_next.creative_research.sleep") as delay):
+            with self.assertRaises(CreativeResearchError):
+                _public_api_json(url)
+        self.assertEqual(opener.open.call_count, 2)
+        delay.assert_called_once_with(0.5)
+        # Honor Retry-After: do not retry early or wait indefinitely.
+        opener = MagicMock()
+        opener.open.side_effect = HTTPError(url, 503, "overloaded", {"Retry-After": "120"}, None)
+        with (patch("studio_next.creative_research.urllib.request.build_opener", return_value=opener),
+              patch("studio_next.creative_research.sleep") as delay):
+            with self.assertRaises(CreativeResearchError):
+                _public_api_json(url)
+        self.assertEqual(opener.open.call_count, 1)
+        delay.assert_not_called()
+        # HTTP denial, rate limit, redirects, unsupported 5xx or malformed
+        # responses are NEVER retried, including on this same exact host.
         for invalid in (HTTPError(url, 403, "denied", {}, None),
                         HTTPError(url, 429, "rate limited", {}, None),
-                        HTTPError(url, 503, "overloaded", {}, None),
-                        HTTPError(url, 302, "redirect", {}, None), ValueError("invalid JSON")):
+                        HTTPError(url, 501, "unsupported", {}, None),
+                        HTTPError(url, 302, "redirect", {}, None),
+                        ValueError("invalid JSON")):
             opener = MagicMock()
             opener.open.side_effect = invalid
             with patch("studio_next.creative_research.urllib.request.build_opener", return_value=opener):
@@ -219,7 +253,8 @@ class CreativeResearchTests(unittest.TestCase):
                 ("open", URLError(TimeoutError("PRIVATE_BODY")), "connect_or_headers:timeout"),
                 ("open", URLError(socket.gaierror(-2, "PRIVATE_BODY")), "connect_or_headers:dns"),
                 # RFC 6585 (429) and RFC 9110 (403/404/5xx) require
-                # different remediation, but NONE permits an automatic retry.
+                # different remediation. Only a separate Europe PMC GET path
+                # can retry selected 5xx once; this classifier never retries.
                 # Only the safe class may reach journal/model/log, never
                 # provider headers, query, response body or detailed URL.
                 ("open", HTTPError(url, 403, "PRIVATE_BODY", {}, None), "connect_or_headers:http_denied"),
