@@ -23,10 +23,18 @@ on:
       - 'engines/velorn/unified-owner-e2e.py'
       - 'engines/velorn/install-ci-dependencies.sh'
       - 'scripts/test_velorn_ci_media_mirror.py'
+      - 'scripts/blender_archive_integrity.py'
+      - 'scripts/test_blender_archive_integrity.py'
       - 'studio_next/body_motion_project.py'
       - 'studio_next/body_motion_worker.py'
       - 'studio_next/body_motion_proof.py'
   workflow_dispatch:
+
+# A new exact-source commit replaces only its own obsolete installed Blender
+# proof. Do not cancel another PR's source+native evidence.
+concurrency:
+  group: zx7-owner-unified-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -55,7 +63,8 @@ jobs:
           python -m py_compile studio_next/native_editor_session.py \
             studio_next/studio_cli.py studio_next/test_owner_body_tools.py \
             studio_next/test_studio_cli.py
-          python -m unittest scripts.test_velorn_ci_media_mirror \
+          python -m unittest scripts.test_blender_archive_integrity \
+            scripts.test_velorn_ci_media_mirror \
             studio_next.test_owner_body_tools \
             studio_next.test_studio_cli \
             studio_next.test_body_capability_adapter \
@@ -117,21 +126,44 @@ jobs:
           # can redirect to a temporarily unreachable host (observed in CI).
           primary="https://download.blender.org/release/Blender4.5"
           fallback="https://mirror.blender.org/release/Blender4.5"
+          # These independent active mirrors are listed by the Blender
+          # Foundation at projects.blender.org/infrastructure/mirror/wiki,
+          # checked 7 Dec 2026. No new executable/version is substituted.
+          ocf="https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5"
+          dotsrc="https://mirror.dotsrc.org/blender/release/Blender4.5"
+          iu13="https://mirrors.iu13.net/blender/release/Blender4.5"
           filename="blender-$version-linux-x64.tar.xz"
           temp="$RUNNER_TEMP/zx7-blender-lts"
-          mkdir -p "$temp"
-          checksum_file="$temp/blender-$version.sha256"
-          if ! curl --fail --location --retry 1 --connect-timeout 12 --max-time 60 \
-            --output "$checksum_file" "$primary/blender-$version.sha256"; then
-            curl --fail --location --retry 1 --connect-timeout 12 --max-time 60 \
-              --output "$checksum_file" "$fallback/blender-$version.sha256"
+          checks="$temp/checksums"
+          mkdir -p "$checks"
+          fetch_checksum() {
+            local label="$1" base="$2"
+            if curl --fail --location --retry 1 --connect-timeout 12 --max-time 60 \
+                --output "$checks/$label.sha256" "$base/blender-$version.sha256"; then
+              return 0
+            fi
+            rm -f "$checks/$label.sha256"
+            return 1
+          }
+          if ! fetch_checksum primary "$primary" && ! fetch_checksum router "$fallback"; then
+            # Observed Foundation CDN 403 and mirror redirect timeout.
+            # The exact official 4.5.16 Linux SHA-256 is independently
+            # SOURCE-PINNED in scripts/blender_archive_integrity.py.
+            # One listed mirror can supply its checksum; accepting actual
+            # bytes still requires matching that immutable source pin.
+            for mirror in ocf dotsrc iu13; do
+              if fetch_checksum "$mirror" "${!mirror}"; then
+                break
+              fi
+            done
           fi
-          checksum=$(awk -v file="$filename" \
-            '$2 == file || $2 == "*" file {print $1}' "$checksum_file")
+          checksum=$(python -m scripts.blender_archive_integrity "$checks")
+          # Never accept a new upstream digest silently; source-pinned SHA
+          # and SHA-256 of the downloaded 360 MiB archive must BOTH match.
           [[ "$checksum" =~ ^[0-9a-fA-F]{64}$ ]]
           archive="$temp/$filename"
           verified=false
-          for base in "$primary" "$fallback"; do
+          for base in "$primary" "$fallback" "$ocf" "$dotsrc" "$iu13"; do
             rm -f "$archive"
             if curl --fail --location --retry 1 --connect-timeout 12 --max-time 360 \
                  --output "$archive" "$base/$filename" &&
