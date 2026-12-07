@@ -7934,3 +7934,90 @@ class RetainedModelNativeCapabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(model.observed[-1]["host_native_tool_contracts"]), 8)
         self.assertEqual(session.calls, [])
         self.assertEqual(result["status"], "model_finished_unverified")
+
+
+class ModelDiscoveredNativeToolVisibilityTests(unittest.TestCase):
+    """A model-found granted tool must not disappear behind host read hints."""
+
+    def test_latest_model_found_edit_survives_eight_host_frontier_slots(self):
+        from studio_next.native_creative_control import _bounded_indexed_native_choices
+
+        host = [f"host_granted_read_{index}" for index in range(8)]
+        model_discovered = ["add_text_clip", "add_track"]
+        visible = _bounded_indexed_native_choices(host, model_discovered)
+        self.assertEqual(len(visible), 8)
+        self.assertEqual(visible[:7], host[:7])
+        self.assertEqual(visible[-1], "add_text_clip")
+        self.assertNotIn("add_track", visible)
+        self.assertEqual(host, [f"host_granted_read_{i}" for i in range(8)])
+        self.assertEqual(model_discovered, ["add_text_clip", "add_track"])
+
+    def test_no_discovered_tool_retains_host_frontier_and_ordinary_order(self):
+        from studio_next.native_creative_control import _bounded_indexed_native_choices
+
+        host = ["get_project", "get_timeline", "inspect_frame"]
+        discovered = ["get_timeline", "add_text_clip"]
+        self.assertEqual(
+            _bounded_indexed_native_choices(host, discovered),
+            ["get_project", "get_timeline", "inspect_frame", "add_text_clip"])
+        self.assertEqual(
+            _bounded_indexed_native_choices(host, []), host)
+        self.assertEqual(
+            _bounded_indexed_native_choices([], ["add_text_clip", "add_track"]),
+            ["add_text_clip", "add_track"])
+
+    def test_do_not_duplicate_or_exceed_provider_eight_tool_contracts(self):
+        from studio_next.native_creative_control import _bounded_indexed_native_choices
+
+        host = [f"current_read_{i}" for i in range(10)]
+        found = ["current_read_2", "model_found_write", "model_found_other"]
+        visible = _bounded_indexed_native_choices(host, found)
+        self.assertEqual(len(visible), 8)
+        self.assertEqual(len(set(visible)), 8)
+        self.assertIn("current_read_2", visible)
+        self.assertIn("model_found_write", visible)
+        self.assertEqual(visible[-1], "model_found_write")
+
+
+
+class SaturatedHostFrontierModelExecutionTests(unittest.IsolatedAsyncioTestCase):
+    """Integration: the actual Brain context offers its found native write."""
+
+    async def test_model_can_invoke_real_found_tool_without_another_search(self):
+        read_hints = [f"granted_native_read_{index}" for index in range(8)]
+
+        class CrowdedNativeController(NativeCreativeControl):
+            def _source_bound_delivery_affordance(self, evidence):
+                self._host_frontier_tools = list(read_hints)
+                return super()._source_bound_delivery_affordance(evidence)
+
+        session = FakeSession()
+        session.tools = [SimpleNamespace(
+            name=name, description="Read-only installed native tool " + name,
+            input_schema={"type": "object", "properties": {}})
+            for name in read_hints]
+        session.tools.append(SimpleNamespace(
+            name="add_text_clip", description="Add a native text clip",
+            input_schema={"type": "object", "properties": {},
+                          "additionalProperties": False}))
+        grants = {name: "read" for name in read_hints}
+        grants["add_text_clip"] = "write"
+        model = ScriptedModel([
+            decision("search", query="add_text_clip", limit=1),
+            decision("invoke", tool="add_text_clip", inputs={}),
+            decision("finish", summary="One model-selected tool call"),
+        ])
+        model.requires_native_function_contracts = True
+        result = await CrowdedNativeController(
+            session, model, catalog_mode="indexed", max_turns=3,
+            host_tool_access=grants).run("Choose the real native clip tool")
+        self.assertNotIn("add_text_clip",
+                         model.observed[0]["selectable_native_tools"])
+        self.assertEqual(len(model.observed[1]["selectable_native_tools"]), 8)
+        self.assertEqual(model.observed[1]["selectable_native_tools"][-1],
+                         "add_text_clip")
+        self.assertIn("add_text_clip",
+                      [contract["name"] for contract in
+                       model.observed[1]["host_native_tool_contracts"]])
+        self.assertEqual(session.calls, [("add_text_clip", {})])
+        self.assertEqual(result["status"], "model_finished_unverified")
