@@ -489,6 +489,7 @@ class ShapeRevisionBaselineCaptureTests(unittest.IsolatedAsyncioTestCase):
             "id": "shape-after-window", "trackId": "overlay",
             "type": "shape", "startTime": 6, "duration": 2,
             "enabled": True})
+        revised["clipCount"] = len(revised["clips"])
         proof = source_bound_visual_revision_export_state(
             control._post_review_visual_baseline, [json.dumps(revised)],
             active_timeline_id="source-native",
