@@ -595,6 +595,18 @@ async def exercise(options):
             }, sort_keys=True), flush=True)
         await call(session, "add_asset_to_timeline", {"assetName": "tone.wav", "startSeconds": 0, "previewOnly": False})
         await wait(session, lambda state: (state.get("currentTimeline") or {}).get("clipCount") == 2)
+        # A real Super VL G1 session #47838945566 acknowledged add_text_clip,
+        # saved a three-clip native project, then exported bytes identical to
+        # its earlier original cut. Only a later update_text_clip changed
+        # decoded output, exhausting the remaining model review turns. Capture
+        # the native two-original baseline BEFORE title addition, so the
+        # installed test can reject a successful-looking but visually inert
+        # initial editable title without scripting the real Brain's choices.
+        original_save = await call(session, "save_project", {"previewOnly": False})
+        original_output = outputs / "mcp-export-pre-title.mp4"
+        _, original_sha, _, _ = await render_and_verify(
+            session, original_output, original_save, source_bound_save=True)
+        original_frames = await observe_samples(session, original_output, original_sha)
         await call(session, "add_track", {"type": "video", "name": "Editable title", "previewOnly": False})
         await wait(session, lambda state: (state.get("currentTimeline") or {}).get("trackCount") == 3)
         title = await call(session, "add_text_clip", {"text": "MCP native edit", "startSeconds": 0, "durationSeconds": 2,
@@ -671,6 +683,14 @@ async def exercise(options):
         first_timeline, first_sha, first_profile, first_capture = await render_and_verify(
             session, first_output, saved_first, source_bound_save=True)
         first_frames = await observe_samples(session, first_output, first_sha)
+        # Distinct H.264 file bytes or a native edit ACK do not prove that an
+        # added title is visible. Compare independently decoded frames at the
+        # SAME times against the original-only saved/rendered project. The
+        # fixture intentionally adds an onscreen opaque title at >=1.25s;
+        # its actual pixels must differ before any update_text_clip occurs.
+        assert first_frames != original_frames, (
+            "Native add_text_clip persisted, but first title export did not "
+            "change paired decoded video frames")
         first_audio = await observe_audio_envelope(session, first_output, first_sha)
         if collaboration_source:
             from studio_next.native_editor_identity import (
@@ -858,9 +878,13 @@ async def exercise(options):
         assert first_profile == second_profile
         assert first_capture[0] == digest(fixture / "revision-1.comfystudio")
         assert second_capture[0] == digest(fixture / "revision-2.comfystudio")
-        assert len(list((snapshots / "save-witnesses").glob("*.comfystudio"))) == 2
+        # The new first-title oracle captures a separate immutable
+        # two-source original snapshot, plus the unchanged two title-cut
+        # snapshots. Verify all three, not a lower count that would lose
+        # the new exact-source physical comparison.
+        assert len(list((snapshots / "save-witnesses").glob("*.comfystudio"))) == 3
         print("ACTUAL_NATIVE_SAVE_WITNESSES_ISOLATED "
-              "two model-like explicit saves and real physical A/V exports",
+              "three source-bound explicit saves and real physical A/V exports",
               flush=True)
         assert first_capture[1] == second_capture[1]
         assert first_frames != second_frames, "The saved title edit did not change paired decoded frames"
