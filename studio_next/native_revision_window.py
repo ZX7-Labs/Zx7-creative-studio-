@@ -69,6 +69,11 @@ def _read(texts, active_id):
         if (type(entries) is not list or len(entries) > 10000 or
                 any(type(entry) is not dict for entry in entries)):
             return None
+        # Pinned Velorn calculates this count from the same transition list.
+        # An internally inconsistent receipt cannot prove an invisible edit.
+        if ("transitionCount" in body and
+                body["transitionCount"] != len(entries)):
+            return None
     profile = {key: body[key] for key in (
         "fps", "width", "height", "masterAudio",
         "transitionCount", "transitions") if key in body}
