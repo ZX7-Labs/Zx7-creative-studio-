@@ -7984,6 +7984,72 @@ class ModelObservedAudioClipGrammarTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(name == "set_clip_audio" for name, _ in session.calls))
 
 
+class SourceObservedAVRevisionPaletteTests(unittest.IsolatedAsyncioTestCase):
+    """An actually observed A/V first cut should not make the Brain spend
+    twenty more decisions finding already-granted native editing controls.
+    """
+
+    async def test_current_picture_and_audio_receipts_surface_scoped_edit_options_without_search(self):
+        from studio_next.native_render_evidence import (
+            AUDIO_ENVELOPE, REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES,
+        )
+
+        class HostObservedReviewController(NativeCreativeControl):
+            fake_verified_for_source_test = False
+
+            def _current_export_evidence(self):
+                observed = super()._current_export_evidence()
+                if self.fake_verified_for_source_test:
+                    # Only the *test* simulates a source-attested finished first
+                    # export. Production MUST use real journal-linked receipts.
+                    sha = "a" * 64
+                    observed["current_verified"] = {sha}
+                    observed["current_timed_frames"] = {sha}
+                    observed["current_full_audio"] = {sha}
+                return observed
+
+        def session():
+            real = FakeSession()
+            for name in ("save_project", "export_timeline",
+                         TIMED_FRAMES, AUDIO_ENVELOPE, "add_shape_clip"):
+                real.tools.append(SimpleNamespace(
+                    name=name, description="Host-attested installed native operation",
+                    input_schema={"type": "object", "properties": {}}))
+            return real
+
+        visible = []
+        for proven in (False, True):
+            real = session()
+            edits = {"update_text_clip", "add_shape_clip"}
+            readonly = {"get_timeline", "zx7_verify_native_export",
+                        "zx7_observe_verified_export_frame", TIMED_FRAMES, AUDIO_ENVELOPE}
+            grants = {t.name: ("read" if t.name in readonly else "write")
+                      for t in real.tools}
+            model = ScriptedModel([decision("search", query="zzzx_nonexistent_palette_fixture")])
+            model.requires_native_function_contracts = True
+            control = HostObservedReviewController(
+                real, model, max_turns=1, catalog_mode="indexed",
+                host_tool_access=grants,
+                required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+                host_content_revision_tools=tuple(sorted(edits)),
+                host_capture_render_project=lambda *_: ("a" * 64, "b" * 64),
+            )
+            control.fake_verified_for_source_test = proven
+            await control.run("The Brain independently revises a verified, audible native film")
+            offered = set(model.observed[0]["selectable_native_tools"])
+            visible.append(offered)
+            self.assertFalse(any(n in edits for n, _ in real.calls))
+            self.assertFalse(any("invented" in name for name in offered))
+            self.assertLessEqual(len(offered), 8)
+            if proven:
+                self.assertTrue(edits.issubset(offered))
+                self.assertTrue(edits.issubset({
+                    t["name"] for t in model.observed[0]["host_native_tool_contracts"]}))
+            else:
+                self.assertTrue(edits.isdisjoint(offered))
+        self.assertNotEqual(visible[0], visible[1])
+
+
 class ExactBatchNativeToolModelTests(unittest.IsolatedAsyncioTestCase):
     """An actual model choice loads several host-authorized native contracts,
     then invokes them directly. The host must not compose or author edits.
