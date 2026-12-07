@@ -125,6 +125,20 @@ class BlenderArchiveIntegrityTests(unittest.TestCase):
         self.assertIn("python -m unittest scripts.test_blender_archive_integrity", workflow)
         self.assertIn("sha256sum --check --status", workflow)
         self.assertIn("Blender 4.5.17 LTS", workflow)
+        # The actual host worker finds Blender via shutil.which("blender").
+        # Pin the executable seen by the renderer, not only an unused archive
+        # that passed sha256sum before the PATH is updated.
+        acceptance = workflow.split(
+            "- name: Verify same original Blender/graph/sound native timeline", 1)[1]
+        acceptance = acceptance.split(
+            "- name: Independently rehash", 1)[0]
+        self.assertIn("ZX7_PINNED_BLENDER_EXECUTABLE=$binary", workflow)
+        self.assertIn('test "$(command -v blender)" = "$ZX7_PINNED_BLENDER_EXECUTABLE"', acceptance)
+        self.assertIn('test "$(blender --version | head -n 1)" = "Blender 4.5.17 LTS"', acceptance)
+        self.assertLess(
+            acceptance.index('test "$(command -v blender)"'),
+            acceptance.index("python -u engines/velorn/unified-owner-e2e.py"))
+
         for listed in (
             "https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5",
             "https://mirror.dotsrc.org/blender/release/Blender4.5",
