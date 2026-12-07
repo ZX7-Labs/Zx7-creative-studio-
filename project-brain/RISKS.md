@@ -1,5 +1,7 @@
 # ZX7 — active engineering risk register
 
+**7 December 2026 scoped risk update:** #426–#429 source/installed tests support safer native source audio, transitions, count/identity, overflow and malformed Unicode handling. These guards do NOT close R01 model autonomy, R03 model-tool competence, R04 genuine semantic listening, R09 human co-edit or R06 rights/security/release. No accepted professional A–L domains, no main release, no new hosted inference.
+
 **27 November:** exact recoverability verified, semantic reconciliation open; branch deletion remains blocked. Noncritical historical review is not a prerequisite to measured product-critical work on verified baseline. See [assessment](EVIDENCE/2026-11-27-ENGINEERING-STRATEGY-ASSESSMENT.md) and [STATE](STATE.md); prior CI failures remain historical evidence.
 
 Each risk has a falsifiable exit gate. [VERIFIED] applies to a specific recorded fact, **not** a blanket product success.
