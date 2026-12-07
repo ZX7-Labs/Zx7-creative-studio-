@@ -1101,3 +1101,64 @@ class UntrustedNativeRevisionReceiptSafetyTests(unittest.TestCase):
                     revised += "\\ud800".encode("ascii").decode("unicode_escape")
                 result = self.classify(original, revised)
                 self.assertEqual(result["status"], "unconfirmed")
+
+
+class NativeSnapshotConsistencyContractTests(unittest.TestCase):
+    """Pinned Velorn snapshots count the full source track and clip arrays."""
+
+    @staticmethod
+    def pair():
+        before = native_timeline()
+        before.update({"trackCount": 2, "clipCount": 2,
+                       "width": 640, "height": 360, "fps": 24})
+        after = json.loads(json.dumps(before))
+        after["clips"].append({
+            "id": "late-text", "trackId": "picture", "type": "text",
+            "startTime": 6, "duration": 2, "enabled": True})
+        after["clipCount"] = 3
+        return before, after
+
+    @staticmethod
+    def classify(before, after):
+        return source_bound_visual_revision_export_state(
+            [json.dumps(before)], [json.dumps(after)],
+            active_timeline_id="source-native",
+            export_inputs={"range": "custom", "startSeconds": 0,
+                           "endSeconds": 6})
+
+    def test_matching_real_native_counts_keep_existing_window_result(self):
+        before, after = self.pair()
+        self.assertEqual(self.classify(before, after)["status"],
+                         "outside_export_window")
+
+    def test_inconsistent_or_boolean_native_counts_cannot_certify_exclusion(self):
+        for field, earlier, later in (
+                ("clipCount", 3, 4),
+                ("trackCount", 3, 3),
+                ("clipCount", True, True),
+                ("trackCount", False, False)):
+            with self.subTest(field=field, earlier=earlier, later=later):
+                before, after = self.pair()
+                before[field] = earlier
+                after[field] = later
+                self.assertEqual(self.classify(before, after)["status"],
+                                 "unconfirmed")
+
+    def test_malformed_native_clip_track_reference_is_no_crash(self):
+        for broken in ([], {"id": "picture"}):
+            with self.subTest(broken_type=type(broken).__name__):
+                before, after = self.pair()
+                after["clips"][0]["trackId"] = broken
+                self.assertEqual(self.classify(before, after)["status"],
+                                 "unconfirmed")
+
+    def test_invalid_native_video_profile_is_not_invisible_revision_proof(self):
+        for field, value in (
+                ("fps", "24"), ("fps", 0),
+                ("width", True), ("width", -1), ("height", {"bad": 1})):
+            with self.subTest(field=field, value=value):
+                before, after = self.pair()
+                before[field] = value
+                after[field] = value
+                self.assertEqual(self.classify(before, after)["status"],
+                                 "unconfirmed")

@@ -47,6 +47,20 @@ def _read(texts, active_id):
             not 0 < len(body["tracks"]) <= 256 or
             type(body.get("clips")) is not list or len(body["clips"]) > 1000):
         return None
+    # The pinned native snapshot derives these counts from the exact arrays.
+    # A partial or contradictory receipt cannot establish source completeness.
+    for count_name, list_name in (("trackCount", "tracks"),
+                                  ("clipCount", "clips")):
+        if count_name in body and (
+                type(body[count_name]) is not int or
+                body[count_name] != len(body[list_name])):
+            return None
+    # Profile fields are optional for legacy bounded fixtures but must be
+    # physical, finite, positive source numbers whenever the editor supplies them.
+    for field in ("fps", "width", "height"):
+        if field in body and (
+                not _finite_number(body[field]) or body[field] <= 0):
+            return None
     tracks, clips = {}, {}
     for item in body["tracks"]:
         if (type(item) is not dict or type(item.get("id")) is not str or
@@ -57,7 +71,8 @@ def _read(texts, active_id):
     for item in body["clips"]:
         if (type(item) is not dict or type(item.get("id")) is not str or
                 not item["id"] or item["id"] in clips or
-                item.get("trackId") not in tracks):
+                type(item.get("trackId")) is not str or
+                item["trackId"] not in tracks):
             return None
         clips[item["id"]] = item
     # Pinned Velorn mcpSnapshot.buildTimelineSnapshot exposes the ACTUAL
