@@ -181,5 +181,45 @@ class SourceClipFeedbackTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(model.observed[3]["native_source_clip_change_after_observation"])
 
 
+class NativeGraphicOverlapCountTests(unittest.TestCase):
+    """A partial native read cannot license a graphic over original media."""
+
+    def test_original_media_overlap_requires_truthful_native_array_counts(self):
+        from studio_next.native_creative_control import (
+            NativeCreativeControlError, _graphic_insert_source_overlap,
+        )
+
+        complete = {"id": "timeline-1", "fps": 24,
+                    "clipLimitApplied": False,
+                    "trackCount": 1, "clipCount": 1,
+                    "tracks": [{"id": "video-1", "type": "video", "locked": False}],
+                    "clips": [{"id": "original", "type": "video",
+                               "trackId": "video-1", "assetId": "owner-footage",
+                               "startTime": 0, "duration": 6}]}
+        placement = {"trackId": "video-1", "startSeconds": 1,
+                     "durationSeconds": 2}
+        # A genuinely complete native response must keep the original
+        # video visible as an overlap; do not block valid read-only work.
+        self.assertEqual(
+            _graphic_insert_source_overlap([json.dumps(complete)], placement),
+            ("video-1", ["original"]))
+        for wrong in ("missing_clip_count", "wrong_clip_count",
+                      "wrong_track_count", "hidden_original_clip"):
+            with self.subTest(native_read=wrong):
+                partial = copy.deepcopy(complete)
+                if wrong == "missing_clip_count":
+                    del partial["clipCount"]
+                elif wrong == "wrong_clip_count":
+                    partial["clipCount"] = 2
+                elif wrong == "wrong_track_count":
+                    partial["trackCount"] = 2
+                else:
+                    partial["clips"] = []
+                    # The actual count still says one original clip exists.
+                with self.assertRaises(NativeCreativeControlError):
+                    _graphic_insert_source_overlap(
+                        [json.dumps(partial)], placement)
+
+
 if __name__ == "__main__":
     unittest.main()

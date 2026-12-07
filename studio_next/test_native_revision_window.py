@@ -416,6 +416,9 @@ class ShapeRevisionBaselineCaptureTests(unittest.IsolatedAsyncioTestCase):
         before.update({"fps": 24, "playheadPosition": 0})
         before["tracks"].insert(1, {
             "id": "overlay", "type": "video", "visible": True, "locked": False})
+        # Native get_timeline reports the exact array lengths.
+        before["trackCount"] = len(before["tracks"])
+        before["clipCount"] = len(before["clips"])
         session = FakeSession()
         session.tools[0].input_schema["properties"]["limit"] = {"type": "integer"}
         session.tools.extend([
@@ -486,6 +489,7 @@ class ShapeRevisionBaselineCaptureTests(unittest.IsolatedAsyncioTestCase):
             "id": "shape-after-window", "trackId": "overlay",
             "type": "shape", "startTime": 6, "duration": 2,
             "enabled": True})
+        revised["clipCount"] = len(revised["clips"])
         proof = source_bound_visual_revision_export_state(
             control._post_review_visual_baseline, [json.dumps(revised)],
             active_timeline_id="source-native",
