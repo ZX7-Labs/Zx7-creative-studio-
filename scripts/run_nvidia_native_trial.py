@@ -851,7 +851,7 @@ def restore_qualified_trial_project(workspace, bundle, expected_sha):
                 raise ValueError("historical export lacks independently verified A/V evidence")
             candidate = Path(record["path"])
             if (candidate.parent != workspace / "outputs" or
-                    re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\.mp4",
+                    re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.mp4",
                                  candidate.name) is None):
                 raise ValueError("historical export must stay in the isolated output directory")
             relative = PurePosixPath("outputs", candidate.name)
