@@ -7984,6 +7984,45 @@ class ModelObservedAudioClipGrammarTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(name == "set_clip_audio" for name, _ in session.calls))
 
 
+class ExactBatchNativeToolModelTests(unittest.IsolatedAsyncioTestCase):
+    """An actual model choice loads several host-authorized native contracts,
+    then invokes them directly. The host must not compose or author edits.
+    """
+
+    async def test_model_selected_batch_retrieval_exposes_multiple_real_tools(self):
+        session = FakeSession()
+        model = ScriptedModel([
+            decision("search", query="ids:native/get_timeline,native/update_text_clip", limit=2),
+            decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+            decision("invoke", tool="update_text_clip",
+                     inputs={"clipId": "model-chosen", "text": "independent artistic copy"}),
+            decision("finish", summary="Model independently selected the two native calls"),
+        ])
+        model.requires_native_function_contracts = True
+        grants = {tool.name: ("write" if tool.name == "update_text_clip" else "read")
+                  for tool in session.tools}
+        control = NativeCreativeControl(
+            session, model, max_turns=4, catalog_mode="indexed",
+            host_tool_access=grants)
+        result = await control.run("Inspect and revise editable studio graphics")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        self.assertEqual(
+            set(model.observed[1]["selectable_native_tools"]),
+            {"get_timeline", "update_text_clip"})
+        self.assertEqual(
+            {c["name"] for c in model.observed[1]["host_native_tool_contracts"]},
+            {"get_timeline", "update_text_clip"})
+        self.assertEqual(
+            [name for name, _ in session.calls],
+            ["get_timeline", "update_text_clip"])
+        searches = [event for event in result["events"]
+                    if event["kind"] == "capability_searched"]
+        self.assertEqual(len(searches), 1)
+        self.assertEqual(set(searches[0]["result_tool_names"]),
+                         {"get_timeline", "update_text_clip"})
+        self.assertFalse(result["native_editing_capability_complete"])
+
+
 class RetainedModelNativeCapabilityTests(unittest.IsolatedAsyncioTestCase):
     """Source G1: sequential AI searches must not erase prior exact tool choices."""
 
