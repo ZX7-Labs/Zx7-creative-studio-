@@ -8,11 +8,11 @@ import unittest
 from pathlib import Path
 
 from scripts.blender_archive_integrity import (
-    BlenderArchiveIntegrityError, EXPECTED_ARCHIVE, verified_archive_sha256,
+    BlenderArchiveIntegrityError, EXPECTED_ARCHIVE, EXPECTED_SHA256, verified_archive_sha256,
 )
 
 
-GOOD = "a" * 64
+GOOD = "23432b064977908beb1ab4b7f32f024e7331105c875c187dce002aff84b10c11"
 OTHER = "b" * 64
 
 
@@ -41,10 +41,24 @@ class BlenderArchiveIntegrityTests(unittest.TestCase):
             with self.subTest(sources=list(sources)):
                 self.assertEqual(self.verify(**sources), GOOD)
 
-    def test_one_untrusted_mirror_alone_is_not_an_attestation(self):
+    def test_one_approved_mirror_with_official_immutable_sha_pin_is_sufficient(self):
+        # A cryptographically pinned release digest is a stronger authority
+        # than assuming two separate mirrors cannot collude or both be stale.
+        self.assertEqual(EXPECTED_SHA256, GOOD)
         for mirror in ("ocf", "dotsrc", "iu13"):
-            with self.subTest(mirror=mirror), self.assertRaises(BlenderArchiveIntegrityError):
-                self.verify(**{mirror: checksum()})
+            with self.subTest(mirror=mirror):
+                self.assertEqual(self.verify(**{mirror: checksum()}), GOOD)
+
+    def test_every_wrong_digest_rejected_even_if_sources_agree(self):
+        for sources in (
+            {"primary": checksum(OTHER)},
+            {"router": checksum(OTHER)},
+            {"ocf": checksum(OTHER)},
+            {"ocf": checksum(OTHER), "dotsrc": checksum(OTHER)},
+            {"primary": checksum(OTHER), "router": checksum(OTHER)},
+        ):
+            with self.subTest(sources=list(sources)), self.assertRaises(BlenderArchiveIntegrityError):
+                self.verify(**sources)
 
     def test_disagreeing_official_or_independent_mirror_hashes_fail_closed(self):
         for sources in (
