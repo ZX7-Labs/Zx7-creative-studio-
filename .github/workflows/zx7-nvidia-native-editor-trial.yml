@@ -110,9 +110,9 @@ jobs:
       - name: Reject hosted secrets and execute full model-independent native AV preflight
         run: |
           set -euo pipefail
-          test -z "\${NVIDIA_API_KEY:-}"
-          test -z "\${OPENAI_API_KEY:-}"
-          test -z "\${ANTHROPIC_API_KEY:-}"
+          test -z "${NVIDIA_API_KEY:-}"
+          test -z "${OPENAI_API_KEY:-}"
+          test -z "${ANTHROPIC_API_KEY:-}"
           python -m unittest -v \
             studio_next.test_native_creative_control \
             studio_next.test_native_render_evidence \
