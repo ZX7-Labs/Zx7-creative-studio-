@@ -1913,7 +1913,15 @@ class NativeCreativeControl:
                 not isinstance(raw.get("reason"), str) or
                 not raw["reason"].strip()):
             raise NativeCreativeControlError("Model must select one fully specified native action")
-        if len(_wire(raw).encode("utf-8")) > _MAX_ACTION_BYTES:
+        # JSON-decoded model content may contain escaped lone surrogates.
+        # Keep malformed decisions within the trusted validation boundary:
+        # they must never raise an unhandled encoding exception or dispatch.
+        try:
+            action_size = len(_wire(raw).encode("utf-8"))
+        except (UnicodeError, ValueError, TypeError, RecursionError):
+            raise NativeCreativeControlError(
+                "Model action requires valid UTF-8 JSON") from None
+        if action_size > _MAX_ACTION_BYTES:
             raise NativeCreativeControlError("Model action exceeds bounded response")
         action, args = raw["action"], raw["arguments"]
         if ((action == "discover" and self.catalog_mode == "indexed") or
