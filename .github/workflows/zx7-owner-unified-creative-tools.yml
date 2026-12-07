@@ -179,8 +179,14 @@ jobs:
           test -x "$binary"
           test "$("$binary" --version | head -n 1)" = "Blender 4.5.17 LTS"
           echo "$temp/blender-$version-linux-x64" >> "$GITHUB_PATH"
+          echo "ZX7_PINNED_BLENDER_EXECUTABLE=$binary" >> "$GITHUB_ENV"
       - name: Verify same original Blender/graph/sound native timeline, source-safe A/V ripple, two exports and fresh reopen
         run: |
+          set -euo pipefail
+          # body_motion_project resolves Blender from PATH; never let a host
+          # preinstalled Blender silently replace the SHA-pinned 4.5.17 build.
+          test "$(command -v blender)" = "$ZX7_PINNED_BLENDER_EXECUTABLE"
+          test "$(blender --version | head -n 1)" = "Blender 4.5.17 LTS"
           python -m py_compile engines/velorn/unified-owner-e2e.py
           python -u engines/velorn/unified-owner-e2e.py \
             --source "$ZX7_UNIFIED_EDITOR" \
