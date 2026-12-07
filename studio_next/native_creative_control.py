@@ -2824,6 +2824,28 @@ class NativeCreativeControl:
                     }} if delivery_ready_since is not None else {}),
                     "decision_turn_budget": {"maximum": self.max_turns,
                         "remaining_including_current": self.max_turns - turn},
+                    # Genuine direct-21 Super VL #47838945566 made a real
+                    # final content change, saved/exported/verified it at turn
+                    # 47 of 48, and had no decision left to inspect revised
+                    # picture+audio or finish. A currently verified, truly
+                    # model-reviewed A/V cut supports a factual warning about
+                    # the minimum remaining native decisions after a NEW edit:
+                    # explicit save, export, physical verify, timed picture,
+                    # full-duration numeric audio and model-selected finish.
+                    # Readiness preflight, recovery and creative work may need
+                    # MORE; six is a lower bound, not an execution script.
+                    # Only reveal after real host-bound visual+audio receipts,
+                    # while full independent completion evidence is still open.
+                    # No native dispatch, tool grant, forced decision, bypass
+                    # of stale-write custody or semantics/quality claim.
+                    **({"post_review_content_edit_budget": {
+                        "minimum_followup_model_decisions_after_new_content_write": 6,
+                        "remaining_model_decisions_after_this": self.max_turns - turn - 1,
+                        "no_recovery_headroom_if_edit_now": self.max_turns - turn - 1 <= 6,
+                        "fresh_edit_invalidates_prior_delivery_evidence": True,
+                        "machine_evidence_only_no_tool_dispatch_or_artistic_choice": True,
+                    }} if self._requires_av_review and current_observed_av and
+                           missing_completion else {}),
                     # Expose only actions that the exact current grammar
                     # can represent. A premature finish is not an option when
                     # independently required host evidence is absent.
