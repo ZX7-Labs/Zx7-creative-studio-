@@ -118,21 +118,39 @@ jobs:
           # can redirect to a temporarily unreachable host (observed in CI).
           primary="https://download.blender.org/release/Blender4.5"
           fallback="https://mirror.blender.org/release/Blender4.5"
+          # These independent active mirrors are listed by the Blender
+          # Foundation at projects.blender.org/infrastructure/mirror/wiki,
+          # checked 7 Dec 2026. No new executable/version is substituted.
+          ocf="https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5"
+          dotsrc="https://mirror.dotsrc.org/blender/release/Blender4.5"
+          iu13="https://mirrors.iu13.net/blender/release/Blender4.5"
           filename="blender-$version-linux-x64.tar.xz"
           temp="$RUNNER_TEMP/zx7-blender-lts"
-          mkdir -p "$temp"
-          checksum_file="$temp/blender-$version.sha256"
-          if ! curl --fail --location --retry 1 --connect-timeout 12 --max-time 60 \
-            --output "$checksum_file" "$primary/blender-$version.sha256"; then
-            curl --fail --location --retry 1 --connect-timeout 12 --max-time 60 \
-              --output "$checksum_file" "$fallback/blender-$version.sha256"
+          checks="$temp/checksums"
+          mkdir -p "$checks"
+          fetch_checksum() {
+            local label="$1" base="$2"
+            if curl --fail --location --retry 1 --connect-timeout 12 --max-time 60 \
+                --output "$checks/$label.sha256" "$base/blender-$version.sha256"; then
+              return 0
+            fi
+            rm -f "$checks/$label.sha256"
+            return 1
+          }
+          if ! fetch_checksum primary "$primary" && ! fetch_checksum router "$fallback"; then
+            # The Foundation's own CDN was unavailable (403/timeout in the
+            # observed physical job). Never trust one third-party checksum:
+            # require matching exact pinned-file digests from at least TWO
+            # separate published mirrors. Any disagreement fails closed.
+            for mirror in ocf dotsrc iu13; do
+              fetch_checksum "$mirror" "${!mirror}" || :
+            done
           fi
-          checksum=$(awk -v file="$filename" \
-            '$2 == file || $2 == "*" file {print $1}' "$checksum_file")
+          checksum=$(python -m scripts.blender_archive_integrity "$checks")
           [[ "$checksum" =~ ^[0-9a-fA-F]{64}$ ]]
           archive="$temp/$filename"
           verified=false
-          for base in "$primary" "$fallback"; do
+          for base in "$primary" "$fallback" "$ocf" "$dotsrc" "$iu13"; do
             rm -f "$archive"
             if curl --fail --location --retry 1 --connect-timeout 12 --max-time 360 \
                  --output "$archive" "$base/$filename" &&
