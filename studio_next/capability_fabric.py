@@ -348,8 +348,17 @@ class CapabilityFabric:
         return index
 
     def search(self, query: str, *, limit: int = 6):
-        if (not isinstance(query, str) or not query.strip() or
-                len(query.encode("utf-8")) > 160 or
+        # JSON accepts escaped lone surrogates, but such model-provided
+        # strings are not UTF-8. Reject at the metadata boundary instead of
+        # crashing the creative loop with a raw UnicodeEncodeError.
+        if not isinstance(query, str):
+            raise CapabilityContractError("Use a bounded descriptive capability query")
+        try:
+            query_size = len(query.encode("utf-8"))
+        except UnicodeEncodeError:
+            raise CapabilityContractError(
+                "Use a bounded descriptive capability query") from None
+        if (not query.strip() or query_size > 160 or
                 type(limit) is not int or not 1 <= limit <= 8):
             raise CapabilityContractError("Use a bounded descriptive capability query")
         # Multi-step studio tasks often require several native operations.
