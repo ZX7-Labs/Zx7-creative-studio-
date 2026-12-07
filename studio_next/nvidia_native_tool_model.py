@@ -290,7 +290,14 @@ class NvidiaNativeToolCreativeModel(NvidiaToolCreativeModel):
             mapping[_META_SEARCH] = ("search", None)
             functions.append({"type": "function", "function": {
                 "name": _META_SEARCH,
-                "description": "Search the currently installed and authorized host operations.",
+                "description": (
+                    "Read-only discovery of actually installed host-authorized tools. "
+                    "Choose ONE exact operation ID from capability_exact_lookup_index, "
+                    "or retrieve 1-8 exact source IDs together as "
+                    "ids:native/get_timeline,native/set_clip_style (set limit accordingly). "
+                    "Batch retrieval returns typed tool choices on the NEXT turn; "
+                    "it does not perform any native read or edit. Use exact IDs "
+                    "rather than repeating an empty keyword search."),
                 "parameters": _meta_parameters("search"),
             }})
         if compact and "describe" in allowed:
