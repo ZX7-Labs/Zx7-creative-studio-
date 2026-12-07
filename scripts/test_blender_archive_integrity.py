@@ -90,7 +90,7 @@ class BlenderArchiveIntegrityTests(unittest.TestCase):
             b"", b"<html>403 denied</html>", checksum() + checksum(),
             b"z" * 64 + b"  " + EXPECTED_ARCHIVE.encode() + b"\n",
             checksum(name="../other"), b" " * 16385,
-            f"{GOOD}  blender-4.5.17-linux-x64.tar.xz\n".encode(),
+            f"{GOOD}  blender-4.5.16-linux-x64.tar.xz\n".encode(),
             checksum() + f"{OTHER} *{EXPECTED_ARCHIVE}\n".encode(),
         ):
             with self.subTest(shape=invalid[:60]), self.assertRaises(BlenderArchiveIntegrityError):
