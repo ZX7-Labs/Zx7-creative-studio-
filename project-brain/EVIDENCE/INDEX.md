@@ -1,8 +1,10 @@
 # ZX7 evidence — retrieval index
 
-## 7 Dec — source-locked original-camera real physical outcome
+## 8 Dec — physical & offline-only source receipts
 
-[PR #463](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/463) merged [9996b5a](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/9996b5a375924a78b552670ffb0f156dced956c1) after six exact-head GREEN jobs. [Actual camera #47884891448](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47884891448) proved 240s original hash/decode, 3 disk/ACK source saves, real GUI stale-write/undo, 2 physically distinct picture exports with sound preserved, and exact post-save process crash/reopen. Pure fixture, NO neural decisions. #464/#465 still unmerged; full A–L 0/12.
+[#463](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/463): original-camera run 47884891448, three native saves, revised picture, unchanged sound and crash/reopen. [#467](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/467): Blender 4.5.17 run 47896918037, 66 decoded frames, original PCM, portable reopen. [#468](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/468): exact-head 30/30 offline workflow gate before NVIDIA. [#469](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/469): optional local CPU model now source-pinned; inference skipped. Canonical complete 30/30 CI pending; A–L professional 0/12.
+
+
 
 ## 7 December — source recovery evidence, not neural acceptance
 
