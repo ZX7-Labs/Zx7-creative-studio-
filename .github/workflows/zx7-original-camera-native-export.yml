@@ -141,7 +141,7 @@ jobs:
           python -u engines/velorn/mcp-e2e.py \
             --source "$ZX7_CAMERA_EDITOR" \
             --xvfb-binary /usr/bin/Xvfb \
-            --display 127.0.0.1:95 \
+            --display 127.0.0.1:97 \
             --camera-video "$RUNNER_TEMP/zx7-attested-camera/camera_take_01.webm" \
             --camera-sha256 52d9b05bec542094c5bada760bad18af2fdbec03374488db65ae0f45ef96184f
       - name: Diagnose editor startup without hiding an actual failure
