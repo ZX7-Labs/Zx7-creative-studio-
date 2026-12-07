@@ -1160,3 +1160,150 @@ class CrossDomainEmptySourceResearchFallbackTests(unittest.TestCase):
         self.assertTrue(result["fallback_used"])
         self.assertFalse(result["rights_verified"])
         self.assertFalse(result["import_authorized"])
+
+class ScholarlyFailoverTests(unittest.TestCase):
+    """Source-specific fetches stay isolated; only auto may try alternatives."""
+
+    def test_auto_uses_existing_crossref_without_extra_network_requests(self):
+        calls = []
+        def fetch(url):
+            calls.append(url)
+            self.assertEqual(urlsplit(url).hostname, "api.crossref.org")
+            return {"message": {"items": [{
+                "type": "journal-article", "DOI": "10.1234/attention",
+                "title": ["Attention and narrative"]}]}}
+        result = CreativeResearch(fetch).studies(query="attention", limit=2)
+        self.assertEqual(result["provider"], "crossref")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(result["results"]), 1)
+        self.assertEqual(result["provider_failures"], [])
+        self.assertFalse(result["fallback_used"])
+        self.assertFalse(result["results"][0]["study_results_verified"])
+
+    def test_default_falls_back_to_europe_pmc_after_crossref_failure(self):
+        hosts = []
+        def fetch(url):
+            host = urlsplit(url).hostname
+            hosts.append(host)
+            if host == "api.crossref.org":
+                raise CreativeResearchError("timeout with private query")
+            self.assertEqual(host, "www.ebi.ac.uk")
+            return {"resultList": {"result": [{
+                "id": "918273", "source": "MED", "title": "Perception",
+                "abstractText": "Unreviewed abstract"}]}}
+        result = CreativeResearch(fetch).studies(query="perception", limit=2)
+        self.assertEqual(hosts, ["api.crossref.org", "www.ebi.ac.uk"])
+        self.assertEqual(result["provider"], "europe_pmc")
+        self.assertEqual(result["provider_failures"], ["crossref"])
+        self.assertTrue(result["fallback_used"])
+        self.assertFalse(result["results"][0]["study_results_verified"])
+        self.assertFalse(result["results"][0]["peer_review_independently_verified"])
+        self.assertNotIn("private query", json.dumps(result))
+
+    def test_both_prior_sources_fail_then_us_pubmed_returns_only_metadata(self):
+        hosts, paths = [], []
+        def fetch(url):
+            parsed = urlsplit(url)
+            hosts.append(parsed.hostname)
+            paths.append(parsed.path)
+            if parsed.hostname in ("api.crossref.org", "www.ebi.ac.uk"):
+                raise CreativeResearchError("public provider unavailable")
+            self.assertEqual(parsed.hostname, "eutils.ncbi.nlm.nih.gov")
+            params = parse_qs(parsed.query)
+            self.assertEqual(params["db"], ["pubmed"])
+            self.assertEqual(params["retmode"], ["json"])
+            if parsed.path.endswith("/esearch.fcgi"):
+                self.assertEqual(params["retmax"], ["2"])
+                self.assertEqual(params["term"], ["aesthetic attention"])
+                return {"esearchresult": {"idlist": ["32165498"]}}
+            self.assertEqual(params["id"], ["32165498"])
+            self.assertEqual(parsed.path, "/entrez/eutils/esummary.fcgi")
+            return {"result": {"uids": ["32165498"], "32165498": {
+                "uid": "32165498", "title": "<b>Gaze</b> and perception",
+                "fulljournalname": "Journal of Attention",
+                "pubdate": "2025 Jan 10"}}}
+        result = CreativeResearch(fetch).studies(query="aesthetic attention", limit=2)
+        self.assertEqual(hosts, ["api.crossref.org", "www.ebi.ac.uk",
+                                 "eutils.ncbi.nlm.nih.gov", "eutils.ncbi.nlm.nih.gov"])
+        self.assertEqual(result["provider"], "pubmed")
+        self.assertEqual(result["provider_failures"], ["crossref", "europe_pmc"])
+        self.assertTrue(result["fallback_used"])
+        paper = result["results"][0]
+        self.assertEqual(paper["title"], "Gaze and perception")
+        self.assertEqual(paper["year"], 2025)
+        self.assertEqual(paper["source_page"], "https://pubmed.ncbi.nlm.nih.gov/32165498/")
+        self.assertFalse(paper["abstract_or_full_text_reviewed"])
+        self.assertFalse(paper["study_results_verified"])
+        self.assertFalse(paper["peer_review_independently_verified"])
+
+    def test_explicit_europe_provider_does_not_egress_to_any_other_source(self):
+        hosts = []
+        def fetch(url):
+            hosts.append(urlsplit(url).hostname)
+            raise CreativeResearchError("Europe PMC unavailable")
+        with self.assertRaises(CreativeResearchError):
+            CreativeResearch(fetch).studies(query="human perception",
+                                            provider="europe_pmc")
+        self.assertEqual(hosts, ["www.ebi.ac.uk"])
+
+    def test_pubmed_refuses_untrusted_ids_without_followup_or_offsite_fetch(self):
+        calls = []
+        def fetch(url):
+            calls.append(url)
+            return {"esearchresult": {"idlist": ["1,2", "../secret", True]}}
+        with self.assertRaises(CreativeResearchError):
+            CreativeResearch(fetch).studies(query="attention", provider="pubmed")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(urlsplit(calls[0]).hostname, "eutils.ncbi.nlm.nih.gov")
+
+    def test_pubmed_refuses_missing_or_inconsistent_summary_instead_of_faking_citations(self):
+        calls = []
+        def fetch(url):
+            calls.append(url)
+            if urlsplit(url).path.endswith("/esearch.fcgi"):
+                return {"esearchresult": {"idlist": ["32165498"]}}
+            return {"result": {"uids": ["32165498"], "32165498": {
+                "uid": "1234", "title": "Wrong identity"}}}
+        with self.assertRaises(CreativeResearchError):
+            CreativeResearch(fetch).studies(query="attention", provider="pubmed")
+        self.assertEqual(len(calls), 2)
+
+    def test_all_auto_sources_unavailable_fail_closed_with_bounded_exact_attempts(self):
+        calls = []
+        def fetch(url):
+            calls.append(urlsplit(url).hostname)
+            raise CreativeResearchError("provider down")
+        with self.assertRaisesRegex(CreativeResearchError, "scholarly"):
+            CreativeResearch(fetch).studies(query="attention")
+        self.assertEqual(calls, ["api.crossref.org", "www.ebi.ac.uk",
+                                 "eutils.ncbi.nlm.nih.gov"])
+
+    def test_explicit_pubmed_empty_search_does_not_make_summary_request(self):
+        calls = []
+        def fetch(url):
+            calls.append(url)
+            return {"esearchresult": {"idlist": []}}
+        result = CreativeResearch(fetch).studies(query="no articles", provider="pubmed")
+        self.assertEqual(result["results"], [])
+        self.assertEqual(len(calls), 1)
+
+    def test_ncbi_host_allows_only_exact_public_metadata_routes(self):
+        root = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
+        allowed = [root + "esearch.fcgi?db=pubmed&retmode=json&term=attention",
+                   root + "esummary.fcgi?db=pubmed&retmode=json&id=32165498"]
+        with patch("studio_next.creative_research._bounded_json_get", return_value={}) as read:
+            for url in allowed:
+                self.assertEqual(_public_api_json(url), {})
+            self.assertEqual([x.args[0] for x in read.call_args_list], allowed)
+            for attack in (
+                root + "efetch.fcgi?db=pubmed",
+                root.replace("https://", "http://") + "esearch.fcgi",
+                root.replace("eutils.ncbi.nlm.nih.gov", "eutils.ncbi.nlm.nih.gov.evil.test") + "esearch.fcgi",
+                root.replace("https://", "https://user@") + "esearch.fcgi",
+                root + "esearch.fcgi#private",
+                root.replace(".gov/", ".gov:443/") + "esearch.fcgi",
+            ):
+                with self.subTest(attack=attack), self.assertRaises(CreativeResearchError):
+                    _public_api_json(attack)
+            self.assertEqual(read.call_count, 2)
+
