@@ -12,6 +12,10 @@ from pathlib import Path
 
 VERSION = "4.5.16"
 EXPECTED_ARCHIVE = f"blender-{VERSION}-linux-x64.tar.xz"
+# Obtained from BOTH Blender Foundation download.blender.org published release
+# checksum and the independent IU13 published mirror on 7 Dec 2026.
+# Immutable build-time trust root: mirror agreement alone is insufficient.
+EXPECTED_SHA256 = "23432b064977908beb1ab4b7f32f024e7331105c875c187dce002aff84b10c11"
 _NAMES = ("primary", "router", "ocf", "dotsrc", "iu13")
 _FOUNDATION = ("primary", "router")
 _INDEPENDENT = ("ocf", "dotsrc", "iu13")
@@ -40,11 +44,12 @@ def _published_digest(data: bytes) -> str:
 
 
 def verified_archive_sha256(root: Path) -> str:
-    """Official checksum or two matching, distinct Blender-listed mirrors.
+    """Verify every found source against the immutable Blender release digest.
 
-    A conflicting successful receipt from *any* allowed source poisons the
-    candidate, even when another seems authoritative. One external mirror
-    alone cannot bootstrap trust after both Foundation endpoints fail.
+    A Foundation source or one named independent mirror is enough when
+    exactly the original 64-byte archive SHA is already pinned in source.
+    Even two matching but untrusted mirrors cannot replace the fixed digest.
+    Any conflicting source poisons the candidate rather than being ignored.
     """
     directory = Path(root)
     if not directory.is_dir() or directory.is_symlink():
@@ -62,11 +67,9 @@ def verified_archive_sha256(root: Path) -> str:
         raise BlenderArchiveIntegrityError("No approved Blender release checksums")
     if len(set(sources.values())) != 1:
         raise BlenderArchiveIntegrityError("Independent Blender release digests disagree")
-    if not any(name in sources for name in _FOUNDATION):
-        if sum(name in sources for name in _INDEPENDENT) < 2:
-            raise BlenderArchiveIntegrityError(
-                "At least two distinct Blender-listed mirrors are required")
-    return next(iter(sources.values()))
+    if next(iter(sources.values())) != EXPECTED_SHA256:
+        raise BlenderArchiveIntegrityError("Blender release digest differs from audited source pin")
+    return EXPECTED_SHA256
 
 
 def main() -> int:
