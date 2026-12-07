@@ -101,6 +101,9 @@ class RendererAndDebouncedSnapshot:
         if name == "get_timeline":
             return result({
                 "id":"timeline-A",
+                # The pinned renderer includes exact counts even when its
+                # concurrently published snapshot is stale versus the GUI.
+                "trackCount":1, "clipCount":1,
                 "tracks":[{"id":"track-A"}],
                 "clips":[{"id":"clip-A"}],
                 "clipLimitApplied":False,
