@@ -9,7 +9,8 @@ from studio_next.test_native_creative_control import ScriptedModel, decision
 
 
 class SourceClipFeedbackTests(unittest.IsolatedAsyncioTestCase):
-    async def run_scenario(self, *, second_clip_list=None, alternate_project=False):
+    async def run_scenario(self, *, second_clip_list=None, alternate_project=False,
+                           count_offset_after=0):
         original = [
             {"id": "video-original", "type": "video", "assetId": "original-footage",
              "trackId": "video1", "startTime": 0, "duration": 6},
@@ -57,12 +58,19 @@ class SourceClipFeedbackTests(unittest.IsolatedAsyncioTestCase):
                            "currentTimeline": {"id": "timeline1", "clipCount": 2}}
                 elif name == "get_timeline":
                     timeline_reads += 1
+                    clips = (original if writes == 0 else
+                             original[:1] if second_clip_list == "TRUNCATED"
+                             else second_clip_list)
                     doc = {"id": "timeline1",
                            "clipLimitApplied": (second_clip_list == "TRUNCATED" and writes > 0),
+                           # Pinned native get_timeline includes exact complete
+                           # array counts. Stale count-less fixtures masked
+                           # source-change evidence after strict source binding.
+                           "trackCount": 2,
+                           "clipCount": len(clips) + (count_offset_after if writes else 0),
                            "tracks": [{"id": "video1", "type": "video"},
                                       {"id": "audio1", "type": "audio"}],
-                           "clips": (original if writes == 0 else
-                                     original[:1] if second_clip_list == "TRUNCATED" else second_clip_list)}
+                           "clips": clips}
                 elif name == "add_text_clip":
                     writes += 1
                     doc = {"success": True, "result": {"previewOnly": False, "clipId": "title-now"}}
@@ -149,6 +157,15 @@ class SourceClipFeedbackTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(change["removed_source_video_clip_ids"], [])
         self.assertEqual(change["removed_source_audio_clip_ids"], ["voice-original"])
         self.assertEqual(change["source_audio_clips_after"], 0)
+
+    async def test_contradictory_native_clip_count_never_mints_source_loss(self):
+        # A contradictory native count is UNKNOWN, never proof that original
+        # picture or sound disappeared after an edit.
+        _, model, _, writes, reads = await self.run_scenario(count_offset_after=1)
+        self.assertEqual(writes, 1)
+        self.assertEqual(reads, 2)
+        self.assertIsNone(
+            model.observed[3]["native_source_clip_change_after_observation"])
 
     async def test_truncated_timeline_never_mints_false_source_loss(self):
         _, model, _, writes, reads = await self.run_scenario(second_clip_list="TRUNCATED")
