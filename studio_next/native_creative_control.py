@@ -2671,6 +2671,30 @@ class NativeCreativeControl:
                 if post_write_project_read_available:
                     self._host_frontier_tools = ["get_project"] + [
                         tool for tool in self._host_frontier_tools if tool != "get_project"]
+                # Real NVIDIA G1 #47781984888 independently verified and
+                # inspected the first picture+sound export, then used 25 empty
+                # tool searches instead of making a new creative edit. Once
+                # trusted CURRENT receipts bind verified video, timed frame
+                # observation and complete numeric audio observation to the
+                # SAME export SHA, make the host's already-declared actual
+                # content-edit roles selectable as a SMALL set of possibilities.
+                # This is state-aware progressive disclosure, NOT a recipe:
+                # no model action is chosen, no native call is issued, no
+                # artistic values are selected and no permissions are added.
+                # Revoked/uncertain media receipts or a fresh native write
+                # clear these current sets automatically; final readiness
+                # still requires independent revised-export review.
+                current_observed_av = export_evidence["current_verified"].intersection(
+                    export_evidence["current_timed_frames"],
+                    export_evidence["current_full_audio"])
+                if (self.catalog_mode == "indexed" and self._requires_av_review
+                        and current_observed_av and not delivery_ready):
+                    revision_options = [
+                        name for name in sorted(self.host_content_revision_tools)
+                        if (name in self.tools and self.host_tool_access.get(name) == "write"
+                            and not self._host_write_already_acknowledged(name))]
+                    self._host_frontier_tools = list(dict.fromkeys([
+                        *self._host_frontier_tools, *revision_options]))
                 # A full host read/recovery frontier cannot hide every
                 # tool the model independently found. Limit the *offered*
                 # contracts to eight without changing actual host grants.
