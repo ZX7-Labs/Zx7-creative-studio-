@@ -8055,6 +8055,37 @@ class ExactBatchNativeToolModelTests(unittest.IsolatedAsyncioTestCase):
     then invokes them directly. The host must not compose or author edits.
     """
 
+    async def test_invalid_batch_does_not_abort_session_or_install_partial_tool(self):
+        # An untrusted model may copy a nonexistent or previously revoked ID.
+        # Entire batches must fail without rights escalation or editor calls;
+        # the next independent model query may recover with source-trusted IDs.
+        session = FakeSession()
+        grants = {t.name: ("write" if t.name == "update_text_clip" else "read")
+                  for t in session.tools}
+        model = ScriptedModel([
+            decision("search", query="ids:native/get_timeline,native/imaginary_write", limit=2),
+            decision("search", query="ids:native/get_timeline,native/update_text_clip", limit=2),
+            decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+            decision("finish", summary="Kept the underlying host grants intact"),
+        ])
+        model.requires_native_function_contracts = True
+        result = await NativeCreativeControl(
+            session, model, max_turns=4, catalog_mode="indexed",
+            host_tool_access=grants).run("Find authorized native tools")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        self.assertEqual(session.calls, [("get_timeline", {"includeClips": True})])
+        rejected = model.observed[1]["last_capability_search_result"]
+        self.assertTrue(rejected["invalid_exact_batch_query"])
+        self.assertEqual(rejected["matches"], [])
+        self.assertNotIn("imaginary_write", json.dumps(rejected))
+        self.assertEqual(set(model.observed[2]["selectable_native_tools"]),
+                         {"get_timeline", "update_text_clip"})
+        self.assertEqual(len([e for e in result["events"]
+                              if e["kind"] == "capability_searched"]), 2)
+        self.assertFalse(any(e.get("tool") == "imaginary_write"
+                             for e in result["events"]))
+
+
     async def test_model_selected_batch_retrieval_exposes_multiple_real_tools(self):
         session = FakeSession()
         model = ScriptedModel([
