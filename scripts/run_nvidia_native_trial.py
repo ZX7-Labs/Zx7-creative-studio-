@@ -828,7 +828,50 @@ def restore_qualified_trial_project(workspace, bundle, expected_sha):
                 raise ValueError("Synthetic source bytes or the native asset copy changed")
             assets[staged] = assets[stored] = data
 
-    for path, data in {**assets, project: project_bytes,
+        # The archived first picture+sound cut is physical evidence, not a
+        # model-observed revision or a fresh export receipt. Previously only
+        # project/source bytes survived resume, silently discarding this actual
+        # independently verified movie and forcing the model to recreate it.
+        # Restore a closed, path-bound, SHA-attested historical output for
+        # NEW model-selected review. Never restore the old decision journal.
+        historical = evidence.get("decoded_real_exports", [])
+        if type(historical) is not list or len(historical) > 4:
+            raise ValueError("historical export evidence exceeds bounded resume scope")
+        historical_exports = {}
+        aggregate_bytes = 0
+        for record in historical:
+            if (type(record) is not dict or
+                    type(record.get("path")) is not str or
+                    type(record.get("sha256")) is not str or
+                    re.fullmatch(r"[a-f0-9]{64}", record["sha256"]) is None or
+                    type(record.get("bytes")) is not int or
+                    not 0 < record["bytes"] <= 16 * 1024 * 1024 or
+                    record.get("synthetic_trial_delivery_profile_compliant") is not True or
+                    record.get("decoded_audio_audible") is not True):
+                raise ValueError("historical export lacks independently verified A/V evidence")
+            candidate = Path(record["path"])
+            if (candidate.parent != workspace / "outputs" or
+                    re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\.mp4",
+                                 candidate.name) is None):
+                raise ValueError("historical export must stay in the isolated output directory")
+            relative = PurePosixPath("outputs", candidate.name)
+            if relative in historical_exports:
+                raise ValueError("historical export has ambiguous repeated destination")
+            aggregate_bytes += record["bytes"]
+            if aggregate_bytes > 24 * 1024 * 1024:
+                raise ValueError("historical export combined size exceeds resume budget")
+            try:
+                data = read(str(relative), 16 * 1024 * 1024)
+            except KeyError:
+                raise ValueError("historical export promised bytes absent from archive") from None
+            if (len(data) != record["bytes"] or
+                    hashlib.sha256(data).hexdigest() != record["sha256"]):
+                raise ValueError("historical export SHA or byte length differs from evidence")
+            historical_exports[relative] = (data, record["sha256"])
+
+    for path, data in {**assets,
+                       **{name: item[0] for name, item in historical_exports.items()},
+                       project: project_bytes,
                        PurePosixPath("source-ledger.json"): ledger_bytes}.items():
         target = workspace / path
         target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -836,6 +879,24 @@ def restore_qualified_trial_project(workspace, bundle, expected_sha):
     check = verify_saved_native_trial(workspace, require_audio=True)
     if check["native_project_sha256"] != evidence["native_project_sha256"]:
         raise ValueError("Restored native project did not meet source-custody preflight")
+    for relative, (_, expected_digest) in historical_exports.items():
+        # A matching ZIP checksum alone is not a decoder or an audio proof.
+        # Perform independent physical verification on the *restored* bytes.
+        # A historical file cannot fill the new session's reviewed-pair
+        # requirement: no journal, creative edit or model observation is replayed.
+        exported = workspace / relative
+        try:
+            decoded = decode_trial_export(exported, expected_sha256=expected_digest)
+            if not trial_delivery_profile_compliant(decoded):
+                raise ValueError("historical export picture profile invalid")
+            sound = decode_trial_audio(
+                exported, expected_video_seconds=len(decoded.presentation) / _TRIAL_FPS)
+            if not sound.audible:
+                raise ValueError("historical export is silent")
+        except (ValueError, OSError, subprocess.CalledProcessError,
+                subprocess.TimeoutExpired):
+            exported.unlink(missing_ok=True)
+            raise ValueError("historical export failed physical A/V decode") from None
     return workspace / project.parent
 
 
