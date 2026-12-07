@@ -3287,8 +3287,26 @@ class NativeCreativeControl:
                     # with other searches. An adjacent-only check missed them.
                     repetitions = self._search_streak_counts.get(signature, 0)
                     self._search_streak_counts[signature] = repetitions + 1
-                    self._last_search_result = self._capabilities.search(
-                        args["query"], limit=args.get("limit", 6))
+                    from .capability_fabric import CapabilityContractError
+                    try:
+                        self._last_search_result = self._capabilities.search(
+                            args["query"], limit=args.get("limit", 6))
+                    except CapabilityContractError:
+                        # A mistaken/hallucinated exact batch must not crash
+                        # a 48-turn creative session or authorize a valid
+                        # partial prefix. This is bounded metadata rejection,
+                        # NOT native dispatch, an inferred alternate tool,
+                        # or a permission to execute unsearched capabilities.
+                        # Do not echo attempted names or arbitrary query text.
+                        self._last_search_result = {
+                            "revision": self._capabilities.revision,
+                            "matches": [], "has_more": False,
+                            "requires_refinement": True,
+                            "candidates_examined": 0,
+                            "invalid_exact_batch_query": True,
+                            "use_only_current_host_granted_operation_ids": True,
+                            "no_native_dispatch": True,
+                        }
                     # A genuine Super VL run repeated an identical query
                     # with zero catalog candidates across native reads/edits.
                     # The ordinary metadata streak deliberately resets after
