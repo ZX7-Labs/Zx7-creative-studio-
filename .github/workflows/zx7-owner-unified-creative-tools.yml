@@ -144,15 +144,20 @@ jobs:
             return 1
           }
           if ! fetch_checksum primary "$primary" && ! fetch_checksum router "$fallback"; then
-            # The Foundation's own CDN was unavailable (403/timeout in the
-            # observed physical job). Never trust one third-party checksum:
-            # require matching exact pinned-file digests from at least TWO
-            # separate published mirrors. Any disagreement fails closed.
+            # Observed Foundation CDN 403 and mirror redirect timeout.
+            # The exact official 4.5.16 Linux SHA-256 is independently
+            # SOURCE-PINNED in scripts/blender_archive_integrity.py.
+            # One listed mirror can supply its checksum; accepting actual
+            # bytes still requires matching that immutable source pin.
             for mirror in ocf dotsrc iu13; do
-              fetch_checksum "$mirror" "${!mirror}" || :
+              if fetch_checksum "$mirror" "${!mirror}"; then
+                break
+              fi
             done
           fi
           checksum=$(python -m scripts.blender_archive_integrity "$checks")
+          # Never accept a new upstream digest silently; source-pinned SHA
+          # and SHA-256 of the downloaded 360 MiB archive must BOTH match.
           [[ "$checksum" =~ ^[0-9a-fA-F]{64}$ ]]
           archive="$temp/$filename"
           verified=false
