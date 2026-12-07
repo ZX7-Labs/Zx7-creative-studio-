@@ -1039,3 +1039,65 @@ class NativeMixAndTransitionSourceDriftTests(unittest.TestCase):
                     export_inputs={"range": "custom",
                                    "startSeconds": 0, "endSeconds": 6})
                 self.assertEqual(result["status"], "unconfirmed")
+
+
+class UntrustedNativeRevisionReceiptSafetyTests(unittest.TestCase):
+    """Untrusted source/clock receipts must fail closed, never crash G1."""
+
+    @staticmethod
+    def classify(before_text, after_text, *, export=None):
+        return source_bound_visual_revision_export_state(
+            [before_text], [after_text], active_timeline_id="source-native",
+            export_inputs=export or {
+                "range": "custom", "startSeconds": 0, "endSeconds": 6})
+
+    @staticmethod
+    def case():
+        before = native_timeline()
+        after = json.loads(json.dumps(before))
+        after["clips"].append({
+            "id": "late-model-title", "trackId": "picture",
+            "type": "text", "startTime": 6, "duration": 2,
+            "enabled": True})
+        return before, after
+
+    def test_enormous_native_master_gain_is_unconfirmed_not_overflow(self):
+        for side in ("before", "after"):
+            with self.subTest(side=side):
+                before, after = self.case()
+                (before if side == "before" else after)["masterAudio"] = {
+                    "volume": 10 ** 310, "inserts": []}
+                result = self.classify(json.dumps(before), json.dumps(after))
+                self.assertEqual(result["status"], "unconfirmed")
+
+    def test_enormous_native_visual_time_is_unconfirmed_not_overflow(self):
+        for field in ("startTime", "duration"):
+            with self.subTest(field=field):
+                before, after = self.case()
+                after["clips"][-1][field] = 10 ** 310
+                result = self.classify(json.dumps(before), json.dumps(after))
+                self.assertEqual(result["status"], "unconfirmed")
+
+    def test_enormous_selected_export_clock_is_unconfirmed_not_overflow(self):
+        before, after = self.case()
+        for export in (
+            {"range": "custom", "startSeconds": 10 ** 310, "endSeconds": 10 ** 311},
+            {"range": "custom", "startSeconds": 0, "endSeconds": 10 ** 310},
+        ):
+            with self.subTest(export=export):
+                result = self.classify(
+                    json.dumps(before), json.dumps(after), export=export)
+                self.assertEqual(result["status"], "unconfirmed")
+
+    def test_malformed_utf8_surrogate_receipt_is_unconfirmed_not_unicode_crash(self):
+        before, after = self.case()
+        for side in ("before", "after"):
+            with self.subTest(side=side):
+                original = json.dumps(before)
+                revised = json.dumps(after)
+                if side == "before":
+                    original += "\\ud800".encode("ascii").decode("unicode_escape")
+                else:
+                    revised += "\\ud800".encode("ascii").decode("unicode_escape")
+                result = self.classify(original, revised)
+                self.assertEqual(result["status"], "unconfirmed")
