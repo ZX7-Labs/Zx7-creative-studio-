@@ -1,5 +1,8 @@
 # ZX7 — active engineering risk register
 
+**7 December historic A/V continuity:** [#440](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/440) retains real selected-clip coedit; [#441](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/441) bounds native clip-style bulk writes. [#442](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/442) restores independently decoded original first MP4 from exact synthetic ZIP, [#443](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/443) exposes only its verified SHA/path for *optional independent* next model observation. RISK STILL OPEN: no genuinely model-selected, semantic A/V reviewed second cut; historical source/manifest cannot imply current-session evidence or artistic approval. Separate one-use inference consent remains absent; A–L 0/12.
+
+
 **7 December G1 source-integrity boundary:** [#438](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/438) fixes count/CI fixture drift; [#439](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/439) rejects incomplete original-video overlap inventories. Exact-source/physical tests passed, but genuine model-reviewed second cut, human co-edit and professional A–L remain OPEN.
 
 **7 December cross-domain:** PRs #434–#436 integrated tested public creative-asset metadata research → native editable 2D source/render → model-visible exact pixel observation through one indexed Brain session. Requires genuine art-directed model decisions, semantic picture/audio and human co-edit across all A–L domains; scope not video-only. No media/license authority automatically granted. Professional acceptance 0/12; no public release.

@@ -1,5 +1,14 @@
 # ZX7 evidence — retrieval index
 
+## 7 December — genuine archived first A/V film recoverable and visible to independent Brain
+
+[PR #440](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/440) 16/16 exact PR-head checks: pinned native get_timeline's selectedClipIds/count enable safe human-selected style editing after model makes a choice; stale/duplicate/partial inventory and native revision fences remain protected. [PR #441](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/441) 16/16 exact-head checks: 101 model-selected clip-style targets previously dispatched past pinned editor default limit 100 ([RED 47761583322](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47761583322)); no-dispatch feedback now allows an independent model choice of explicit limit (up to 1000), not a host-chosen bulk edit.
+
+[PR #442](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/442) [source RED 47763400105](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47763400105) showed real source-bounded resume dropped its archived MP4. At GREEN exact-head, 14 executed checks SUCCESS; 2 hosted-neural SKIPPED. Saved project and original video/audio source hashes, historical output SHA/byte count and isolated path verified; restored MP4 independently decoded for picture profile and audible PCM. Local actual genuine synthetic ZIP SHA `4f7395bf6ce65a01a7a1ffc889f58f66276f7144f716b281c8afd894e2edbf99`, project SHA `41913925b0c5bab10997fa6466b8af13a50214f9eab35f573b31852a1bef97a7`, first MP4 `fe0eaf543c1d558412ed7bb51c8a7fa11268b0d08b5ebf3372600fbccb540d78`, 144 H264 640x360 frames plus AAC and full decoder success.
+
+[PR #443](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/443) exact-head 13 executed SUCCESS, hosted-neural SKIPPED. New typed restoration result returns only physically verified old first-cut path/SHA to resumed Brain brief; explicitly **not** a new render, current observation, semantic listening, new edit or second cut. Test-only prior run cancelled: do not fabricate RED. Both canonical G1 integrations at [8bcd8c2](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/8bcd8c22ec8eba4ec087a8d73d661c92aff5067b), still draft. No paid inference, no private media egress, no professional A–L acceptance (0/12), no main merge.
+
+
 ## 7 December — two G1 source/count fixes integrated, not creative acceptance
 
 [#438](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/438): current source/installed CI failures were 4 missing native-count fixture observations in full MLT/installed tests and 2 missing-Pillow cross-domain tests per Python 3.11–3.13 G1 job. Updated pinned source-feedback fixtures, added contradictory-count refusal, used declared graphics/decode dependencies. 7/7 PR exact-head checks SUCCESS; integrated canonical [e17c579](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/e17c579ee4950acf363384989cad66f6a5630684).
