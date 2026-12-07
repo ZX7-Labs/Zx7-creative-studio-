@@ -34,12 +34,13 @@ _TOOL_DEFINITIONS = (
       "required": ["query", "media"], "additionalProperties": False}),
     ("research_studies",
      "Research scholarly metadata about storytelling, pacing, visual perception "
-     "or audience behavior, including bounded Europe PMC abstract excerpts when selected. "
-     "Records are leads, NOT accepted scientific claims.",
+     "or audience behavior. Auto falls back across Crossref, Europe PMC, NIH PubMed. "
+     "Exact source selection forbids fallback. Records are leads, never proven effects.",
      {"type": "object", "properties": {
          "query": {"type": "string", "minLength": 1, "maxLength": 240},
          "provider": {"type": "string", "enum": list(STUDY_RESEARCH_PROVIDERS),
-                      "description": "Crossref by default; Europe PMC for unreviewed abstracts."},
+                      "description": "Auto uses Crossref, Europe PMC, NIH PubMed; exact selection "
+                                   "never switches source. No peer review is inferred."},
          "limit": {"type": "integer", "minimum": 1, "maximum": 12}},
       "required": ["query"], "additionalProperties": False}),
 )
