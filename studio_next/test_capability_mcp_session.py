@@ -442,3 +442,125 @@ class CrossDomainCreativeResearchAndNativeToolTests(unittest.IsolatedAsyncioTest
             self.assertEqual(visible["results"][0]["rights_status"],
                              "candidate_unverified")
             self.assertFalse(visible["import_authorized"])
+
+
+class IndexedCrossDomainBrainWorkflowTests(unittest.IsolatedAsyncioTestCase):
+    """Large A–L native BODY catalog with one indexed model-driven workflow."""
+
+    async def test_model_discovers_3d_research_then_physically_authors_2d_graph(self):
+        import json
+        import shutil
+        import io
+        from studio_next.body_capability_adapter import InstalledBodyAdapter
+        from studio_next.creative_research import CreativeResearch
+        from studio_next.creative_research_mcp import CreativeResearchMcpSession
+        from studio_next.test_body_visual_document import graph
+        from PIL import Image
+
+        if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+            self.skipTest("Physical cross-domain graphic needs FFmpeg/FFprobe")
+        called = []
+
+        def public_metadata(url):
+            called.append(url)
+            return {"results": [{"slug": "open_material_bark_01"}]}
+
+        with tempfile.TemporaryDirectory() as td:
+            public = CreativeResearchMcpSession(
+                allow_public_research=True,
+                research_client=CreativeResearch(public_metadata), max_calls=1)
+            installed = InstalledBodyAdapter(
+                Path(td), allowed_access=("read", "write"))
+            grants = {**public.grants, **installed.trusted_grants()}
+            budget = CapabilitySessionBudget(
+                max_calls=4, max_writes=2,
+                per_source={"research": 1, "zx7": 3})
+            gateway = CapabilityGateway({
+                "research": (public, public.grants),
+                "zx7": (installed, installed.trusted_grants()),
+            }, session_budget=budget)
+            await gateway.refresh()
+            session = CombinedCapabilityMcpSession(gateway, "research", "zx7")
+            project = "creative-graphs/source.json"
+            # The model's later picture READ uses the real native render
+            # receipt SHA, not an invented media link or model-supplied proof.
+            class SourceBoundPictureChoosingModel(ScriptedModel):
+                requires_indexed_native_function_contracts = True
+
+                def decide(self, context):
+                    if len(self.observed) == 7:
+                        self.observed.append(context)
+                        receipt = json.loads(context["last_native_result_texts"][0])
+                        return decision("invoke", tool="body.observe_picture",
+                                        inputs={"source": "proof.png",
+                                                "source_sha256": receipt["sha256"]})
+                    return super().decide(context)
+
+                def decide_with_images(self, context, images):
+                    self.images_observed.append((context, images))
+                    return decision("finish", summary=(
+                        "Picture bytes reached model fixture; meaning unverified"))
+
+            model = SourceBoundPictureChoosingModel([
+                decision("search", query="research_assets", limit=1),
+                decision("invoke", tool="research_assets", inputs={
+                    "query": "wood sculpture texture", "media": "texture",
+                    "provider": "poly_haven", "limit": 1}),
+                decision("search", query="body.visual_author", limit=1),
+                decision("invoke", tool="body.visual_author",
+                         inputs={"document": graph(), "out": project}),
+                decision("search", query="body.visual_graph", limit=1),
+                decision("invoke", tool="body.visual_graph",
+                         inputs={"plan": project, "out": "proof.png"}),
+                decision("search", query="body.observe_picture", limit=1),
+            ])
+            result = await NativeCreativeControl(
+                session, model, max_turns=9, catalog_mode="indexed",
+                host_tool_access=grants,
+                required_evidence=("native_write_acknowledged",)).run(
+                    "Research source artwork and author an editable native 2D graphic")
+            self.assertEqual(result["status"], "model_finished_unverified")
+            self.assertEqual(len(called), 1)
+            self.assertTrue(called[0].startswith("https://api.polyhaven.com/search?"))
+            self.assertEqual(gateway.host_budget_evidence()["reserved_calls"], 4)
+            self.assertEqual(gateway.host_budget_evidence()["reserved_writes"], 2)
+            self.assertEqual(json.loads((Path(td) / project).read_text()), graph())
+            with Image.open(Path(td) / "proof.png") as final:
+                final.load()
+                self.assertEqual(final.size, (32, 24))
+            self.assertEqual(
+                [event["tool"] for event in result["events"]
+                 if event.get("host_application_write_acknowledged") is True],
+                ["body.visual_author", "body.visual_graph"])
+            self.assertEqual(sum(e["kind"] == "capability_searched"
+                                 for e in result["events"]), 4)
+            self.assertEqual(model.observed[0]["actual_granted_native_tools"], [])
+            for before, tool in ((1, "research_assets"),
+                                 (3, "body.visual_author"),
+                                 (5, "body.visual_graph"),
+                                 (7, "body.observe_picture")):
+                self.assertIn(tool, model.observed[before]["selectable_native_tools"])
+                self.assertIn(tool,
+                    {spec["name"] for spec in
+                     model.observed[before]["host_native_tool_contracts"]})
+            self.assertEqual(len(model.images_observed), 1)
+            picture_context, pictures = model.images_observed[0]
+            self.assertEqual(picture_context["native_picture_origin"],
+                             "body_source_picture_not_verified_video_export")
+            self.assertEqual(len(pictures), 1)
+            self.assertEqual(pictures[0][0], "image/png")
+            with Image.open(io.BytesIO(pictures[0][1])) as seen, Image.open(
+                    Path(td) / "proof.png") as original:
+                self.assertEqual(seen.convert("RGBA").tobytes(),
+                                 original.convert("RGBA").tobytes())
+            self.assertTrue(any(e.get("body_picture_source_sha256")
+                                for e in result["events"]))
+            self.assertFalse(any(e.get("observed_export_sha256")
+                                 for e in result["events"]))
+            receipt = json.loads(model.observed[2]["last_native_result_texts"][0])
+            self.assertEqual(receipt["provider"], "poly_haven")
+            self.assertFalse(receipt["import_authorized"])
+            self.assertFalse(receipt["rights_verified"])
+            self.assertEqual(receipt["results"][0]["rights_status"],
+                             "candidate_unverified")
+            self.assertFalse(result["native_editing_capability_complete"])
