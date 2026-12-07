@@ -1012,3 +1012,30 @@ class NativeMixAndTransitionSourceDriftTests(unittest.TestCase):
             with self.subTest(change=modification.__name__):
                 self.assertEqual(self.evaluate(edit=modification)["status"],
                                  "unconfirmed")
+
+    def test_inconsistent_transition_count_and_details_cannot_certify_an_invisible_edit(self):
+        # Pinned Velorn snapshot derives transitionCount from transitions.length.
+        # The exact same contradictory receipt before/after is still untrusted.
+        for count, transitions in (
+                (1, []),
+                (0, [{"id": "transition-1", "type": "dissolve"}])):
+            with self.subTest(transition_count=count, entries=len(transitions)):
+                before = native_timeline()
+                before.update({
+                    "width": 640, "height": 360, "fps": 24,
+                    "masterAudio": {"volume": 100, "inserts": []},
+                    "transitionCount": count,
+                    "transitions": transitions,
+                })
+                after = json.loads(json.dumps(before))
+                after["clips"].append({
+                    "id": "late-model-title", "trackId": "picture",
+                    "type": "text", "startTime": 6, "duration": 2,
+                    "enabled": True,
+                })
+                result = source_bound_visual_revision_export_state(
+                    [json.dumps(before)], [json.dumps(after)],
+                    active_timeline_id="source-native",
+                    export_inputs={"range": "custom",
+                                   "startSeconds": 0, "endSeconds": 6})
+                self.assertEqual(result["status"], "unconfirmed")
