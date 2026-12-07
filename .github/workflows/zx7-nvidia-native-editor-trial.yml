@@ -10,6 +10,8 @@ on:
       - "scripts/nvidia_av_trial_request.py"
       - "scripts/test_nvidia_av_trial_request.py"
       - "scripts/run_nvidia_native_trial.py"
+      - "scripts/offline_nvidia_full_matrix.py"
+      - "scripts/test_offline_nvidia_full_matrix.py"
       - "studio_next/native_*.py"
       - "studio_next/test_native_*.py"
       - "studio_next/body_editor_*.py"
@@ -53,6 +55,8 @@ on:
       - "scripts/nvidia_av_trial_request.py"
       - "scripts/test_nvidia_av_trial_request.py"
       - "scripts/run_nvidia_native_trial.py"
+      - "scripts/offline_nvidia_full_matrix.py"
+      - "scripts/test_offline_nvidia_full_matrix.py"
       - "scripts/nvidia_native_trial_request.py"
       - "scripts/test_run_nvidia_native_trial.py"
       - "studio_next/nvidia_model.py"
@@ -95,7 +99,8 @@ jobs:
             scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_integrated_trial_uses_exact_cumulative_native_source_not_bare_upstream \
             scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_bounded_history_exposes_revoked_audiovisual_pair_without_reaccepting_it \
             scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_hosted_model_run_requires_broad_offline_native_av_gates_before_secret \
-            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_full_native_av_preflight_is_executed_offline_on_pr_before_any_cloud_trial
+            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_full_native_av_preflight_is_executed_offline_on_pr_before_any_cloud_trial \
+            scripts.test_offline_nvidia_full_matrix
 
   offline-native-av-preflight:
     # An actionable PRE-approval gate: exact same deterministic suites as
@@ -175,6 +180,23 @@ jobs:
             trial_workspace="$RUNNER_TEMP/zx7-omni-native-trial"
           fi
           echo "ZX7_TRIAL_WORKSPACE=$trial_workspace" >> "$GITHUB_ENV"
+      - name: Require entire exact-source offline G1 matrix before hosted inference and secrets
+        # This is a GitHub CI read, NOT a provider/model request. Even an
+        # approved new request cannot run when any one of the 30 independent
+        # offline, installed or original-source workflows is missing/pending.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          # Never dispatch from an obsolete snapshot when G1 has advanced.
+          current_tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/workstream/g1-existing-owner-project-av-snapshot-20261115" --jq '.object.sha')
+          test "$current_tip" = "$GITHUB_SHA"
+          # The live dispatch cannot certify itself; only exact-SHA
+          # pull_request offline workflows are admissible evidence.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?event=pull_request&head_sha=$GITHUB_SHA&per_page=100" > "$RUNNER_TEMP/zx7-full-offline-g1-matrix.json"
+          python -m scripts.offline_nvidia_full_matrix \
+            "$RUNNER_TEMP/zx7-full-offline-g1-matrix.json" --head-sha "$GITHUB_SHA"
       - name: Fetch only the exact reviewed synthetic resume artifact
         if: inputs.trial_profile == 'resume_first_export' || inputs.trial_profile == 'resume_revision'
         shell: bash
