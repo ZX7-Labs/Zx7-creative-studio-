@@ -1,5 +1,7 @@
 # ZX7 — active engineering risk register
 
+**7 December — new evidence:** #431 model-discovered native tool visibility and #432 strict source-count-bound audio clip IDs are merged into G1 after scoped source/installed CI. Neither proves the actual Brain can creatively revise a second saved film, semantic listening or A–L acceptance. Genuine 2 Dec failure artifact expires on GitHub 9 Dec 20:03 UTC (sha256 `4f7395bf6ce65a01a7a1ffc889f58f66276f7144f716b281c8afd894e2edbf99`); a conversation backup exists but is NOT automatically reusable by a hosted CI runner. No new one-use cloud request, rights expansion or public release.
+
 **7 December 2026 scoped risk update:** #426–#429 source/installed tests support safer native source audio, transitions, count/identity, overflow and malformed Unicode handling. These guards do NOT close R01 model autonomy, R03 model-tool competence, R04 genuine semantic listening, R09 human co-edit or R06 rights/security/release. No accepted professional A–L domains, no main release, no new hosted inference.
 
 **27 November:** exact recoverability verified, semantic reconciliation open; branch deletion remains blocked. Noncritical historical review is not a prerequisite to measured product-critical work on verified baseline. See [assessment](EVIDENCE/2026-11-27-ENGINEERING-STRATEGY-ASSESSMENT.md) and [STATE](STATE.md); prior CI failures remain historical evidence.
