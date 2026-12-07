@@ -27,6 +27,16 @@ class OriginalCameraInstalledSourceTests(unittest.TestCase):
         self.assertIn("ORIGINAL_CAMERA_SOURCE_CUSTODY", source)
         self.assertIn("--camera-sha256", source)
 
+    def test_gui_keyboard_proof_requires_a_real_installed_xdotool(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        install = source.split(
+            "sudo apt-get install -y --no-install-recommends", 1)[1].split(
+            "python -m pip install", 1)[0]
+        self.assertIn("xdotool", install)
+        self.assertIn("command -v xdotool >/dev/null", source)
+        self.assertIn("inject_gui_keyboard", (
+            ROOT / "engines/velorn/mcp-e2e.py").read_text(encoding="utf-8"))
+
     def test_source_guard_runs_before_network_camera_and_physical_proof(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("  source-provenance:", source)
