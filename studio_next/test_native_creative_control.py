@@ -7724,7 +7724,8 @@ class ModelObservedAudioClipGrammarTests(unittest.IsolatedAsyncioTestCase):
 
     @staticmethod
     def session(*, complete=True, project_switch=False, clips=2,
-                linked_video=False, image_clip=False):
+                linked_video=False, image_clip=False,
+                reported_clip_count=None, reported_track_count=None):
         session = FakeSession()
         session.tools = [
             SimpleNamespace(name="get_project", description="Actual native project",
@@ -7758,6 +7759,10 @@ class ModelObservedAudioClipGrammarTests(unittest.IsolatedAsyncioTestCase):
             elif name == "get_timeline":
                 value = {
                     "id": "film", "clipLimitApplied": not complete,
+                    "trackCount": (2 if reported_track_count is None
+                                   else reported_track_count),
+                    "clipCount": (clips if reported_clip_count is None
+                                  else reported_clip_count),
                     "tracks": [{"id": "picture", "type": "video"},
                                {"id": "sound", "type": "audio"}],
                     "clips": [
@@ -8021,3 +8026,80 @@ class SaturatedHostFrontierModelExecutionTests(unittest.IsolatedAsyncioTestCase)
                        model.observed[1]["host_native_tool_contracts"]])
         self.assertEqual(session.calls, [("add_text_clip", {})])
         self.assertEqual(result["status"], "model_finished_unverified")
+
+
+class ModelObservedNativeSourceInventoryCountTests(unittest.TestCase):
+    """Model tool IDs require a full, internally coherent pinned native read."""
+
+    @staticmethod
+    def sample():
+        return {
+            "id": "film", "clipLimitApplied": False,
+            "trackCount": 2, "clipCount": 2,
+            "tracks": [{"id": "picture", "type": "video"},
+                       {"id": "sound", "type": "audio"}],
+            "clips": [
+                {"id": "video-1", "trackId": "picture", "type": "video",
+                 "assetId": "source-video-1"},
+                {"id": "audio-1", "trackId": "sound", "type": "audio",
+                 "assetId": "source-sound-1"},
+            ],
+        }
+
+    @staticmethod
+    def observed(body):
+        from studio_next.native_creative_control import (
+            _model_read_native_source_clip_inventory)
+        return _model_read_native_source_clip_inventory(
+            [json.dumps(body)], project_id="source-locked-project",
+            active_timeline_id="film")
+
+    def test_complete_pinned_source_read_exposes_real_clip_ids(self):
+        result = self.observed(self.sample())
+        self.assertEqual(result["audio"], {"audio-1": "source-sound-1"})
+        self.assertEqual(result["video"], {"video-1": "source-video-1"})
+
+    def test_native_counts_must_be_present_and_match_exact_arrays(self):
+        for field in ("trackCount", "clipCount"):
+            for value in ("MISSING", True, -1, 0, 3, "2"):
+                with self.subTest(field=field, value=value):
+                    body = self.sample()
+                    if value == "MISSING":
+                        del body[field]
+                    else:
+                        body[field] = value
+                    self.assertIsNone(self.observed(body))
+
+    def test_native_partial_clip_list_cannot_supply_false_audio_choices(self):
+        body = self.sample()
+        body["clips"] = body["clips"][:1]
+        self.assertIsNone(self.observed(body))
+
+
+class NativeModelAudioGrammarCountIntegrityTests(unittest.IsolatedAsyncioTestCase):
+    """No source-bound audio ID enums from contradictory native receipts."""
+
+    async def test_model_selected_get_timeline_with_bad_counts_does_not_pin_fake_ids(self):
+        for kwargs in ({"reported_clip_count": 3},
+                       {"reported_track_count": 3},
+                       {"reported_clip_count": True}):
+            with self.subTest(kwargs=kwargs):
+                session = ModelObservedAudioClipGrammarTests.session(**kwargs)
+                model = ScriptedModel([
+                    decision("invoke", tool="get_project", inputs={}),
+                    decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+                    decision("finish", summary="Source IDs not confirmed"),
+                ])
+                model.requires_native_function_contracts = True
+                await NativeCreativeControl(
+                    session, model, max_turns=3,
+                    host_tool_access={"get_project": "read", "get_timeline": "read",
+                                      "set_clip_audio": "write"}).run(
+                    "Inspect source audio before any edit")
+                contract = next(item["input_schema"] for item in
+                    model.observed[2]["host_native_tool_contracts"]
+                    if item["name"] == "set_clip_audio")
+                self.assertNotIn("enum", contract["properties"]["clipId"])
+                self.assertNotIn("enum", contract["properties"]["clipIds"]["items"])
+                self.assertFalse(any(name == "set_clip_audio"
+                                     for name, _ in session.calls))
