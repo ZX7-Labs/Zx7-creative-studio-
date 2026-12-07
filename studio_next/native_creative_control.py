@@ -2688,7 +2688,8 @@ class NativeCreativeControl:
                     export_evidence["current_timed_frames"],
                     export_evidence["current_full_audio"])
                 if (self.catalog_mode == "indexed" and self._requires_av_review
-                        and current_observed_av and not delivery_ready):
+                        and current_observed_av
+                        and bool(self._missing_completion_evidence())):
                     revision_options = [
                         name for name in sorted(self.host_content_revision_tools)
                         if (name in self.tools and self.host_tool_access.get(name) == "write"
