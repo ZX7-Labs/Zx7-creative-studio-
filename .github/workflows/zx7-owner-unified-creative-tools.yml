@@ -121,7 +121,7 @@ jobs:
       - name: Install exact native Blender 4.5 LTS and authenticate official archive bytes
         run: |
           set -euo pipefail
-          version=4.5.16
+          version=4.5.17
           # Prefer Blender's official download archive. The geo-selected mirror
           # can redirect to a temporarily unreachable host (observed in CI).
           primary="https://download.blender.org/release/Blender4.5"
@@ -177,7 +177,7 @@ jobs:
           tar -xJf "$temp/blender-$version-linux-x64.tar.xz" -C "$temp"
           binary="$temp/blender-$version-linux-x64/blender"
           test -x "$binary"
-          test "$("$binary" --version | head -n 1)" = "Blender 4.5.16 LTS"
+          test "$("$binary" --version | head -n 1)" = "Blender 4.5.17 LTS"
           echo "$temp/blender-$version-linux-x64" >> "$GITHUB_PATH"
       - name: Verify same original Blender/graph/sound native timeline, source-safe A/V ripple, two exports and fresh reopen
         run: |
