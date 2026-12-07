@@ -10,12 +10,12 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "4.5.16"
+VERSION = "4.5.17"
 EXPECTED_ARCHIVE = f"blender-{VERSION}-linux-x64.tar.xz"
-# Obtained from BOTH Blender Foundation download.blender.org published release
-# checksum and the independent IU13 published mirror on 7 Dec 2026.
+# 4.5.17 published 24 Nov 2026; verified 8 Dec 2026 from Blender
+# Foundation download.blender.org and independent OCF, Dotsrc, IU13 manifests.
 # Immutable build-time trust root: mirror agreement alone is insufficient.
-EXPECTED_SHA256 = "23432b064977908beb1ab4b7f32f024e7331105c875c187dce002aff84b10c11"
+EXPECTED_SHA256 = "b7d09d1aa7c346fed1e56390e815dbf1589d47324734fbad9e2007fe75ca0b8d"
 _NAMES = ("primary", "router", "ocf", "dotsrc", "iu13")
 _FOUNDATION = ("primary", "router")
 _INDEPENDENT = ("ocf", "dotsrc", "iu13")
