@@ -113,19 +113,35 @@ jobs:
         run: |
           set -euo pipefail
           version=4.5.16
-          base="https://mirror.blender.org/release/Blender4.5"
+          # Prefer Blender's official download archive. The geo-selected mirror
+          # can redirect to a temporarily unreachable host (observed in CI).
+          primary="https://download.blender.org/release/Blender4.5"
+          fallback="https://mirror.blender.org/release/Blender4.5"
+          filename="blender-$version-linux-x64.tar.xz"
           temp="$RUNNER_TEMP/zx7-blender-lts"
           mkdir -p "$temp"
-          curl --fail --location --retry 3 --connect-timeout 20 \
-            --output "$temp/blender-$version.sha256" "$base/blender-$version.sha256"
-          curl --fail --location --retry 3 --connect-timeout 20 \
-            --output "$temp/blender-$version-linux-x64.tar.xz" \
-            "$base/blender-$version-linux-x64.tar.xz"
-          checksum=$(awk -v file="blender-$version-linux-x64.tar.xz" \
-            '$2 == file || $2 == "*" file {print $1}' "$temp/blender-$version.sha256")
-          test "${#checksum}" = 64
-          printf '%s  %s\n' "$checksum" "$temp/blender-$version-linux-x64.tar.xz" \
-            | sha256sum --check --status
+          checksum_file="$temp/blender-$version.sha256"
+          if ! curl --fail --location --retry 1 --connect-timeout 12 --max-time 60 \
+            --output "$checksum_file" "$primary/blender-$version.sha256"; then
+            curl --fail --location --retry 1 --connect-timeout 12 --max-time 60 \
+              --output "$checksum_file" "$fallback/blender-$version.sha256"
+          fi
+          checksum=$(awk -v file="$filename" \
+            '$2 == file || $2 == "*" file {print $1}' "$checksum_file")
+          [[ "$checksum" =~ ^[0-9a-fA-F]{64}$ ]]
+          archive="$temp/$filename"
+          verified=false
+          for base in "$primary" "$fallback"; do
+            rm -f "$archive"
+            if curl --fail --location --retry 1 --connect-timeout 12 --max-time 360 \
+                 --output "$archive" "$base/$filename" &&
+               printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check --status; then
+              verified=true
+              break
+            fi
+            echo "::warning::Blender download unavailable or SHA-256 mismatch: $base"
+          done
+          test "$verified" = true
           tar -xJf "$temp/blender-$version-linux-x64.tar.xz" -C "$temp"
           binary="$temp/blender-$version-linux-x64/blender"
           test -x "$binary"
