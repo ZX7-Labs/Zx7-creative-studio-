@@ -23,6 +23,8 @@ on:
       - 'engines/velorn/unified-owner-e2e.py'
       - 'engines/velorn/install-ci-dependencies.sh'
       - 'scripts/test_velorn_ci_media_mirror.py'
+      - 'scripts/blender_archive_integrity.py'
+      - 'scripts/test_blender_archive_integrity.py'
       - 'studio_next/body_motion_project.py'
       - 'studio_next/body_motion_worker.py'
       - 'studio_next/body_motion_proof.py'
