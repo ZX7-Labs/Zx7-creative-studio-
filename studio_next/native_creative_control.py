@@ -791,6 +791,22 @@ def _model_event_window(events):
 
 
 
+def _bounded_indexed_native_choices(frontier, discovered):
+    """Keep the Brain's real discovery visible beside urgent native hints.
+
+    A host machine frontier may occupy all eight offered tool slots. One
+    model-found, already-granted tool must remain callable; this ONLY chooses
+    which exact native schemas to display, never a tool to execute, a new
+    grant, or the model's creative operation.
+    """
+    visible = list(dict.fromkeys([*frontier, *discovered]))[:8]
+    if discovered and not any(name in visible for name in discovered):
+        # Most recently discovered exact name is first in the retained list.
+        # Preserve the first seven host safety/read affordances unchanged.
+        visible[-1] = discovered[0]
+    return visible
+
+
 def _native_project_presence_from_text(texts):
     """A native project exists only when independent host snapshot fields
     agree. Missing or contradictory fields never mean an absent project.
@@ -2619,9 +2635,14 @@ class NativeCreativeControl:
                 if post_write_project_read_available:
                     self._host_frontier_tools = ["get_project"] + [
                         tool for tool in self._host_frontier_tools if tool != "get_project"]
-                visible_selectable = [name for name in dict.fromkeys(
-                    self._host_frontier_tools + self._selectable_tools)
-                    if not (export_known_silent and name == RENDER_TOOL)][:8]
+                # A full host read/recovery frontier cannot hide every
+                # tool the model independently found. Limit the *offered*
+                # contracts to eight without changing actual host grants.
+                visible_selectable = _bounded_indexed_native_choices(
+                    [name for name in self._host_frontier_tools
+                     if not (export_known_silent and name == RENDER_TOOL)],
+                    [name for name in self._selectable_tools
+                     if not (export_known_silent and name == RENDER_TOOL)])
                 placement_validator = None
                 placement_tracks = None
                 placement_assets = None
