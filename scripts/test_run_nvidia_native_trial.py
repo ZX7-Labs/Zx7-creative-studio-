@@ -51,6 +51,7 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             with self.subTest(suite=suite):
                 self.assertIn(suite, section)
         self.assertNotIn("secrets.NVIDIA_API_KEY", section)
+        self.assertNotIn(chr(92) + "${", section, "Do not escape shell variable expansion")
         self.assertNotIn("scripts.run_nvidia_native_trial --", section)
         self.assertNotIn("github.event_name == 'workflow_dispatch'", section)
         self.assertLess(
