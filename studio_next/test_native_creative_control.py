@@ -7977,3 +7977,47 @@ class ModelDiscoveredNativeToolVisibilityTests(unittest.TestCase):
         self.assertIn("current_read_2", visible)
         self.assertIn("model_found_write", visible)
         self.assertEqual(visible[-1], "model_found_write")
+
+
+
+class SaturatedHostFrontierModelExecutionTests(unittest.IsolatedAsyncioTestCase):
+    """Integration: the actual Brain context offers its found native write."""
+
+    async def test_model_can_invoke_real_found_tool_without_another_search(self):
+        read_hints = [f"granted_native_read_{index}" for index in range(8)]
+
+        class CrowdedNativeController(NativeCreativeControl):
+            def _source_bound_delivery_affordance(self, evidence):
+                self._host_frontier_tools = list(read_hints)
+                return super()._source_bound_delivery_affordance(evidence)
+
+        session = FakeSession()
+        session.tools = [SimpleNamespace(
+            name=name, description="Read-only installed native tool " + name,
+            input_schema={"type": "object", "properties": {}})
+            for name in read_hints]
+        session.tools.append(SimpleNamespace(
+            name="add_text_clip", description="Add a native text clip",
+            input_schema={"type": "object", "properties": {},
+                          "additionalProperties": False}))
+        grants = {name: "read" for name in read_hints}
+        grants["add_text_clip"] = "write"
+        model = ScriptedModel([
+            decision("search", query="add_text_clip", limit=1),
+            decision("invoke", tool="add_text_clip", inputs={}),
+            decision("finish", summary="One model-selected tool call"),
+        ])
+        model.requires_native_function_contracts = True
+        result = await CrowdedNativeController(
+            session, model, catalog_mode="indexed", max_turns=3,
+            host_tool_access=grants).run("Choose the real native clip tool")
+        self.assertNotIn("add_text_clip",
+                         model.observed[0]["selectable_native_tools"])
+        self.assertEqual(len(model.observed[1]["selectable_native_tools"]), 8)
+        self.assertEqual(model.observed[1]["selectable_native_tools"][-1],
+                         "add_text_clip")
+        self.assertIn("add_text_clip",
+                      [contract["name"] for contract in
+                       model.observed[1]["host_native_tool_contracts"]])
+        self.assertEqual(session.calls, [("add_text_clip", {})])
+        self.assertEqual(result["status"], "model_finished_unverified")
