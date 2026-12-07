@@ -11,6 +11,7 @@ import ipaddress
 import json
 import re
 import socket
+from time import sleep
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -145,16 +146,29 @@ def _public_api_json(url):
     try:
         return _bounded_json_get(url)
     except CreativeResearchError as exc:
-        # Observed Europe PMC public GETs time out intermittently. Retry only
-        # that approved metadata route once, with the same validated URL and
-        # bounded socket timeout. Do not retry HTTP denial, redirect, invalid
-        # JSON, other providers, or loopback; never silently switch sources.
+        # Only the approved Europe PMC metadata GET is safe to retry.
+        # Real 7 Dec 2026 public CI observed 5xx and connection timeouts;
+        # this read is idempotent under RFC 9110. Retry the *same* URL once,
+        # never a new provider, never a write, never a 429/403/redirect/JSON
+        # failure. Respect a server-supplied Retry-After by failing closed
+        # instead of issuing an early request or waiting unboundedly.
         cause = exc.__cause__
         timeout = (isinstance(cause, TimeoutError) or
                    (isinstance(cause, urllib.error.URLError) and
                     isinstance(cause.reason, TimeoutError)))
-        if (host, parsed.path) != ("www.ebi.ac.uk", "/europepmc/webservices/rest/search") or not timeout:
+        server_error = (isinstance(cause, urllib.error.HTTPError)
+                        and type(cause.code) is int
+                        and cause.code in (500, 502, 503, 504))
+        headers = cause.headers if server_error else None
+        retry_after = headers.get("Retry-After") if headers is not None else None
+        approved = (host, parsed.path) == (
+            "www.ebi.ac.uk", "/europepmc/webservices/rest/search")
+        if not approved or not (timeout or server_error) or retry_after is not None:
             raise
+        if server_error:
+            # One modest fixed backoff; the overall request budget stays
+            # bounded by two existing 10s socket timeouts plus this delay.
+            sleep(0.5)
         return _bounded_json_get(url)
 
 
