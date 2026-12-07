@@ -10,6 +10,13 @@ on:
       - "scripts/nvidia_av_trial_request.py"
       - "scripts/test_nvidia_av_trial_request.py"
       - "scripts/run_nvidia_native_trial.py"
+      - "studio_next/native_*.py"
+      - "studio_next/test_native_*.py"
+      - "studio_next/body_editor_*.py"
+      - "studio_next/editor_runtime/**"
+      - "engines/velorn/**"
+      - "scripts/audit_native_av_trial.py"
+      - "scripts/test_audit_native_av_trial.py"
   workflow_dispatch:
     inputs:
       trial_mode:
@@ -51,6 +58,13 @@ on:
       - "studio_next/nvidia_model.py"
       - "studio_next/nvidia_native_tool_model.py"
       - "studio_next/test_nvidia_model.py"
+      - "studio_next/native_*.py"
+      - "studio_next/test_native_*.py"
+      - "studio_next/body_editor_*.py"
+      - "studio_next/editor_runtime/**"
+      - "engines/velorn/**"
+      - "scripts/audit_native_av_trial.py"
+      - "scripts/test_audit_native_av_trial.py"
 
 permissions:
   contents: read
