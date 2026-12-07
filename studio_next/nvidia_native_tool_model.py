@@ -385,8 +385,25 @@ class NvidiaNativeToolCreativeModel(NvidiaToolCreativeModel):
             and feedback.get("no_native_dispatch") is True
             and type(feedback.get("remaining_model_output_corrections")) is int
             and feedback["remaining_model_output_corrections"] in (0, 1))
+        # Live Super VL G1 #47773098391 had a fully verified, model-reviewed
+        # picture+sound revision at turn 26, then consumed full reasoning
+        # budgets on later decisions, truncating calls at 27/37/44. When the
+        # host CURRENTLY verifies the whole delivery and offers finish, let
+        # Super VL choose a direct typed tool call without another 8192-token
+        # reasoning preamble. Do NOT force finish or protect a stale pair:
+        # the Brain may still choose another actual native edit, whose host
+        # receipt revokes readiness until the new state is verified again.
+        # No added model decision, unverified claims, permissions or retry.
+        direct_delivery = (
+            self.settings.model_id == NVIDIA_SUPER_VL_MODEL_ID
+            and payload.get("reasoning_effort") in ("low", "high")
+            and visible.get("current_required_host_evidence_satisfied") is True
+            and isinstance(visible.get("delivery_decision"), dict)
+            and visible["delivery_decision"].get("state") == "ready_to_finish"
+            and _META_FINISH in mapping)
         try:
-            with self._open_request(payload, direct_native_recovery=direct_recovery) as response:
+            with self._open_request(
+                    payload, direct_native_recovery=(direct_recovery or direct_delivery)) as response:
                 raw = response.read(self.settings.max_response_bytes + 1)
             if len(raw) > self.settings.max_response_bytes:
                 raise LocalModelOutputError("oversize_tool_envelope")
