@@ -326,10 +326,12 @@ class CrossDomainCreativeResearchAndNativeToolTests(unittest.IsolatedAsyncioTest
         self.assertEqual(gateway.host_budget_evidence()["reserved_calls"], 2)
         self.assertEqual(gateway.host_budget_evidence()["reserved_writes"], 1)
         self.assertEqual(len(model.observed), 3)
+        # In full catalog mode the model sees actual_granted_native_tools;
+        # selectable_native_tools is reserved for indexed discovery mode.
         self.assertIn("research_assets",
-                      model.observed[0]["selectable_native_tools"])
+                      model.observed[0]["actual_granted_native_tools"])
         self.assertIn("write_native",
-                      model.observed[1]["selectable_native_tools"])
+                      model.observed[1]["actual_granted_native_tools"])
         visible = json.loads(model.observed[1]["last_native_result_texts"][0])
         self.assertEqual(visible["provider"], "poly_haven")
         self.assertEqual(visible["results"][0]["rights_status"], "candidate_unverified")
@@ -365,3 +367,78 @@ class CrossDomainCreativeResearchAndNativeToolTests(unittest.IsolatedAsyncioTest
         self.assertEqual(requests, [])
         self.assertEqual(graphic.calls, [])
         self.assertEqual(gateway.evidence(), [])
+
+
+    async def test_one_brain_research_then_actually_authors_and_renders_editable_2d_art(self):
+        """Source-bound research and REAL BODY graph production in one session."""
+        import json
+        import shutil
+        from studio_next.body_capability_adapter import InstalledBodyAdapter
+        from studio_next.creative_research import CreativeResearch
+        from studio_next.creative_research_mcp import CreativeResearchMcpSession
+        from studio_next.test_body_visual_document import graph
+        from PIL import Image
+
+        if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+            self.skipTest("Physical BODY graph needs installed FFmpeg/FFprobe")
+        requests = []
+
+        def public_metadata(url):
+            requests.append(url)
+            return {"results": [{"slug": "texture_bark_public_01"}]}
+
+        with tempfile.TemporaryDirectory() as td:
+            research = CreativeResearchMcpSession(
+                allow_public_research=True,
+                research_client=CreativeResearch(public_metadata),
+                max_calls=1)
+            body = InstalledBodyAdapter(Path(td),
+                                        allowed_access=("read", "write"))
+            body_grants = body.trusted_grants()
+            self.assertEqual(body_grants["body.visual_author"], "write")
+            self.assertEqual(body_grants["body.visual_graph"], "write")
+            budget = CapabilitySessionBudget(
+                max_calls=3, max_writes=2,
+                per_source={"research": 1, "zx7": 2})
+            gateway = CapabilityGateway({
+                "research": (research, research.grants),
+                "zx7": (body, body_grants),
+            }, session_budget=budget)
+            await gateway.refresh()
+            view = CombinedCapabilityMcpSession(gateway, "research", "zx7")
+            file_name = "studio-graph/original.json"
+            plan = graph()
+            model = ScriptedModel([
+                decision("invoke", tool="research_assets", inputs={
+                    "query": "wooden sculpture texture", "media": "texture",
+                    "provider": "poly_haven", "limit": 2}),
+                decision("invoke", tool="body.visual_author",
+                         inputs={"document": plan, "out": file_name}),
+                decision("invoke", tool="body.visual_graph",
+                         inputs={"plan": file_name, "out": "verified.png"}),
+                decision("finish", summary="Fixture: native 2D art, not neural creativity"),
+            ])
+            result = await NativeCreativeControl(
+                view, model, max_turns=4,
+                host_tool_access={**research.grants, **body_grants},
+                required_evidence=("native_write_acknowledged",)).run(
+                    "Research texture candidates and compose an editable original graphic")
+            self.assertEqual(result["status"], "model_finished_unverified")
+            self.assertFalse(result["native_editing_capability_complete"])
+            self.assertEqual(len(requests), 1)
+            self.assertTrue(requests[0].startswith(
+                "https://api.polyhaven.com/search?"))
+            self.assertEqual(gateway.host_budget_evidence()["reserved_calls"], 3)
+            self.assertEqual(gateway.host_budget_evidence()["reserved_writes"], 2)
+            self.assertEqual(json.loads((Path(td) / file_name).read_text()), plan)
+            with Image.open(Path(td) / "verified.png") as rendered:
+                rendered.load()
+                self.assertEqual(rendered.size, (32, 24))
+            writes = [e["tool"] for e in result["events"]
+                      if e.get("host_application_write_acknowledged") is True]
+            self.assertEqual(writes, ["body.visual_author", "body.visual_graph"])
+            visible = json.loads(model.observed[1]["last_native_result_texts"][0])
+            self.assertEqual(visible["provider"], "poly_haven")
+            self.assertEqual(visible["results"][0]["rights_status"],
+                             "candidate_unverified")
+            self.assertFalse(visible["import_authorized"])
