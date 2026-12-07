@@ -100,6 +100,11 @@ class BlenderArchiveIntegrityTests(unittest.TestCase):
         # Blender jobs. Distinct PRs and push-vs-PR runs stay isolated.
         self.assertIn("group: zx7-owner-unified-", workflow)
         self.assertIn("cancel-in-progress: true", workflow)
+        # A checksum helper change alone must trigger the same real physical
+        # gate, not merely run whenever another workflow file also changes.
+        for source in ("scripts/blender_archive_integrity.py",
+                       "scripts/test_blender_archive_integrity.py"):
+            self.assertIn("- '" + source + "'", workflow)
         self.assertIn("python -m scripts.blender_archive_integrity", workflow)
         self.assertIn("python -m unittest scripts.test_blender_archive_integrity", workflow)
         self.assertIn("sha256sum --check --status", workflow)
