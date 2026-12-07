@@ -2,12 +2,13 @@ name: ZX7 BODY — Real Original-Camera Native Export Discrimination
 # Real source+engine+decode proof; not a neural editing or creative-quality trial.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, workstream/g1-existing-owner-project-av-snapshot-20261115]
     paths:
       - engines/velorn/mcp-e2e.py
       - "engines/velorn/install-ci-dependencies.sh"
       - "engines/velorn/rebuild-ci-native-modules.sh"
       - .github/workflows/zx7-original-camera-native-export.yml
+      - "scripts/test_original_camera_workflow.py"
       - "studio_next/editor_runtime/**"
       - "studio_next/native_editor_diagnostics.py"
       - "engines/velorn/proof_contract.py"
@@ -20,7 +21,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  source-provenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refuse bare upstream camera proof before network downloads
+        run: python -m unittest scripts.test_original_camera_workflow -v
+
   independently-decoded-original-camera:
+    needs: source-provenance
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
