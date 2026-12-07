@@ -1,5 +1,7 @@
 # ZX7 — active engineering risk register
 
+**7 December cross-domain:** PRs #434–#436 integrated tested public creative-asset metadata research → native editable 2D source/render → model-visible exact pixel observation through one indexed Brain session. Requires genuine art-directed model decisions, semantic picture/audio and human co-edit across all A–L domains; scope not video-only. No media/license authority automatically granted. Professional acceptance 0/12; no public release.
+
 **7 December — new evidence:** #431 model-discovered native tool visibility and #432 strict source-count-bound audio clip IDs are merged into G1 after scoped source/installed CI. Neither proves the actual Brain can creatively revise a second saved film, semantic listening or A–L acceptance. Genuine 2 Dec failure artifact expires on GitHub 9 Dec 20:03 UTC (sha256 `4f7395bf6ce65a01a7a1ffc889f58f66276f7144f716b281c8afd894e2edbf99`); a conversation backup exists but is NOT automatically reusable by a hosted CI runner. No new one-use cloud request, rights expansion or public release.
 
 **7 December 2026 scoped risk update:** #426–#429 source/installed tests support safer native source audio, transitions, count/identity, overflow and malformed Unicode handling. These guards do NOT close R01 model autonomy, R03 model-tool competence, R04 genuine semantic listening, R09 human co-edit or R06 rights/security/release. No accepted professional A–L domains, no main release, no new hosted inference.

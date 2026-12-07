@@ -24,6 +24,10 @@ Canonical code `bf6c4b9aa10ca18abce875900f557a8b61781161` after [#431](https://g
 - **Urgent evidence retention:** genuine trial [46954064089](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46954064089) artifact `15647129404` expires 9 Dec 20:03 UTC, ZIP SHA-256 `4f7395bf6ce65a01a7a1ffc889f58f66276f7144f716b281c8afd894e2edbf99`. Independent journal arithmetic: 15 searches 415,672ms plus two truncated responses 162,644ms, jointly 52.4% of 1,102,946ms measured model time (NOT all necessarily avoidable). A safe conversation backup exists, not repository-hosted or automatically available to CI.
 - **OPEN:** genuine newly model-chosen source-locked second edited A/V delivery, semantic picture and sound understanding, human coedit, independent professional A–L **0/12 accepted** and release/rights/security. Current NVIDIA request has `run_authorized=false`; do NOT silently enable provider/cloud dispatch, copy a private asset or fabricate quality acceptance. Explicit one-use exact-source dispatch/consent and real-model evidence remain separate from source/installed GREEN.
 
+## 7 December — whole-studio cross-domain evidence
+
+Canonical code before docs: `26ddf6de1f8948e297b2323fc61e0750e867d17e`. [#434](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/434) public image/3D/texture/HDRI research fallback; [#435](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/435) real editable graphics and PNG through one Brain session; [#436](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/436) indexed discovery and SHA-bound pixels back to Brain. Real source/installed CI GREEN; **model scripted, semantic/art review not certified; A–L 0/12**. See EVIDENCE index and ledger. No private egress, rights promotion or main release.
+
 ## Verified technical baseline
 
 - Exact parent [c241d74d](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/c241d74d7c63f044445b40a3b4f9453271bfe6d8): 30/30 observed PR workflows, including live public research. Actual model jobs skipped. [Installed artifact 15283528322](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/46195172997/artifacts/15283528322): 1842 tests, 33 skipped; independently matched five wheel modules and decoded all three films. Exact local checkout passed the real Blender/OpenEXR textured custody/reopen/withdrawal test. Earlier evidence and failures remain in the immutable parent STATE and ledger.
@@ -51,4 +55,4 @@ Canonical [draft #356](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/356
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=95d01dcc7054b4bfb5f8d0646f9fd35e5fcae7fb` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=44bdef8a5730993928b903f8542456fc4c13af91` (Git content ID, not security attestation).
