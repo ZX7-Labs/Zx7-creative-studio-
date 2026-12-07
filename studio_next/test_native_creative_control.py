@@ -99,6 +99,7 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             session.calls.append((name, args))
             if name == "get_timeline":
                 payload = {"id": "actual-timeline", "fps": 24, "playheadPosition": 0,
+                    "trackCount": 2, "clipCount": 1,
                     "tracks": [{"id": name, "type": "video", "locked": False}
                                for name in ("source", "overlay")],
                     "clips": [{"id": "original", "assetId": "media-1", "trackId": "source",
