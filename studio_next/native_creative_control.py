@@ -329,10 +329,17 @@ def _native_clip_style_targets(texts, timeline_id, inputs):
         snapshot = _strict_receipt(texts, "native clip style targets")
     except NativeCreativeControlError:
         return None
-    clips = snapshot.get("clips")
+    clips, tracks = snapshot.get("clips"), snapshot.get("tracks")
     if (snapshot.get("id") != timeline_id or
             snapshot.get("clipLimitApplied") is not False or
-            type(clips) is not list or len(clips) > 1000):
+            type(clips) is not list or len(clips) > 1000 or
+            type(snapshot.get("clipCount")) is not int or
+            snapshot["clipCount"] != len(clips) or
+            type(tracks) is not list or
+            type(snapshot.get("trackCount")) is not int or
+            snapshot["trackCount"] != len(tracks)):
+        # The pinned Velorn snapshot contains both exact counts. A partial
+        # list cannot confirm a clip ID or the editor's human selection.
         return None
     seen = set()
     for clip in clips:
@@ -351,11 +358,21 @@ def _native_clip_style_targets(texts, timeline_id, inputs):
 
     selector = str(inputs.get("filter") or "").strip().lower()
     selector = re.sub(r"[\s_-]+", "", selector)
-    # The renderer's selectedClipIds are not in get_timeline. Do not
-    # manufacture a selection from the clip array or claim zero matches.
     if selector == "selected" and not explicit:
-        return {"all_ids": all_ids, "matched_ids": None,
-                "selection_unobservable": True}
+        # The *pinned* editor publishes selectedClipIds/selectedClipCount
+        # alongside get_timeline. Preserve a real human selection as the
+        # model's target, but never infer it from clip ordering or a count
+        # without exact identities. The editor validates again at dispatch.
+        chosen = snapshot.get("selectedClipIds")
+        chosen_count = snapshot.get("selectedClipCount")
+        if (type(chosen) is not list or type(chosen_count) is not int or
+                chosen_count != len(chosen) or
+                any(type(identity) is not str or identity not in seen
+                    for identity in chosen) or len(set(chosen)) != len(chosen)):
+            return {"all_ids": all_ids, "matched_ids": None,
+                    "selection_unobservable": True}
+        selected_ids = set(chosen)
+        candidates = [clip for clip in candidates if clip["id"] in selected_ids]
     if selector == "disabled":
         candidates = [x for x in candidates if x.get("enabled") is False]
     elif selector == "enabled":
