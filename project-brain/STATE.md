@@ -6,9 +6,9 @@
 
 [BRIEF](BRIEF.md), [CAPABILITIES](../CAPABILITIES.md), [ENGINEERING_STANDARD](../ENGINEERING_STANDARD.md), [blueprint](../docs/BUILD_BLUEPRINT.md) preserve full A–L. Use the [28 November independent product audit](EVIDENCE/2026-11-28-INDEPENDENT-PRODUCT-AUDIT.md) for evidence and closure criteria. Follow [owner-approved assessment](EVIDENCE/2026-11-27-ENGINEERING-STRATEGY-ASSESSMENT.md) and [blueprint §8](../docs/BUILD_BLUEPRINT.md#8-required-engineering-method-for-every-implementation-task). Reuse native engines, one host authority, source custody, revisions/recovery and physical feedback. Progress = accepted outcome or resolved causal uncertainty, not activity. Separate installed/native/physical/semantic/genuine-model/professional proofs. No mandatory video-first sequence or replacement framework. Deterministic host coordination must not choose art.
 
-## 7 Dec — real offline camera checkpoint
+## 8 Dec — verified offline native checkpoint
 
-Canonical #356 `9996b5a375924a78b552670ffb0f156dced956c1`: #463 6/6 exact CI; physical #47884891448 proved three native disk-stamped saves, decoded changed picture, original sound, GUI undo/redo and crash recovery. #461 scholarly fallback and #462 pre-cloud offline gates merged. #464/#465 pending. No NVIDIA, model-reviewed final A/V, professional A–L 0/12 or release. Refresh live CI.
+G1 #356 `c474936075166dc29796a1b962000e15ccd9dcb8`: camera #463 physical recovery; Blender 4.5.17 #467 real 66-frame editable 3D+audio export/reopen; NVIDIA pre-credential 30/30 exact-SHA CI gate #468; local CPU editor pin #469. All source/CI changes merged to draft G1, main untouched. Final 30-job canonical run not yet proven; model calls skipped, A–L 0/12. Separate semantic sound route and professional acceptance OPEN. Refresh live CI.
 
 ## 7 December — verified G1 recovery and native installation (technical)
 
@@ -58,4 +58,4 @@ Full 3 Dec source diagnosis and prior failed trial remain in [the immutable pre-
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=fadb89234eb15053b991eb6bdfff3562adbd4b05` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=207183c93c8305784c988d73e4b87391993f238a` (Git content ID, not security attestation).
