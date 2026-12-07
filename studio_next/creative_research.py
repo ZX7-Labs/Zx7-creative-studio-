@@ -385,21 +385,30 @@ class CreativeResearch:
                 raise CreativeResearchError("Asset provider is not installed for this media type")
             choices = (provider,)
         failures = []
+        empty_sources = []
         for index, provider in enumerate(choices):
             try:
                 items = self._assets_from_provider(provider, query, media, limit)
-                break
             except CreativeResearchError:
-                # A source-specific selection never egresses to another API.
+                # An explicitly named provider never changes destinations.
+                # Unavailable source metadata is not the same as no matches.
                 if index == len(choices) - 1:
                     raise
                 failures.append(provider + "_unavailable_or_invalid")
+                continue
+            if items or index == len(choices) - 1:
+                break
+            # Search may validly return zero usable candidates after rights
+            # filtering. Try the next already-approved source, without making
+            # a rights claim, importing data, or adding network destinations.
+            empty_sources.append(provider)
         return {
             "kind": "research_asset_candidates",
             "provider": provider,
             "provider_failures": failures,
+            "provider_empty_results": empty_sources,
             **({"provider_credit": "Powered by Poly Haven"} if provider == "poly_haven" else {}),
-            "fallback_used": bool(failures),
+            "fallback_used": bool(failures or empty_sources),
             "media": media,
             "query": query,
             "results": items,

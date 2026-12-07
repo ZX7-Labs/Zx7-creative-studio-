@@ -840,12 +840,21 @@ class CreativeResearchTests(unittest.TestCase):
                                   allowed_access=frozenset({"network"}))
             self.assertEqual(result["kind"],"research_asset_candidates")
             self.assertFalse(result["import_authorized"])
-            self.assertEqual(len(provider.calls),1)
+            # An explicitly network-granted *default* query may read each
+            # preapproved source in order if earlier sources return no leads.
+            # This is not new network authority or an arbitrary destination.
+            allowed_hosts = ["api.openverse.org", "api.artic.edu",
+                             "commons.wikimedia.org"]
+            self.assertEqual(
+                [urlsplit(url).hostname for url in provider.calls],
+                allowed_hosts)
+            self.assertTrue(result["fallback_used"])
+            calls_before_rejected_input = list(provider.calls)
             with self.assertRaises(ValueError):
                 catalog.invoke("body.research_assets",
                                {"query":"x","media":"image","unsafe":"injected"},
                                allowed_access=frozenset({"network"}))
-            self.assertEqual(len(provider.calls),1)
+            self.assertEqual(provider.calls, calls_before_rejected_input)
 
 
 @unittest.skipUnless(importlib.util.find_spec("mcp") is not None,
@@ -976,3 +985,132 @@ class ResearchMCPTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CrossDomainEmptySourceResearchFallbackTests(unittest.TestCase):
+    """A zero-candidate first source must not suppress other authorized catalogs."""
+
+    def test_empty_poly_haven_falls_back_to_ambientcg_for_3d_material_and_hdri(self):
+        from urllib.parse import urlsplit, parse_qs
+        for media, expected in (("3d", "3d-model"),
+                                ("texture", "material"), ("hdri", "hdri")):
+            with self.subTest(media=media):
+                calls = []
+
+                def fetch(url):
+                    calls.append(url)
+                    host = urlsplit(url).hostname
+                    if host == "api.polyhaven.com":
+                        return {"query": "public prop", "type": media, "total": 0,
+                                "results": []}
+                    if host == "ambientcg.com":
+                        return {"assets": [{"id": "StudioAsset001",
+                                            "title": "Public studio asset"}]}
+                    raise AssertionError("Unexpected public endpoint")
+
+                result = CreativeResearch(fetch).assets(
+                    query="public prop", media=media, limit=3)
+                self.assertEqual([urlsplit(url).hostname for url in calls],
+                                 ["api.polyhaven.com", "ambientcg.com"])
+                self.assertEqual(result["provider"], "ambientcg")
+                self.assertEqual(result["provider_empty_results"], ["poly_haven"])
+                self.assertEqual(result["provider_failures"], [])
+                self.assertTrue(result["fallback_used"])
+                self.assertEqual(result["results"][0]["asset_kind"], expected)
+                self.assertEqual(result["results"][0]["rights_status"],
+                                 "candidate_unverified")
+                self.assertFalse(result["rights_verified"])
+                self.assertFalse(result["import_authorized"])
+
+    def test_image_license_filter_empty_can_reach_official_public_domain_museum(self):
+        from urllib.parse import urlsplit
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            if urlsplit(url).hostname == "api.openverse.org":
+                return {"results": [{
+                    "title": "Unreviewed non CC0 asset", "license": "by",
+                    "foreign_landing_url": "https://example.org/item"}]}
+            if urlsplit(url).hostname == "api.artic.edu":
+                return {"data": [{"id": 18, "image_id": "a"*8+"-"+"a"*4+"-"+"a"*4+"-"+"a"*4+"-"+"a"*12,
+                                  "title": "Museum work", "is_public_domain": True}]}
+            raise AssertionError("Unnecessary third-party research")
+
+        result = CreativeResearch(fetch).assets(
+            query="public design motif", media="image", limit=3)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result["provider"], "art_institute_chicago")
+        self.assertEqual(result["provider_empty_results"], ["openverse"])
+        self.assertEqual(result["provider_failures"], [])
+        self.assertEqual(len(result["results"]), 1)
+        self.assertEqual(result["results"][0]["source_page"],
+                         "https://www.artic.edu/artworks/18")
+        self.assertFalse(result["import_authorized"])
+
+    def test_explicit_empty_source_never_egresses_to_another_provider(self):
+        from urllib.parse import urlsplit
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            return {"results": []}
+
+        result = CreativeResearch(fetch).assets(
+            query="public set", media="3d", provider="poly_haven", limit=2)
+        self.assertEqual([urlsplit(x).hostname for x in calls],
+                         ["api.polyhaven.com"])
+        self.assertEqual(result["provider"], "poly_haven")
+        self.assertEqual(result["results"], [])
+        self.assertEqual(result["provider_empty_results"], [])
+        self.assertFalse(result["fallback_used"])
+
+    def test_all_sources_empty_remains_empty_bounded_and_no_rights_claim(self):
+        from urllib.parse import urlsplit
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            if urlsplit(url).hostname == "api.polyhaven.com":
+                return {"results": []}
+            return {"assets": []}
+
+        result = CreativeResearch(fetch).assets(
+            query="no match in either approved free catalog", media="3d", limit=2)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result["provider"], "ambientcg")
+        self.assertEqual(result["provider_empty_results"], ["poly_haven"])
+        self.assertEqual(result["provider_failures"], [])
+        self.assertEqual(result["results"], [])
+        self.assertTrue(result["fallback_used"])
+        self.assertFalse(result["rights_verified"])
+        self.assertFalse(result["import_authorized"])
+
+
+    def test_default_fallback_reports_empty_and_failed_sources_separately(self):
+        from urllib.parse import urlsplit
+        calls = []
+
+        def fetch(url):
+            host = urlsplit(url).hostname
+            calls.append(host)
+            if host == "api.openverse.org":
+                return {"results": []}
+            if host == "api.artic.edu":
+                raise CreativeResearchError("Unavailable museum")
+            if host == "commons.wikimedia.org":
+                # A source-specific search may correctly yield no matches.
+                return {"query": {"pages": {}}}
+            raise AssertionError("Unapproved destination")
+
+        result = CreativeResearch(fetch).assets(
+            query="public abstract", media="image", limit=2)
+        self.assertEqual(calls, ["api.openverse.org",
+                                 "api.artic.edu", "commons.wikimedia.org"])
+        self.assertEqual(result["provider"], "wikimedia_commons")
+        self.assertEqual(result["provider_empty_results"], ["openverse"])
+        self.assertEqual(result["provider_failures"],
+                         ["art_institute_chicago_unavailable_or_invalid"])
+        self.assertTrue(result["fallback_used"])
+        self.assertFalse(result["rights_verified"])
+        self.assertFalse(result["import_authorized"])
