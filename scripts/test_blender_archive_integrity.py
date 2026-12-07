@@ -82,6 +82,10 @@ class BlenderArchiveIntegrityTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[1] /
                     ".github/workflows/zx7-owner-unified-creative-tools.yml").read_text()
         self.assertIn("version=4.5.16", workflow)
+        # Superseded branch/PR runs must never occupy multiple 50-minute
+        # Blender jobs. Distinct PRs and push-vs-PR runs stay isolated.
+        self.assertIn("group: zx7-owner-unified-", workflow)
+        self.assertIn("cancel-in-progress: true", workflow)
         self.assertIn("python -m scripts.blender_archive_integrity", workflow)
         self.assertIn("python -m unittest scripts.test_blender_archive_integrity", workflow)
         self.assertIn("sha256sum --check --status", workflow)
