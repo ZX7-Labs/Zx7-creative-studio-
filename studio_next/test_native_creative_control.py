@@ -7934,3 +7934,46 @@ class RetainedModelNativeCapabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(model.observed[-1]["host_native_tool_contracts"]), 8)
         self.assertEqual(session.calls, [])
         self.assertEqual(result["status"], "model_finished_unverified")
+
+
+class ModelDiscoveredNativeToolVisibilityTests(unittest.TestCase):
+    """A model-found granted tool must not disappear behind host read hints."""
+
+    def test_latest_model_found_edit_survives_eight_host_frontier_slots(self):
+        from studio_next.native_creative_control import _bounded_indexed_native_choices
+
+        host = [f"host_granted_read_{index}" for index in range(8)]
+        model_discovered = ["add_text_clip", "add_track"]
+        visible = _bounded_indexed_native_choices(host, model_discovered)
+        self.assertEqual(len(visible), 8)
+        self.assertEqual(visible[:7], host[:7])
+        self.assertEqual(visible[-1], "add_text_clip")
+        self.assertNotIn("add_track", visible)
+        self.assertEqual(host, [f"host_granted_read_{i}" for i in range(8)])
+        self.assertEqual(model_discovered, ["add_text_clip", "add_track"])
+
+    def test_no_discovered_tool_retains_host_frontier_and_ordinary_order(self):
+        from studio_next.native_creative_control import _bounded_indexed_native_choices
+
+        host = ["get_project", "get_timeline", "inspect_frame"]
+        discovered = ["get_timeline", "add_text_clip"]
+        self.assertEqual(
+            _bounded_indexed_native_choices(host, discovered),
+            ["get_project", "get_timeline", "inspect_frame", "add_text_clip"])
+        self.assertEqual(
+            _bounded_indexed_native_choices(host, []), host)
+        self.assertEqual(
+            _bounded_indexed_native_choices([], ["add_text_clip", "add_track"]),
+            ["add_text_clip", "add_track"])
+
+    def test_do_not_duplicate_or_exceed_provider_eight_tool_contracts(self):
+        from studio_next.native_creative_control import _bounded_indexed_native_choices
+
+        host = [f"current_read_{i}" for i in range(10)]
+        found = ["current_read_2", "model_found_write", "model_found_other"]
+        visible = _bounded_indexed_native_choices(host, found)
+        self.assertEqual(len(visible), 8)
+        self.assertEqual(len(set(visible)), 8)
+        self.assertIn("current_read_2", visible)
+        self.assertIn("model_found_write", visible)
+        self.assertEqual(visible[-1], "model_found_write")
