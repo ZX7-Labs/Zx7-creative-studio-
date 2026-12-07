@@ -874,6 +874,14 @@ def _model_read_native_source_clip_inventory(texts, *, project_id, active_timeli
             type(tracks) is not list or len(tracks) > 256 or
             type(clips) is not list or len(clips) > 1000):
         return None
+    # Pinned Velorn constructs both source counts from the complete arrays.
+    # Never constrain the Brain's clip grammar using contradictory/partial
+    # native evidence, even when clipLimitApplied falsely claims completeness.
+    if (type(timeline.get("trackCount")) is not int or
+            timeline["trackCount"] != len(tracks) or
+            type(timeline.get("clipCount")) is not int or
+            timeline["clipCount"] != len(clips)):
+        return None
     def identity(value):
         return (type(value) is str and 1 <= len(value) <= 128 and
                 value == value.strip() and all(ord(c) >= 32 for c in value))
