@@ -7,6 +7,7 @@
   "cloud_numerical_audio_diagnostics_allowed": true,
   "owner_media_allowed": false,
   "max_turns": 48,
-  "request_id": "PENDING_UNAPPROVED_NO_EXECUTION",
-  "run_authorized": false
+  "request_id": "ZX7_G1_RESUME_REVISION_20261207_15647129404",
+  "run_authorized": true,
+  "resume_bundle_sha256": "4f7395bf6ce65a01a7a1ffc889f58f66276f7144f716b281c8afd894e2edbf99"
 }
