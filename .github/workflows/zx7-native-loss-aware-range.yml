@@ -121,8 +121,17 @@ jobs:
           echo 'Atomic range build: configure root-owned setuid sandbox helper'
           sudo chown root:root -- "$helper"
           sudo chmod 4755 -- "$helper"
-          echo 'Atomic range build: verify exact Electron executable under Xvfb'
-          if version=$(xvfb-run -a node_modules/electron/dist/electron --version); then
+          echo 'Atomic range build: verify exact Electron executable under Xvfb with isolated D-Bus session'
+          # A real 7 Dec 2026 run (#47849760579) returned exit 0 and the
+          # pinned Electron version, but Chromium's uninitialized D-Bus error
+          # was mixed into its captured stdout. Give Electron an actual
+          # session bus, per freedesktop dbus-run-session, instead of hiding
+          # stderr, accepting arbitrary extra output, or disabling sandbox.
+          command -v dbus-run-session >/dev/null || {
+            echo 'Atomic range build: session bus launcher is required' >&2
+            exit 1
+          }
+          if version=$(dbus-run-session -- xvfb-run -a node_modules/electron/dist/electron --version); then
             printf 'Electron version stdout: %q\n' "$version"
           else
             status=$?
