@@ -442,3 +442,91 @@ class CrossDomainCreativeResearchAndNativeToolTests(unittest.IsolatedAsyncioTest
             self.assertEqual(visible["results"][0]["rights_status"],
                              "candidate_unverified")
             self.assertFalse(visible["import_authorized"])
+
+
+class IndexedCrossDomainBrainWorkflowTests(unittest.IsolatedAsyncioTestCase):
+    """Large A–L native BODY catalog with one indexed model-driven workflow."""
+
+    async def test_model_discovers_3d_research_then_physically_authors_2d_graph(self):
+        import json
+        import shutil
+        from studio_next.body_capability_adapter import InstalledBodyAdapter
+        from studio_next.creative_research import CreativeResearch
+        from studio_next.creative_research_mcp import CreativeResearchMcpSession
+        from studio_next.test_body_visual_document import graph
+        from PIL import Image
+
+        if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+            self.skipTest("Physical cross-domain graphic needs FFmpeg/FFprobe")
+        called = []
+
+        def public_metadata(url):
+            called.append(url)
+            return {"results": [{"slug": "open_material_bark_01"}]}
+
+        with tempfile.TemporaryDirectory() as td:
+            public = CreativeResearchMcpSession(
+                allow_public_research=True,
+                research_client=CreativeResearch(public_metadata), max_calls=1)
+            installed = InstalledBodyAdapter(
+                Path(td), allowed_access=("read", "write"))
+            grants = {**public.grants, **installed.trusted_grants()}
+            budget = CapabilitySessionBudget(
+                max_calls=3, max_writes=2,
+                per_source={"research": 1, "zx7": 2})
+            gateway = CapabilityGateway({
+                "research": (public, public.grants),
+                "zx7": (installed, installed.trusted_grants()),
+            }, session_budget=budget)
+            await gateway.refresh()
+            session = CombinedCapabilityMcpSession(gateway, "research", "zx7")
+            project = "creative-graphs/source.json"
+            model = ScriptedModel([
+                decision("search", query="research_assets", limit=1),
+                decision("invoke", tool="research_assets", inputs={
+                    "query": "wood sculpture texture", "media": "texture",
+                    "provider": "poly_haven", "limit": 1}),
+                decision("search", query="body.visual_author", limit=1),
+                decision("invoke", tool="body.visual_author",
+                         inputs={"document": graph(), "out": project}),
+                decision("search", query="body.visual_graph", limit=1),
+                decision("invoke", tool="body.visual_graph",
+                         inputs={"plan": project, "out": "proof.png"}),
+                decision("finish", summary="Indexed fixture proof, not art approval"),
+            ])
+            model.requires_indexed_native_function_contracts = True
+            result = await NativeCreativeControl(
+                session, model, max_turns=7, catalog_mode="indexed",
+                host_tool_access=grants,
+                required_evidence=("native_write_acknowledged",)).run(
+                    "Research source artwork and author an editable native 2D graphic")
+            self.assertEqual(result["status"], "model_finished_unverified")
+            self.assertEqual(len(called), 1)
+            self.assertTrue(called[0].startswith("https://api.polyhaven.com/search?"))
+            self.assertEqual(gateway.host_budget_evidence()["reserved_calls"], 3)
+            self.assertEqual(gateway.host_budget_evidence()["reserved_writes"], 2)
+            self.assertEqual(json.loads((Path(td) / project).read_text()), graph())
+            with Image.open(Path(td) / "proof.png") as final:
+                final.load()
+                self.assertEqual(final.size, (32, 24))
+            self.assertEqual(
+                [event["tool"] for event in result["events"]
+                 if event.get("host_application_write_acknowledged") is True],
+                ["body.visual_author", "body.visual_graph"])
+            self.assertEqual(sum(e["kind"] == "capability_searched"
+                                 for e in result["events"]), 3)
+            self.assertEqual(model.observed[0]["actual_granted_native_tools"], [])
+            for before, tool in ((1, "research_assets"),
+                                 (3, "body.visual_author"),
+                                 (5, "body.visual_graph")):
+                self.assertIn(tool, model.observed[before]["selectable_native_tools"])
+                self.assertIn(tool,
+                    {spec["name"] for spec in
+                     model.observed[before]["host_native_tool_contracts"]})
+            receipt = json.loads(model.observed[2]["last_native_result_texts"][0])
+            self.assertEqual(receipt["provider"], "poly_haven")
+            self.assertFalse(receipt["import_authorized"])
+            self.assertFalse(receipt["rights_verified"])
+            self.assertEqual(receipt["results"][0]["rights_status"],
+                             "candidate_unverified")
+            self.assertFalse(result["native_editing_capability_complete"])
