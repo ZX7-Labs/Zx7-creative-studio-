@@ -3602,6 +3602,38 @@ class NativeCreativeControl:
                             "schema_location": "native/get_timeline/clips",
                             "no_native_dispatch": True})
                         continue
+                    # Pinned Velorn handleSetClipStyle defaults to 100 matched
+                    # clips (up to 1000 with an explicitly model-chosen limit).
+                    # A batch known to exceed that exact renderer limit cannot
+                    # succeed. Reject before an uncertain native WRITE, never
+                    # silently raise the limit or reduce the model's targets.
+                    requested_limit = content_inputs.get("limit")
+                    style_limit = (100 if type(requested_limit) is not int or
+                                   requested_limit == 0 else
+                                   min(1000, max(1, requested_limit)))
+                    matched_count = len(observed_targets["matched_ids"])
+                    if matched_count > style_limit:
+                        keyword = "host_clip_style_target_limit_exceeded"
+                        self._last_preflight_feedback = {
+                            "tool": native_name,
+                            "validation_keyword": keyword,
+                            "host_observed_matching_clip_count": matched_count,
+                            "native_current_batch_limit": style_limit,
+                            "native_maximum_explicit_batch_limit": 1000,
+                            "model_may_choose_a_new_limit_or_narrow_targets": True,
+                            "no_native_dispatch": True,
+                            "no_automatic_retry": True,
+                        }
+                        self._append({
+                            "kind": "model_action_rejected", "turn": turn,
+                            **timing, "tool": native_name,
+                            "inputs_sha256": hashlib.sha256(
+                                _wire(content_inputs).encode()).hexdigest(),
+                            "validation_keyword": keyword,
+                            "schema_location": "native/set_clip_style/limit",
+                            "no_native_dispatch": True,
+                        })
+                        continue
                 needs_existing_video_track = (
                     native_name in _CONTENT_VIDEO_TRACK_WRITES and
                     type(content_inputs.get("trackId")) is str and

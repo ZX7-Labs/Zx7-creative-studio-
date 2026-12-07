@@ -300,6 +300,66 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                             e["kind"] == "native_tool_result"
                             for e in result["events"]))
 
+    async def test_style_batch_over_native_default_100_requires_model_chosen_limit(self):
+        """The actual pinned renderer defaults to a maximum 100 style targets."""
+        session = self._live_clip_style_session()
+        session.tools[2].input_schema["properties"]["limit"] = {"type": "integer"}
+        original_call = session.call_tool
+
+        async def bounded_native_call(name, arguments):
+            if name == "get_project":
+                response = await original_call(name, arguments)
+                receipt = json.loads(response.content[0].text)
+                receipt["currentTimeline"]["clipCount"] = 101
+                response.content[0].text = json.dumps(receipt)
+                return response
+            if name == "get_timeline":
+                response = await original_call(name, arguments)
+                receipt = json.loads(response.content[0].text)
+                receipt["clipCount"] = 101
+                receipt["trackCount"] = 1
+                receipt["tracks"] = [{"id": "video-1", "type": "video"}]
+                receipt["clips"] = [
+                    {"id": f"original-{i}", "trackId": "video-1",
+                     "type": "video", "enabled": True}
+                    for i in range(101)]
+                response.content[0].text = json.dumps(receipt)
+                return response
+            if name == "set_clip_style":
+                session.calls.append((name, arguments))
+                # The original native renderer refuses any attempted write
+                # with 101 matches unless the model itself increases limit.
+                self.assertEqual(arguments.get("limit"), 101,
+                                 "Host dispatched a predictably rejected native batch")
+                return SimpleNamespace(is_error=False, content=[
+                    SimpleNamespace(type="text", text=json.dumps({
+                        "success": True, "clipCount": 101}))])
+            return await original_call(name, arguments)
+
+        session.call_tool = bounded_native_call
+        model = ScriptedModel([
+            decision("invoke", tool="set_clip_style",
+                     inputs={"filter": "enabled", "positionX": 15,
+                             "previewOnly": False}),
+            decision("invoke", tool="set_clip_style",
+                     inputs={"filter": "enabled", "positionX": 15,
+                             "limit": 101, "previewOnly": False}),
+            decision("finish", summary="Model chose a safe native batch limit"),
+        ])
+        grants = {"get_project": "read", "get_timeline": "read",
+                  "set_clip_style": "write"}
+        result = await NativeCreativeControl(
+            session, model, host_tool_access=grants, max_turns=3).run(
+            "Apply the model's chosen style to one hundred and one original clips")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        writes = [args for name, args in session.calls if name == "set_clip_style"]
+        self.assertEqual(len(writes), 1)
+        self.assertEqual(writes[0]["limit"], 101)
+        self.assertEqual(model.observed[1]["last_rejected_native_action_feedback"][
+            "validation_keyword"], "host_clip_style_target_limit_exceeded")
+        self.assertTrue(model.observed[1]["last_rejected_native_action_feedback"][
+            "no_native_dispatch"])
+
     async def test_source_attested_failed_preview_allows_only_a_new_model_decision(self):
         for preview in (None, True):
             with self.subTest(preview=preview):
