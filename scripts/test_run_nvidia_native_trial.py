@@ -23,6 +23,28 @@ from scripts.run_nvidia_native_trial import (
 
 
 class RealNvidiaTrialBootstrapTests(unittest.TestCase):
+    def test_hosted_model_run_requires_broad_offline_native_av_gates_before_secret(self):
+        """No costly hosted decision until the integrated controller is verified."""
+        workflow = (Path(__file__).resolve().parents[1] /
+                    ".github/workflows/zx7-nvidia-native-editor-trial.yml").read_text()
+        step = "Preflight offline native model, picture, sound and revision contracts"
+        self.assertIn(step, workflow)
+        chunk = workflow.split(step, 1)[1].split("      - name:", 1)[0]
+        for suite in (
+                "studio_next.test_native_creative_control",
+                "studio_next.test_native_render_evidence",
+                "studio_next.test_native_editor_diagnostics",
+                "studio_next.test_native_revision_window",
+                "studio_next.test_native_export_audio_preflight",
+                "studio_next.test_native_audio_model_input",
+                "studio_next.test_native_creative_audit",
+                "scripts.test_audit_native_av_trial"):
+            with self.subTest(suite=suite):
+                self.assertIn(suite, chunk)
+        self.assertIn("python -m unittest", chunk)
+        self.assertNotIn("NVIDIA_API_KEY", chunk)
+        self.assertLess(workflow.index(step), workflow.index("NVIDIA_API_KEY:"))
+
     def test_integrated_trial_uses_exact_cumulative_native_source_not_bare_upstream(self):
         """Real neural proof must use the reviewed cumulative BODY editor."""
         from scripts.run_nvidia_native_trial import _PINNED_EDITOR
