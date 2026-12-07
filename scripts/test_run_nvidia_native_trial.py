@@ -65,16 +65,19 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             self.assertIn('--integrated-editor-source "$ZX7_INTEGRATED_NATIVE_EDITOR"', workflow)
 
     def test_resumed_revision_uses_saved_project_and_full_pair_contract(self):
-        from scripts.run_nvidia_native_trial import _TRIAL_MAX_TURNS
+        from scripts.run_nvidia_native_trial import _TRIAL_MAX_TURNS, RestoredNativeTrial
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             grants = root / "host.json"
             grants.write_text(json.dumps({"allowed_tools": {"create_project": "write"}}))
             archive, selected = root / "admitted.zip", root / "projects" / "native"
+            prior_output = root / "outputs" / "cut-one-original-6s.mp4"
+            prior_sha = "f" * 64
             with patch("scripts.run_nvidia_native_trial.prepare_trial",
-                       return_value=({"state": root, "outputs": root}, grants)), patch(
+                       return_value=({"state": root, "outputs": root / "outputs"}, grants)), patch(
                     "scripts.run_nvidia_native_trial.restore_qualified_trial_project",
-                    return_value=selected) as restore, patch(
+                    return_value=RestoredNativeTrial(
+                        selected, ((str(prior_output), prior_sha),))) as restore, patch(
                     "scripts.run_nvidia_native_trial.subprocess.run",
                     side_effect=RuntimeError("no provider called")) as child:
                 with self.assertRaisesRegex(RuntimeError, "no provider called"):
@@ -91,6 +94,13 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             self.assertNotIn("--fresh-trial-project", args)
             self.assertEqual(json.loads(grants.read_text())["allowed_tools"], {"open_project": "write"})
             self.assertIn("two distinct", (root / "brief.txt").read_text())
+            # In a true resume the exact verified prior MP4 path and digest
+            # must reach model-visible context as historical read-only facts,
+            # never as a new render or approved revision.
+            self.assertIn(str(prior_output), (root / "brief.txt").read_text())
+            self.assertIn(prior_sha, (root / "brief.txt").read_text())
+            self.assertIn("historical", (root / "brief.txt").read_text().lower())
+            self.assertIn("not a new render", (root / "brief.txt").read_text().lower())
 
     def test_omni_synthetic_wav_flag_reaches_only_the_exact_authorized_native_session(self):
         from studio_next.nvidia_native_tool_model import NVIDIA_OMNI_AUDIO_MODEL_ID
@@ -1183,12 +1193,22 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
 
             bundle, digest = make_bundle("valid.zip", entries)
             restored = restore_qualified_trial_project(workspace, bundle, digest)
-            self.assertEqual(restored, workspace / "projects" / "unit")
+            self.assertEqual(restored.project_directory, workspace / "projects" / "unit")
             measured = verify_saved_native_trial(workspace, require_audio=True)
             self.assertEqual(measured["verified_source_backed_audio_clips"], 1)
             self.assertEqual(measured["verified_source_backed_video_clips"], 1)
             self.assertEqual(measured["native_project_sha256"],
                              hashlib.sha256(project_bytes).hexdigest())
+            # Restore must return the exact already-verified historical output
+            # identities so the real Brain can find, inspect and independently
+            # judge the first cut without guessing an old filename.
+            self.assertEqual(restored.project_directory, workspace / "projects" / "unit")
+            if physical_export is not None:
+                self.assertEqual(restored.historical_export_paths, (
+                    (str(workspace / "outputs" / "cut-one-original-6s.mp4"),
+                     hashlib.sha256(physical_export).hexdigest()),))
+            else:
+                self.assertEqual(restored.historical_export_paths, ())
             if physical_export is not None:
                 # First saved cut is retained as immutable inspectable media,
                 # NOT a credential, resumed journal, or claimed second cut.
