@@ -6,6 +6,10 @@
 
 [BRIEF](BRIEF.md), [CAPABILITIES](../CAPABILITIES.md), [ENGINEERING_STANDARD](../ENGINEERING_STANDARD.md), [blueprint](../docs/BUILD_BLUEPRINT.md) preserve full A–L. Use the [28 November independent product audit](EVIDENCE/2026-11-28-INDEPENDENT-PRODUCT-AUDIT.md) for evidence and closure criteria. Follow [owner-approved assessment](EVIDENCE/2026-11-27-ENGINEERING-STRATEGY-ASSESSMENT.md) and [blueprint §8](../docs/BUILD_BLUEPRINT.md#8-required-engineering-method-for-every-implementation-task). Reuse native engines, one host authority, source custody, revisions/recovery and physical feedback. Progress = accepted outcome or resolved causal uncertainty, not activity. Separate installed/native/physical/semantic/genuine-model/professional proofs. No mandatory video-first sequence or replacement framework. Deterministic host coordination must not choose art.
 
+## 7 Dec — real offline camera checkpoint
+
+Canonical #356 `9996b5a375924a78b552670ffb0f156dced956c1`: #463 6/6 exact CI; physical #47884891448 proved three native disk-stamped saves, decoded changed picture, original sound, GUI undo/redo and crash recovery. #461 scholarly fallback and #462 pre-cloud offline gates merged. #464/#465 pending. No NVIDIA, model-reviewed final A/V, professional A–L 0/12 or release. Refresh live CI.
+
 ## 7 December — verified G1 recovery and native installation (technical)
 
 Canonical code [4d775a1](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/4d775a1148f6367147bbff937df611164915df7d); draft #356, main unchanged. [#444](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/444) repairs official Blender LTS download fallback with SHA-256 attestation; real native A/V passed. [#445](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/445) reproduced unchanged silent-export verification loop across metadata-only discovery: [RED #47768161025](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47768161025) then [source GREEN 4/4 #47768308588](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47768308588) and [installed native GREEN 2/2 #47768300891](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47768300891). Genuine independently model-reviewed second native A/V cut, semantic hearing, human/professional A–L **0/12** and release remain OPEN. NVIDIA request `run_authorized=false`; no new paid/hosted inference. Refresh live HEAD, artifacts and checks before acting.
@@ -54,4 +58,4 @@ Full 3 Dec source diagnosis and prior failed trial remain in [the immutable pre-
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=79e6e2c05b14d7c74ac5fdfe85f326af316089f5` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=fadb89234eb15053b991eb6bdfff3562adbd4b05` (Git content ID, not security attestation).
