@@ -163,6 +163,10 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                           "currentTimeline": {"id": "timeline-native", "clipCount": 2}}
             elif name == "get_timeline":
                 result = {"id": "timeline-native", "clipLimitApplied": not complete,
+                          "trackCount": 2, "clipCount": 2,
+                          "tracks": [{"id": "video-1", "type": "video"},
+                                     {"id": "audio-1", "type": "audio"}],
+                          "selectedClipIds": [], "selectedClipCount": 0,
                           "clips": [{"id": "clip-1", "type": "video",
                                      "trackId": "video-1", "enabled": True,
                                      "labelColor": ""},
