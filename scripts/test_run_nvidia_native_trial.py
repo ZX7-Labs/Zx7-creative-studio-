@@ -1146,6 +1146,34 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
                 "native_project_sha256": hashlib.sha256(project_bytes).hexdigest(),
             }).encode("utf-8")
 
+            # Create a real independently decodable picture+sound export.
+            # Its existing verified bytes must survive project-only resume,
+            # without silently becoming a new in-session model review receipt.
+            import shutil
+            physical_export = None
+            if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+                first = root / "physical-first-cut.mp4"
+                subprocess.run([
+                    "ffmpeg", "-nostdin", "-hide_banner", "-v", "error",
+                    "-f", "lavfi", "-i", "color=c=blue:s=640x360:r=24:d=1",
+                    "-f", "lavfi", "-i",
+                    "sine=frequency=520:sample_rate=48000:duration=1",
+                    "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-ac", "2", "-shortest",
+                    "-y", str(first)], check=True, timeout=45)
+                physical_export = first.read_bytes()
+                entries["outputs/cut-one-original-6s.mp4"] = physical_export
+                original_evidence = json.loads(entries["native-evaluation.json"])
+                original_evidence["decoded_real_exports"] = [{
+                    "path": str(workspace / "outputs" / "cut-one-original-6s.mp4"),
+                    "sha256": hashlib.sha256(physical_export).hexdigest(),
+                    "bytes": len(physical_export),
+                    "synthetic_trial_delivery_profile_compliant": True,
+                    "decoded_audio_audible": True,
+                }]
+                entries["native-evaluation.json"] = json.dumps(
+                    original_evidence).encode("utf-8")
+
             def make_bundle(name, members):
                 bundle = root / name
                 with ZipFile(bundle, "w", compression=ZIP_DEFLATED) as archive:
@@ -1161,6 +1189,34 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             self.assertEqual(measured["verified_source_backed_video_clips"], 1)
             self.assertEqual(measured["native_project_sha256"],
                              hashlib.sha256(project_bytes).hexdigest())
+            if physical_export is not None:
+                # First saved cut is retained as immutable inspectable media,
+                # NOT a credential, resumed journal, or claimed second cut.
+                self.assertEqual(
+                    (workspace / "outputs" / "cut-one-original-6s.mp4").read_bytes(),
+                    physical_export)
+                self.assertFalse((workspace / "native-journal.jsonl").exists())
+
+                wrong_output = dict(entries)
+                claimed = json.loads(wrong_output["native-evaluation.json"])
+                claimed["decoded_real_exports"][0]["sha256"] = "0" * 64
+                wrong_output["native-evaluation.json"] = json.dumps(claimed).encode()
+                bad_export, bad_export_sha = make_bundle(
+                    "false-output-receipt.zip", wrong_output)
+                with self.assertRaisesRegex(ValueError, "historical export"):
+                    restore_qualified_trial_project(
+                        workspace, bad_export, bad_export_sha)
+
+                escaped = dict(entries)
+                claim = json.loads(escaped["native-evaluation.json"])
+                claim["decoded_real_exports"][0]["path"] = (
+                    str(workspace.parent / "not-allowed.mp4"))
+                escaped["native-evaluation.json"] = json.dumps(claim).encode()
+                escaped_file, escaped_sha = make_bundle(
+                    "export-path-escape.zip", escaped)
+                with self.assertRaisesRegex(ValueError, "historical export"):
+                    restore_qualified_trial_project(
+                        workspace, escaped_file, escaped_sha)
             with self.assertRaisesRegex(ValueError, "bundle does not match"):
                 restore_qualified_trial_project(workspace, bundle, "0" * 64)
 
