@@ -80,7 +80,8 @@ jobs:
           python -m unittest -v \
             scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_integrated_trial_uses_exact_cumulative_native_source_not_bare_upstream \
             scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_bounded_history_exposes_revoked_audiovisual_pair_without_reaccepting_it \
-            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_hosted_model_run_requires_broad_offline_native_av_gates_before_secret
+            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_hosted_model_run_requires_broad_offline_native_av_gates_before_secret \
+            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_full_native_av_preflight_is_executed_offline_on_pr_before_any_cloud_trial
 
   real-model-native-editor-and-export:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/workstream/g1-existing-owner-project-av-snapshot-20261115' && inputs.trial_mode == 'audiovisual'
