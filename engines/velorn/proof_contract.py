@@ -32,9 +32,20 @@ def assert_editor_catalog(discovered, granted, upstream):
             original_props = original["properties"]
             opacity = props["transform"]["properties"]["opacity"]
             original_opacity = original_props["transform"]["properties"]["opacity"]
+            position_y = props["transform"]["properties"]["positionY"]
+            original_position_y = original_props["transform"]["properties"]["positionY"]
             assert "steady-state" in opacity["description"], tool.name
             assert "base" in props["animationPreset"]["description"], tool.name
+            # The host may enrich ONLY attested descriptions; the real
+            # NVIDIA G1 model lost an initial bottom-aligned title because
+            # native positive Y moves DOWN and off the 640x360 canvas.
+            # Require the warning and then restore only that description
+            # before asserting the entire remaining schema equals upstream.
+            assert "down" in position_y["description"], tool.name
+            assert "bottom-aligned" in position_y["description"], tool.name
+            assert "out of frame" in position_y["description"], tool.name
             for changed, raw in ((opacity, original_opacity),
+                                 (position_y, original_position_y),
                                  (props["animationPreset"], original_props["animationPreset"])):
                 if "description" in raw:
                     changed["description"] = raw["description"]

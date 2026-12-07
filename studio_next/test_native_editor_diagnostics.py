@@ -130,18 +130,67 @@ class NativeContentDiagnosticsTests(unittest.TestCase):
 
     def test_semantic_description_changes_do_not_rewrite_schema_rules_or_original(self):
         schema = {"type": "object", "properties": {
-            "transform": {"type": "object", "properties": {"opacity": {"type": "number"}}},
+            "transform": {"type": "object", "properties": {
+                "opacity": {"type": "number"}, "positionY": {"type": "number"}}},
             "animationPreset": {"type": "string", "enum": ["fade", "none"]}}}
         original = copy.deepcopy(schema)
-        enriched = describe_native_text_semantics("add_text_clip", schema)
-        self.assertEqual(schema, original)
-        self.assertIn("steady-state target", enriched["properties"]["transform"]["properties"]["opacity"]["description"])
-        for node in (enriched["properties"]["transform"]["properties"]["opacity"],
-                     enriched["properties"]["animationPreset"]):
-            node.pop("description")
-        self.assertEqual(enriched, original)
+        for native_name in ("add_text_clip", "update_text_clip"):
+            enriched = describe_native_text_semantics(native_name, schema)
+            self.assertEqual(schema, original)
+            self.assertIn("steady-state target",
+                          enriched["properties"]["transform"]["properties"]["opacity"]["description"])
+            y_semantics = enriched["properties"]["transform"]["properties"]["positionY"]["description"]
+            # In original genuine model #47838945566, an acknowledged
+            # bottom-aligned text clip at native Y=+130 rendered exactly
+            # the original MP4. The model later changed it to Y=-130,
+            # making the title visible only on the final unreviewed export.
+            # Source-attested canvas direction, not a host-chosen position,
+            # must reach the model before any optional title placement.
+            self.assertIn("down", y_semantics.lower())
+            self.assertIn("bottom-aligned", y_semantics)
+            self.assertIn("out of frame", y_semantics)
+            self.assertIn("negative", y_semantics.lower())
+            for node in (enriched["properties"]["transform"]["properties"]["opacity"],
+                         enriched["properties"]["transform"]["properties"]["positionY"],
+                         enriched["properties"]["animationPreset"]):
+                node.pop("description")
+            self.assertEqual(enriched, original)
         with self.assertRaises(ValueError):
             describe_native_text_semantics("add_text_clip", {"type": "object"})
+
+    def test_y_direction_survives_model_facing_native_tool_schema(self):
+        # A helper warning that never reaches the real model's function
+        # parameters cannot prevent the genuine off-frame placement failure.
+        # Exercise the same provider function mapping as the native model
+        # adapter; do not call an external model or change its tool grants.
+        from studio_next.nvidia_native_tool_model import NvidiaNativeToolCreativeModel
+        for name in ("add_text_clip", "update_text_clip"):
+            with self.subTest(name=name):
+                original_schema = {"type": "object", "properties": {
+                    "transform": {"type": "object", "properties": {
+                        "opacity": {"type": "number"},
+                        "positionY": {"type": "number"},
+                    }},
+                    "animationPreset": {"type": "string", "enum": ["fade", "none"]},
+                }}
+                native = {"name": name, "description": "Source-pinned native text tool",
+                          "input_schema": describe_native_text_semantics(
+                              name, original_schema)}
+                functions, routes = NvidiaNativeToolCreativeModel._tool_surface({
+                    "available_actions": ["invoke"],
+                    "compact_tool_catalog": False,
+                    "actual_granted_native_tools": [name],
+                    "host_native_tool_contracts": [native]})
+                self.assertEqual(routes, {"zx7_native_" + name: ("invoke", name)})
+                parameters = functions[0]["function"]["parameters"]
+                forwarded = parameters["properties"]["inputs"]["properties"][
+                    "transform"]["properties"]["positionY"]
+                self.assertEqual(forwarded["type"], "number")
+                self.assertIn("down", forwarded["description"].lower())
+                self.assertIn("out of frame", forwarded["description"])
+                self.assertNotIn("description",
+                                 original_schema["properties"]["transform"][
+                                     "properties"]["positionY"])
 
     def test_source_pinned_overlay_tool_warning_reaches_actual_model_function_schema(self):
         from studio_next.nvidia_native_tool_model import NvidiaNativeToolCreativeModel

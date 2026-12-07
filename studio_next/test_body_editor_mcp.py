@@ -201,7 +201,11 @@ class EditorMCPTests(unittest.IsolatedAsyncioTestCase):
                 "type": "object", "properties": {
                     "text": {"type": "string"}, "trackId": {"type": "string"},
                     "transform": {"type": "object", "properties": {
-                        "opacity": {"type": "number"}}},
+                        # Real pinned electron/mcpServer.js text schema has
+                        # both fields. Do not weaken source-attested validation
+                        # merely to accept an outdated miniature fixture.
+                        "opacity": {"type": "number"},
+                        "positionY": {"type": "number"}}},
                     "animationPreset": {"type": "string", "enum": ["fade", "none"]}},
                 "required": ["text"]}},
             {"name": "add_shape_clip", "description": "Native shape", "inputSchema": {
@@ -226,6 +230,14 @@ class EditorMCPTests(unittest.IsolatedAsyncioTestCase):
                         "name": name, "description": catalog[name].description,
                         "input_schema": catalog[name].input_schema}]})
                 self.assertIn("SAME-TRACK OVERWRITE", specs[0]["function"]["description"])
+                if name == "add_text_clip":
+                    # Verify model-visible native coordinate semantics at
+                    # the actual source-attested MCP bridge boundary too.
+                    y = specs[0]["function"]["parameters"]["properties"]["inputs"][
+                        "properties"]["transform"]["properties"]["positionY"]
+                    self.assertEqual(y["type"], "number")
+                    self.assertIn("down", y["description"])
+                    self.assertIn("out of frame", y["description"])
             self.assertFalse(any(r["method"] == "tools/call" for r in self.requests))
 
         self.client = LocalEditorClient(self.endpoint, allowed_tools={
