@@ -842,7 +842,13 @@ def restore_qualified_trial_project(workspace, bundle, expected_sha):
         # Restore a closed, path-bound, SHA-attested historical output for
         # NEW model-selected review. Never restore the old decision journal.
         historical = evidence.get("decoded_real_exports", [])
-        if type(historical) is not list or len(historical) > 4:
+        # Actual Super VL G1 #47773098391 retained five SHA-bound audible
+        # synthetic outputs, three visually distinct. Rejecting all five
+        # would discard the latest genuine model-authored native work before
+        # the next independent review. The per-file/combined byte budgets,
+        # exact closed output root, physical audio/video re-decode, source
+        # custody, and no-replayed-journal conditions remain unchanged.
+        if type(historical) is not list or len(historical) > 8:
             raise ValueError("historical export evidence exceeds bounded resume scope")
         historical_exports = {}
         aggregate_bytes = 0

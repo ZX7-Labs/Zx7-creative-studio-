@@ -1217,6 +1217,54 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
                     physical_export)
                 self.assertFalse((workspace / "native-journal.jsonl").exists())
 
+                # The real authenticated 7 Dec Super VL 48-turn run exported
+                # FIVE SHA-bound playable synthetic A/V files (three unique
+                # picture sequences). The previous four-record preflight would
+                # reject even this honest completed fixture before the next
+                # model could inspect the already-saved editable project.
+                # Expand only the bounded source-verified resume inventory,
+                # not model acceptance, playback trust, or owner-media scope.
+                continued = dict(entries)
+                original_receipt = json.loads(continued["native-evaluation.json"])
+                for index in range(1, 5):
+                    name = f"cut-current-verified-{index}.mp4"
+                    continued[f"outputs/{name}"] = physical_export
+                    original_receipt["decoded_real_exports"].append({
+                        "path": str(workspace / "outputs" / name),
+                        "sha256": hashlib.sha256(physical_export).hexdigest(),
+                        "bytes": len(physical_export),
+                        "synthetic_trial_delivery_profile_compliant": True,
+                        "decoded_audio_audible": True,
+                    })
+                continued["native-evaluation.json"] = json.dumps(
+                    original_receipt).encode("utf-8")
+                multi, multi_sha = make_bundle("five-physically-verified-exports.zip", continued)
+                resumed = restore_qualified_trial_project(workspace, multi, multi_sha)
+                self.assertEqual(len(resumed.historical_export_paths), 5)
+                self.assertEqual({identity for _, identity in resumed.historical_export_paths},
+                                 {hashlib.sha256(physical_export).hexdigest()})
+                self.assertFalse((workspace / "native-journal.jsonl").exists())
+
+                # Count is still strictly bounded; eight outputs may be
+                # independently source-checked, but nine are not an open-ended
+                # migration or authorization to process arbitrary media.
+                over = dict(continued)
+                extra = json.loads(over["native-evaluation.json"])
+                for index in range(5, 9):
+                    name = f"cut-extra-{index}.mp4"
+                    over[f"outputs/{name}"] = physical_export
+                    extra["decoded_real_exports"].append({
+                        "path": str(workspace / "outputs" / name),
+                        "sha256": hashlib.sha256(physical_export).hexdigest(),
+                        "bytes": len(physical_export),
+                        "synthetic_trial_delivery_profile_compliant": True,
+                        "decoded_audio_audible": True,
+                    })
+                over["native-evaluation.json"] = json.dumps(extra).encode("utf-8")
+                too_many, too_many_sha = make_bundle("nine-outputs-rejected.zip", over)
+                with self.assertRaisesRegex(ValueError, "historical export evidence exceeds"):
+                    restore_qualified_trial_project(workspace, too_many, too_many_sha)
+
                 wrong_output = dict(entries)
                 claimed = json.loads(wrong_output["native-evaluation.json"])
                 claimed["decoded_real_exports"][0]["sha256"] = "0" * 64
