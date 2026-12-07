@@ -159,6 +159,33 @@ class ExplicitNvidiaAudiovisualAdmissionTests(unittest.TestCase):
                     with self.assertRaises(SmokeRequestError):
                         check(value, profile, artifact, sha)
 
+    def test_full_resume_revision_is_dispatchable_without_downgrading_acceptance(self):
+        """An archived real first film must be eligible for the actual second-cut
+        audition, not only the 20-turn *first-export* qualification route.
+
+        The repo retains workflow_dispatch + exact approved SHA/request ID,
+        and normal push/PR admission cannot access provider credentials.
+        """
+        workflow = (Path(__file__).resolve().parents[1] /
+                    ".github/workflows/zx7-nvidia-native-editor-trial.yml").read_text()
+        self.assertIn(
+            "options: [revision, first_export, resume_first_export, resume_revision]",
+            workflow)
+        self.assertIn(
+            "if: inputs.trial_profile == 'resume_first_export' || inputs.trial_profile == 'resume_revision'",
+            workflow)
+        self.assertIn(
+            'if [[ "$TRIAL_PROFILE" == resume_first_export || "$TRIAL_PROFILE" == resume_revision ]]; then',
+            workflow)
+        self.assertIn(
+            'if [[ "$TRIAL_PROFILE" == first_export || "$TRIAL_PROFILE" == resume_first_export ]]; then',
+            workflow)
+        self.assertIn('profile_flags+=(--qualification --indexed-catalog)', workflow)
+        self.assertIn('profile_flags+=(--resume-bundle "$RUNNER_TEMP/zx7-synthetic-resume.zip")', workflow)
+        self.assertIn('profile_flags+=(--resume-bundle-sha256 "$RESUME_BUNDLE_SHA256")', workflow)
+        self.assertIn('github.event_name == \'workflow_dispatch\'', workflow)
+        self.assertNotIn('on: push\n', workflow)
+
     def test_manual_workflow_wires_qualified_resume_without_automatic_cloud_calls(self):
         workflow = (Path(__file__).resolve().parents[1] /
                     ".github/workflows/zx7-nvidia-native-editor-trial.yml").read_text()
