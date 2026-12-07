@@ -632,5 +632,78 @@ class LiveMachineDiscoveryTests(unittest.IsolatedAsyncioTestCase):
                 CapabilityFabric({"graphics": (ops, grants, {}, effects)})
 
 
+class CapabilityBatchDisclosureTests(unittest.TestCase):
+    """Studio tool router: source-bound batch retrieval, never a new grant.
+
+    Real G1 #47781984888 spent 27/44 neural turns searching a 21-tool
+    indexed native editor. Exact tool identities were already in the host
+    index, but retrieving one at a time consumed the creative decision budget.
+    """
+
+    def test_multi_step_studio_loads_actual_authorized_tools_in_one_read_only_turn(self):
+        names = ("get_project", "get_timeline", "get_assets",
+                 "find_timeline_items", "save_project", "set_clip_style",
+                 "set_clip_audio", "add_text_clip", "update_text_clip",
+                 "export_timeline", "import_asset_from_path",
+                 "add_asset_to_timeline", "add_track", "move_clips",
+                 "add_shape_clip", "update_shape_clip",
+                 "inspect_export_file", "check_export_readiness",
+                 "inspect_timeline_frame", "open_project", "create_timeline")
+        grants = {name: ("read" if name.startswith(("get_", "find_", "inspect_", "check_"))
+                         else "write") for name in names}
+        fabric = CapabilityFabric({"native": (
+            [tool(name, "Actual native BODY-granted operation") for name in names],
+            grants)})
+        self.assertEqual(fabric.count, 21)
+        index = fabric.exact_lookup_index()
+        self.assertIsNotNone(index)
+        self.assertIn("ids:", index["query"])
+        for chosen in (
+                ("get_timeline", "set_clip_style", "save_project"),
+                ("export_timeline", "inspect_export_file", "get_assets"),
+                ("import_asset_from_path", "add_asset_to_timeline",
+                 "set_clip_audio", "add_text_clip")):
+            with self.subTest(phase=chosen):
+                query = "ids:" + ",".join("native/" + name for name in chosen)
+                result = fabric.search(query, limit=len(chosen))
+                self.assertEqual([m["id"] for m in result["matches"]],
+                                 ["native/" + name for name in chosen])
+                self.assertTrue(result["exact_batch_retrieval"])
+                self.assertFalse(result["has_more"])
+                self.assertFalse(result["requires_refinement"])
+                self.assertTrue(all(
+                    m["access"] == grants[m["id"].split("/", 1)[1]]
+                    for m in result["matches"]))
+                self.assertFalse(any("input_schema" in m for m in result["matches"]))
+        self.assertNotIn("model-created-anything", json.dumps(fabric.overview()))
+
+    def test_batch_is_atomic_exact_closed_and_does_not_resolve_ambiguous_names(self):
+        f = CapabilityFabric({
+            "video": ([tool("mask"), tool("export")],
+                      {"mask": "write", "export": "write"}),
+            "graphics": ([tool("mask")], {"mask": "write"})})
+        valid = f.search("ids:video/mask,graphics/mask", limit=2)
+        self.assertEqual([x["id"] for x in valid["matches"]],
+                         ["video/mask", "graphics/mask"])
+        for query in (
+                "ids:mask", "ids:video/mask,unknown/wipe",
+                "ids:video/mask,video/mask",
+                "ids:video/mask,,graphics/mask",
+                "ids:video/mask, graphics/mask",
+                "ids:video/mask,graphics/mask,video/export",
+                "ids:video/mask;graphics/mask",
+                "ids:video/mask,video/export,unknown/wipe"):
+            with self.subTest(query=query), self.assertRaises(CapabilityContractError):
+                f.search(query, limit=2)
+        # A revoked host grant disappears from the next catalog and cannot
+        # be summoned by reusing an old exact ID in a model response.
+        revoked = CapabilityFabric({"video": (
+            [tool("mask"), tool("export")], {"export": "write"})})
+        with self.assertRaises(CapabilityContractError):
+            revoked.search("ids:video/mask", limit=1)
+        self.assertNotIn("mask", json.dumps(revoked.exact_lookup_index()))
+        self.assertFalse(f.search("unrecognized multi-step studio tool")["matches"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -393,6 +393,17 @@ class NativeTypedNvidiaTransportTests(unittest.TestCase):
                          {_provider_function("add_asset_to_timeline"),
                           "zx7_search_host_capabilities"})
         self.assertNotIn(_provider_function("get_project"), mapping)
+        # The host-authorized multi-tool path is discoverable to the actual
+        # indexed NVIDIA transport; no new provider function/API is invented.
+        batch = next(x["function"] for x in functions
+                     if x["function"]["name"] == "zx7_search_host_capabilities")
+        self.assertIn("ids:native/get_timeline,native/set_clip_style",
+                      batch["description"])
+        self.assertEqual(set(batch["parameters"]["properties"]),
+                         {"query", "limit", "reason"})
+        self.assertEqual(set(batch["parameters"]["required"]),
+                         {"query", "reason"})
+        self.assertTrue(batch["parameters"]["additionalProperties"] is False)
 
     def test_host_grant_mismatch_duplicate_names_and_bad_schemas_rejected_before_network(self):
         model = NvidiaNativeToolCreativeModel(system_prompt="ignored")

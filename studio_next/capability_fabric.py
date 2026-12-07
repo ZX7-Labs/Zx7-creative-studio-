@@ -342,7 +342,7 @@ class CapabilityFabric:
             return None
         index = {"revision": self.revision, "operation_ids": identities,
                  "retrieval_only_not_execution_grant": True,
-                 "query": "Use an exact operation_id as the search query; select a returned tool before invoking."}
+                 "query": "Use exact ID; batch 1-8 as ids:native/get_timeline,native/set_clip_style. No execution."}
         if len(json.dumps(index).encode("utf-8")) > 4096:
             return None
         return index
@@ -352,6 +352,41 @@ class CapabilityFabric:
                 len(query.encode("utf-8")) > 160 or
                 type(limit) is not int or not 1 <= limit <= 8):
             raise CapabilityContractError("Use a bounded descriptive capability query")
+        # Multi-step studio tasks often require several native operations.
+        # Genuine NVIDIA G1 #47781984888 wasted 27/44 decisions repeatedly
+        # searching a granted 21-tool catalog (25 searches returned no tool).
+        # 2026 MCP progressive disclosure and Tool Recommendation research:
+        # retain the immutable trusted catalog, but let the Brain explicitly
+        # retrieve up to eight EXACT source-namespaced IDs in ONE read-only
+        # metadata turn. This does NOT execute a tool, invent a plan, bypass
+        # an installed schema, relax a write permission or select art.
+        # Reject the entire batch, not just offending entries, on ambiguity,
+        # duplicates, whitespace tricks, unknown/revoked names or overflow.
+        # Existing free-text lexical and single exact-ID queries are unchanged.
+        if query.startswith("ids:"):
+            identities = query[4:].split(",")
+            if (not 1 <= len(identities) <= limit or
+                    len(set(identities)) != len(identities) or
+                    any(not ident or ident != ident.strip() or
+                        ident not in self._records for ident in identities)):
+                raise CapabilityContractError(
+                    "Exact tool batch requires 1-8 unique current host-granted operation IDs")
+            entries = []
+            for identity in identities:
+                record = self._records[identity]
+                props = record["input_schema"].get("properties")
+                entries.append({
+                    "id": identity,
+                    "description": record["description"][:96],
+                    "access": record["access"],
+                    "parameters_sample": list(props)[:6] if isinstance(props, dict) else [],
+                    "requires": list(record["requires"]),
+                    "may_enable": list(record["may_enable"]),
+                })
+            return {"revision": self.revision, "matches": entries,
+                    "has_more": False, "requires_refinement": False,
+                    "candidates_examined": len(identities),
+                    "exact_batch_retrieval": True}
         # Exact host-granted operation identity is stronger than any lexical
         # similarity. This never invents a tool, widens grants or authorizes
         # dispatch: it only returns the existing contract for model inspection.

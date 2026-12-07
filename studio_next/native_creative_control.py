@@ -2671,6 +2671,31 @@ class NativeCreativeControl:
                 if post_write_project_read_available:
                     self._host_frontier_tools = ["get_project"] + [
                         tool for tool in self._host_frontier_tools if tool != "get_project"]
+                # Real NVIDIA G1 #47781984888 independently verified and
+                # inspected the first picture+sound export, then used 25 empty
+                # tool searches instead of making a new creative edit. Once
+                # trusted CURRENT receipts bind verified video, timed frame
+                # observation and complete numeric audio observation to the
+                # SAME export SHA, make the host's already-declared actual
+                # content-edit roles selectable as a SMALL set of possibilities.
+                # This is state-aware progressive disclosure, NOT a recipe:
+                # no model action is chosen, no native call is issued, no
+                # artistic values are selected and no permissions are added.
+                # Revoked/uncertain media receipts or a fresh native write
+                # clear these current sets automatically; final readiness
+                # still requires independent revised-export review.
+                current_observed_av = export_evidence["current_verified"].intersection(
+                    export_evidence["current_timed_frames"],
+                    export_evidence["current_full_audio"])
+                if (self.catalog_mode == "indexed" and self._requires_av_review
+                        and current_observed_av
+                        and bool(self._missing_completion_evidence())):
+                    revision_options = [
+                        name for name in sorted(self.host_content_revision_tools)
+                        if (name in self.tools and self.host_tool_access.get(name) == "write"
+                            and not self._host_write_already_acknowledged(name))]
+                    self._host_frontier_tools = list(dict.fromkeys([
+                        *self._host_frontier_tools, *revision_options]))
                 # A full host read/recovery frontier cannot hide every
                 # tool the model independently found. Limit the *offered*
                 # contracts to eight without changing actual host grants.
@@ -3262,8 +3287,26 @@ class NativeCreativeControl:
                     # with other searches. An adjacent-only check missed them.
                     repetitions = self._search_streak_counts.get(signature, 0)
                     self._search_streak_counts[signature] = repetitions + 1
-                    self._last_search_result = self._capabilities.search(
-                        args["query"], limit=args.get("limit", 6))
+                    from .capability_fabric import CapabilityContractError
+                    try:
+                        self._last_search_result = self._capabilities.search(
+                            args["query"], limit=args.get("limit", 6))
+                    except CapabilityContractError:
+                        # A mistaken/hallucinated exact batch must not crash
+                        # a 48-turn creative session or authorize a valid
+                        # partial prefix. This is bounded metadata rejection,
+                        # NOT native dispatch, an inferred alternate tool,
+                        # or a permission to execute unsearched capabilities.
+                        # Do not echo attempted names or arbitrary query text.
+                        self._last_search_result = {
+                            "revision": self._capabilities.revision,
+                            "matches": [], "has_more": False,
+                            "requires_refinement": True,
+                            "candidates_examined": 0,
+                            "invalid_exact_batch_query": True,
+                            "use_only_current_host_granted_operation_ids": True,
+                            "no_native_dispatch": True,
+                        }
                     # A genuine Super VL run repeated an identical query
                     # with zero catalog candidates across native reads/edits.
                     # The ordinary metadata streak deliberately resets after
