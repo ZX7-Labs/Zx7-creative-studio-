@@ -10,6 +10,13 @@ on:
       - "scripts/nvidia_av_trial_request.py"
       - "scripts/test_nvidia_av_trial_request.py"
       - "scripts/run_nvidia_native_trial.py"
+      - "studio_next/native_*.py"
+      - "studio_next/test_native_*.py"
+      - "studio_next/body_editor_*.py"
+      - "studio_next/editor_runtime/**"
+      - "engines/velorn/**"
+      - "scripts/audit_native_av_trial.py"
+      - "scripts/test_audit_native_av_trial.py"
   workflow_dispatch:
     inputs:
       trial_mode:
@@ -51,6 +58,13 @@ on:
       - "studio_next/nvidia_model.py"
       - "studio_next/nvidia_native_tool_model.py"
       - "studio_next/test_nvidia_model.py"
+      - "studio_next/native_*.py"
+      - "studio_next/test_native_*.py"
+      - "studio_next/body_editor_*.py"
+      - "studio_next/editor_runtime/**"
+      - "engines/velorn/**"
+      - "scripts/audit_native_av_trial.py"
+      - "scripts/test_audit_native_av_trial.py"
 
 permissions:
   contents: read
@@ -80,7 +94,48 @@ jobs:
           python -m unittest -v \
             scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_integrated_trial_uses_exact_cumulative_native_source_not_bare_upstream \
             scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_bounded_history_exposes_revoked_audiovisual_pair_without_reaccepting_it \
-            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_hosted_model_run_requires_broad_offline_native_av_gates_before_secret
+            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_hosted_model_run_requires_broad_offline_native_av_gates_before_secret \
+            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_full_native_av_preflight_is_executed_offline_on_pr_before_any_cloud_trial
+
+  offline-native-av-preflight:
+    # An actionable PRE-approval gate: exact same deterministic suites as
+    # the guarded hosted dispatch, but always on PR/push with no provider key.
+    # These are real native-controller/physical-decoder unit regressions,
+    # not a mocked acceptance of professional art or a real neural run.
+    if: github.event_name != 'workflow_dispatch'
+    needs: [request-admission-contract]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - name: Checkout exact candidate source without retained credentials
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install real offline decoder and declared production source dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          python -m pip install --no-cache-dir '.[editor,production]'
+      - name: Reject hosted secrets and execute full model-independent native AV preflight
+        run: |
+          set -euo pipefail
+          test -z "${NVIDIA_API_KEY:-}"
+          test -z "${OPENAI_API_KEY:-}"
+          test -z "${ANTHROPIC_API_KEY:-}"
+          python -m unittest -v \
+            studio_next.test_native_creative_control \
+            studio_next.test_native_render_evidence \
+            studio_next.test_native_editor_diagnostics \
+            studio_next.test_native_revision_window \
+            studio_next.test_native_export_audio_preflight \
+            studio_next.test_native_audio_model_input \
+            studio_next.test_native_creative_audit \
+            scripts.test_audit_native_av_trial
 
   real-model-native-editor-and-export:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/workstream/g1-existing-owner-project-av-snapshot-20261115' && inputs.trial_mode == 'audiovisual'
