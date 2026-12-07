@@ -20,7 +20,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: zx7-native-range-proof
+  # Preserve exact-head native proof across unrelated PRs. Only a newer
+  # run for the same PR (or workflow_dispatch branch) supersedes its own run.
+  group: zx7-native-range-proof-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   editorial-planner:
