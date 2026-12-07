@@ -37,6 +37,16 @@ class OriginalCameraInstalledSourceTests(unittest.TestCase):
         self.assertIn("inject_gui_keyboard", (
             ROOT / "engines/velorn/mcp-e2e.py").read_text(encoding="utf-8"))
 
+    def test_crash_proof_uses_only_source_authorized_isolated_xvfb_display(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        implementation = (
+            ROOT / "engines/velorn/native_crash_proof.py").read_text(
+                encoding="utf-8")
+        self.assertIn('display != "127.0.0.1:97"', implementation)
+        self.assertIn("--display 127.0.0.1:97", source)
+        self.assertNotIn("--display 127.0.0.1:95", source)
+        self.assertIn("--xvfb-binary /usr/bin/Xvfb", source)
+
     def test_source_guard_runs_before_network_camera_and_physical_proof(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("  source-provenance:", source)
