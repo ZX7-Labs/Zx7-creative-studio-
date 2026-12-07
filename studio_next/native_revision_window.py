@@ -5,6 +5,17 @@ import json
 import math
 
 
+def _finite_number(value):
+    """Only representable finite native numbers; never coerce booleans."""
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        # Arbitrarily large JSON integers cannot be physical media clocks.
+        return False
+
+
 def _unique(pairs):
     data = {}
     for key, value in pairs:
@@ -17,7 +28,12 @@ def _unique(pairs):
 def _read(texts, active_id):
     if (not isinstance(texts, (tuple, list)) or len(texts) != 1 or
             type(texts[0]) is not str or
-            not 0 < len(texts[0].encode("utf-8")) <= 4_000_000):
+            not 0 < len(texts[0]) <= 4_000_000):
+        return None
+    try:
+        if len(texts[0].encode("utf-8")) > 4_000_000:
+            return None
+    except UnicodeError:
         return None
     try:
         body = json.loads(
@@ -53,8 +69,7 @@ def _read(texts, active_id):
     master = body.get("masterAudio")
     if "masterAudio" in body:
         if (type(master) is not dict or
-                type(master.get("volume")) not in (int, float) or
-                not math.isfinite(master["volume"]) or
+                not _finite_number(master.get("volume")) or
                 not 0 <= master["volume"] <= 200 or
                 type(master.get("inserts")) is not list or
                 len(master["inserts"]) > 128 or
@@ -100,8 +115,7 @@ def source_bound_visual_revision_export_state(
     selection = export_inputs["range"]
     begin, end = export_inputs.get("startSeconds"), export_inputs.get("endSeconds")
     if (selection == "custom" and
-            (type(begin) not in (int, float) or type(end) not in (int, float) or
-             not math.isfinite(begin) or not math.isfinite(end) or
+            (not _finite_number(begin) or not _finite_number(end) or
              begin < 0 or end <= begin)):
         return unknown
     before, after = _read(before_texts, active_timeline_id), _read(after_texts, active_timeline_id)
@@ -153,9 +167,7 @@ def source_bound_visual_revision_export_state(
                 metadata.get("sourceTool") != "add_asset_to_timeline" or
                 metadata.get("embeddedAudioFromVideoAsset") is not True or
                 audio.get("enabled", True) is not True or
-                type(sound_at) not in (int, float) or
-                type(sound_length) not in (int, float) or
-                not math.isfinite(sound_at) or not math.isfinite(sound_length) or
+                not _finite_number(sound_at) or not _finite_number(sound_length) or
                 sound_at < 0 or sound_length <= 0 or
                 sound_at != video.get("startTime") or
                 sound_length != video.get("duration")):
@@ -177,8 +189,7 @@ def source_bound_visual_revision_export_state(
                     asset != asset.strip() or any(ord(char) < 32 for char in asset)):
                 return unknown
         at, duration = clip.get("startTime"), clip.get("duration")
-        if (type(at) not in (int, float) or type(duration) not in (int, float) or
-                not math.isfinite(at) or not math.isfinite(duration) or
+        if (not _finite_number(at) or not _finite_number(duration) or
                 at < 0 or duration <= 0):
             return unknown
         enabled = clip.get("enabled", True)
