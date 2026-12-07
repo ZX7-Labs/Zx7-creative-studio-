@@ -191,7 +191,22 @@ def _bounded_json_get(url):
         # query, DNS details or arbitrary exception message in the model/log.
         cause = exc.reason if isinstance(exc, urllib.error.URLError) else exc
         if isinstance(exc, urllib.error.HTTPError):
-            kind = "http_status"
+            # RFC 9110 / RFC 6585 semantics are enough to distinguish the
+            # next diagnostic action, without exposing a server-controlled
+            # reason phrase, private URL/query, response headers or body.
+            # Classification NEVER changes retry/redirect/provider policy:
+            # even 429 and 5xx still fail closed with one request.
+            code = exc.code
+            if type(code) is int and code in (401, 403):
+                kind = "http_denied"
+            elif type(code) is int and code == 429:
+                kind = "http_rate_limited"
+            elif type(code) is int and code == 404:
+                kind = "http_not_found"
+            elif type(code) is int and 500 <= code <= 599:
+                kind = "http_server_error"
+            else:
+                kind = "http_status"
         elif isinstance(cause, TimeoutError):
             kind = "timeout"
         elif isinstance(cause, socket.gaierror):
