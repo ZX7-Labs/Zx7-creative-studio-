@@ -269,3 +269,99 @@ class GatewayMcpSessionTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+
+class CrossDomainCreativeResearchAndNativeToolTests(unittest.IsolatedAsyncioTestCase):
+    """One Brain and one admission boundary spanning research and native art."""
+
+    async def test_one_model_selects_public_3d_research_and_native_creative_tool(self):
+        import json
+        from studio_next.creative_research import CreativeResearch
+        from studio_next.creative_research_mcp import CreativeResearchMcpSession
+
+        outbound = []
+
+        def public_metadata(url):
+            outbound.append(url)
+            return {"results": [{"slug": "basalt_rock_public_01"}]}
+
+        research = CreativeResearchMcpSession(
+            allow_public_research=True,
+            research_client=CreativeResearch(public_metadata),
+            max_calls=2)
+        graphic = LocalMcpSource()
+        budget = CapabilitySessionBudget(
+            max_calls=2, max_writes=1,
+            per_source={"research": 1, "graphics": 1})
+        gateway = CapabilityGateway({
+            "research": (research, research.grants),
+            "graphics": (graphic, {"read_native": "read",
+                                   "write_native": "write"}),
+        }, session_budget=budget)
+        await gateway.refresh()
+        view = CombinedCapabilityMcpSession(gateway, "research", "graphics")
+        names = {tool.name for tool in (await view.list_tools()).tools}
+        self.assertTrue({"research_assets", "research_studies",
+                         "write_native", "read_native"}.issubset(names))
+        self.assertEqual(outbound, [])
+        self.assertEqual(graphic.calls, [])
+
+        model = ScriptedModel([
+            decision("invoke", tool="research_assets", inputs={
+                "query": "public volcanic rock", "media": "3d",
+                "provider": "poly_haven", "limit": 2}),
+            decision("invoke", tool="write_native", inputs={"value": 7}),
+            decision("finish", summary="Synthetic protocol only, no art acceptance"),
+        ])
+        result = await NativeCreativeControl(
+            view, model, max_turns=3,
+            host_tool_access={**research.grants,
+                              "read_native": "read", "write_native": "write"}
+        ).run("Discover a suitable original 3D material and operate a real tool")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        self.assertFalse(result["native_editing_capability_complete"])
+        self.assertEqual(len(outbound), 1)
+        self.assertTrue(outbound[0].startswith("https://api.polyhaven.com/search?"))
+        self.assertEqual(graphic.calls, [("write_native", {"value": 7})])
+        self.assertEqual(gateway.host_budget_evidence()["reserved_calls"], 2)
+        self.assertEqual(gateway.host_budget_evidence()["reserved_writes"], 1)
+        self.assertEqual(len(model.observed), 3)
+        self.assertIn("research_assets",
+                      model.observed[0]["selectable_native_tools"])
+        self.assertIn("write_native",
+                      model.observed[1]["selectable_native_tools"])
+        visible = json.loads(model.observed[1]["last_native_result_texts"][0])
+        self.assertEqual(visible["provider"], "poly_haven")
+        self.assertEqual(visible["results"][0]["rights_status"], "candidate_unverified")
+        self.assertFalse(visible["import_authorized"])
+        self.assertFalse(visible["rights_verified"])
+
+    async def test_model_cannot_gain_public_network_by_adding_research_name(self):
+        from studio_next.creative_research_mcp import CreativeResearchMcpSession
+        from studio_next.creative_research import CreativeResearch
+
+        requests = []
+
+        def disallowed_network(url):
+            requests.append(url)
+            raise AssertionError("Research must not run without owner grant")
+
+        with self.assertRaises(PermissionError):
+            CreativeResearchMcpSession(
+                allow_public_research=False,
+                research_client=CreativeResearch(disallowed_network))
+        graphic = LocalMcpSource()
+        gateway = CapabilityGateway({
+            "graphics": (graphic, {"read_native": "read",
+                                   "write_native": "write"})})
+        await gateway.refresh()
+        view = CombinedCapabilityMcpSession(gateway, "graphics")
+        self.assertNotIn("research_assets",
+                         {tool.name for tool in (await view.list_tools()).tools})
+        with self.assertRaises(CapabilityExecutionError):
+            await view.call_tool("research_assets", {
+                "query": "private client project",
+                "media": "3d", "provider": "poly_haven"})
+        self.assertEqual(requests, [])
+        self.assertEqual(graphic.calls, [])
+        self.assertEqual(gateway.evidence(), [])
