@@ -1,5 +1,9 @@
 # ZX7 evidence — retrieval index
 
+## 7 December — source recovery evidence, not neural acceptance
+
+[#444](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/444): official Blender archive+SHA native [GREEN 47767071203](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47767071203). [#445](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/445): [RED unchanged-export loop 47768161025](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47768161025), [source GREEN 4/4 47768308588](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47768308588), [real installed native GREEN 2/2 47768300891](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47768300891); integrated at [4d775a1](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/4d775a1148f6367147bbff937df611164915df7d). Genuine model second A/V, A–L 0/12 remain OPEN.
+
 ## 7 December — genuine archived first A/V film recoverable and visible to independent Brain
 
 [PR #440](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/440) 16/16 exact PR-head checks: pinned native get_timeline's selectedClipIds/count enable safe human-selected style editing after model makes a choice; stale/duplicate/partial inventory and native revision fences remain protected. [PR #441](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/441) 16/16 exact-head checks: 101 model-selected clip-style targets previously dispatched past pinned editor default limit 100 ([RED 47761583322](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47761583322)); no-dispatch feedback now allows an independent model choice of explicit limit (up to 1000), not a host-chosen bulk edit.

@@ -1,5 +1,7 @@
 # ZX7 — active engineering risk register
 
+**7 Dec causal recovery:** [#444](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/444) official Blender SHA-verified fallback + real native CI; [#445](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/445) same-source silent-export verifier loop RED then source/installed GREEN. No real semantic model second cut or independently reviewed professional A–L outcome; 0/12 and release remain OPEN.
+
 **7 December historic A/V continuity:** [#440](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/440) retains real selected-clip coedit; [#441](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/441) bounds native clip-style bulk writes. [#442](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/442) restores independently decoded original first MP4 from exact synthetic ZIP, [#443](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/443) exposes only its verified SHA/path for *optional independent* next model observation. RISK STILL OPEN: no genuinely model-selected, semantic A/V reviewed second cut; historical source/manifest cannot imply current-session evidence or artistic approval. Separate one-use inference consent remains absent; A–L 0/12.
 
 
