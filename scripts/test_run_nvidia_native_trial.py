@@ -91,7 +91,7 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
                 self.assertIn(suite, chunk)
         self.assertIn("python -m unittest", chunk)
         self.assertNotIn("NVIDIA_API_KEY", chunk)
-        self.assertLess(workflow.index(step), workflow.index("NVIDIA_API_KEY:"))
+        self.assertLess(workflow.index(step), workflow.index("NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}"))
 
     def test_integrated_trial_uses_exact_cumulative_native_source_not_bare_upstream(self):
         """Real neural proof must use the reviewed cumulative BODY editor."""
