@@ -108,10 +108,21 @@ jobs:
           test "$(git -C third_party/velorn rev-parse HEAD)" = "b3c02adbd5c0779feb8abf34978299e9502cc0e7"
           git -C third_party/velorn diff --exit-code HEAD --
           python -m compileall -q engines/velorn/mcp-e2e.py
-      - name: Build real complete Velorn/Electron application
-        working-directory: third_party/velorn
+      - name: Prepare source-locked ZX7 editor with native save authority
         run: |
-          bash ../../engines/velorn/install-ci-dependencies.sh
+          set -euo pipefail
+          editor="$RUNNER_TEMP/zx7-original-camera-integrated-editor"
+          bash engines/velorn/prepare-native-loss-aware-extract-candidate.sh \
+            "$GITHUB_WORKSPACE/third_party/velorn" "$editor" --install
+          expected=$(python -c 'import json;print(json.load(open("studio_next/editor_runtime/source-lock.json"))["loss_aware_extract_revision"])')
+          test "$(git -C "$editor" rev-parse HEAD)" = "$expected"
+          git -C "$editor" diff --exit-code HEAD --
+          echo "ZX7_CAMERA_EDITOR=$editor" >> "$GITHUB_ENV"
+      - name: Build source-locked real ZX7 Velorn/Electron application
+        run: |
+          set -euo pipefail
+          cd "$ZX7_CAMERA_EDITOR"
+          bash "$GITHUB_WORKSPACE/engines/velorn/install-ci-dependencies.sh" supported-electron
           npm run build
           test -s dist/index.html
           helper="$PWD/node_modules/electron/dist/chrome-sandbox"
@@ -122,7 +133,7 @@ jobs:
       - name: Prove original camera native import, edit, readiness, MP4 and full video decode
         run: |
           python -u engines/velorn/mcp-e2e.py \
-            --source "$GITHUB_WORKSPACE/third_party/velorn" \
+            --source "$ZX7_CAMERA_EDITOR" \
             --xvfb-binary /usr/bin/Xvfb \
             --display 127.0.0.1:95 \
             --camera-video "$RUNNER_TEMP/zx7-attested-camera/camera_take_01.webm" \
@@ -135,8 +146,13 @@ jobs:
               tail -n 100 "$log"
             fi
           done
-      - name: Confirm third-party editor source was not changed
+      - name: Confirm pinned upstream and exact integrated camera source unchanged
         if: always()
         run: |
           test "$(git -C third_party/velorn rev-parse HEAD)" = "b3c02adbd5c0779feb8abf34978299e9502cc0e7"
           git -C third_party/velorn diff --exit-code HEAD --
+          if [[ -n "${ZX7_CAMERA_EDITOR:-}" ]]; then
+            expected=$(python -c 'import json;print(json.load(open("studio_next/editor_runtime/source-lock.json"))["loss_aware_extract_revision"])')
+            test "$(git -C "$ZX7_CAMERA_EDITOR" rev-parse HEAD)" = "$expected"
+            git -C "$ZX7_CAMERA_EDITOR" diff --exit-code HEAD --
+          fi
