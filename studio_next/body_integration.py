@@ -453,11 +453,12 @@ def body_catalog(workspace,*,vault_root=None,editor_client=None,research_client=
                                        **({"provider": args["provider"]} if "provider" in args else {}))),
         ("body.research_studies",
          "Search published scholarly metadata about storytelling, editing, "
-         "attention and visual/auditory perception; title is not an audience finding.",
+         "attention and visual/auditory perception; automatic Crossref, Europe PMC, "
+         "then NIH PubMed fallback. Research references are not audience findings.",
          ["query"],
          {"query": {"type": "string"},
           "provider": {"type": "string", "enum": list(STUDY_RESEARCH_PROVIDERS)},
-          "limit": {"type": "integer", "minimum": 1}},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 12}},
          lambda args: researcher.studies(query=args["query"], limit=args.get("limit", 8),
                                         **({"provider": args["provider"]} if "provider" in args else {}))),
     ):
