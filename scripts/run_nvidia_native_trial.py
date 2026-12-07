@@ -777,8 +777,15 @@ def qualification_export(events, media, saved, visible):
                  and item.get("decoded_audio_audible") is True), None)
 
 
+class RestoredNativeTrial(NamedTuple):
+    """Exactly verified historical files, not new Brain observation or delivery."""
+
+    project_directory: Path
+    historical_export_paths: tuple[tuple[str, str], ...]
+
+
 def restore_qualified_trial_project(workspace, bundle, expected_sha):
-    """Restore only the verified synthetic project and source bytes into an isolated trial."""
+    """Restore source, editable project and verified A/V outputs; return exact source identities."""
     workspace, bundle = Path(workspace).resolve(), Path(bundle)
     if (not re.fullmatch(r"[a-f0-9]{64}", expected_sha) or bundle.is_symlink()
             or not bundle.is_file() or not 0 < bundle.stat().st_size <= 32 * 1024 * 1024
@@ -897,7 +904,10 @@ def restore_qualified_trial_project(workspace, bundle, expected_sha):
                 subprocess.TimeoutExpired):
             exported.unlink(missing_ok=True)
             raise ValueError("historical export failed physical A/V decode") from None
-    return workspace / project.parent
+    return RestoredNativeTrial(
+        workspace / project.parent,
+        tuple(sorted((str(workspace / relative), digest)
+                     for relative, (_, digest) in historical_exports.items())))
 
 
 def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
@@ -935,9 +945,24 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
         **({"integrated_native": True} if integrated_editor_source is not None else {}))
     workspace = Path(workspace).resolve()
     selected_project = None
+    historical_output_note = ""
     if resume:
-        selected_project = restore_qualified_trial_project(
+        restored = restore_qualified_trial_project(
             workspace, resume_bundle, resume_bundle_sha256)
+        selected_project = restored.project_directory
+        if restored.historical_export_paths:
+            # The Brain needs an exact path to inspect already-restored
+            # physical media. The host supplies source identity only, not
+            # an edit, a forced read or evidence of a new reviewed cut.
+            historical_output_note = (
+                " Historical physically verified first-cut source(s): " +
+                "; ".join(f"path={path} SHA-256={digest}"
+                          for path, digest in restored.historical_export_paths) +
+                ". These are PREVIOUS trial outputs, not a new render, new "
+                "model observation, independently approved artistic review, "
+                "second cut or current-session completion. You may inspect "
+                "their timed picture and audio using authorized native tools "
+                "if that serves your own creative decision.")
         config = json.loads(cfg.read_text(encoding="utf-8"))
         config["allowed_tools"].pop("create_project")
         config["allowed_tools"]["open_project"] = "write"
@@ -953,7 +978,8 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
                 "revision. Then review the revised cut and verify that the chosen change is "
                 "present in the delivered export. "
             ) + synthetic_trial_delivery_requirement(max_seconds=_TRIAL_MAX_SECONDS) +
-            f" Authorized output root: {roots['outputs']}.", encoding="utf-8")
+            f" Authorized output root: {roots['outputs']}." +
+            historical_output_note, encoding="utf-8")
     elif qualification:
         with (workspace / "brief.txt").open("a", encoding="utf-8") as brief:
             brief.write(" Prioritize the first saved cut with both originals and a verified audible "
