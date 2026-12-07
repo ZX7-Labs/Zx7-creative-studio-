@@ -64,6 +64,31 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             self.assertIn("prepare-native-loss-aware-extract-candidate.sh", workflow)
             self.assertIn('--integrated-editor-source "$ZX7_INTEGRATED_NATIVE_EDITOR"', workflow)
 
+    def test_genuine_supervl_resumed_revision_refuses_indexed_search_loop_before_any_setup(self):
+        """Real G1 #47781984888: 27 metadata searches among 44 turns;
+        indexed catalog was an opt-in meant for qualification experiments,
+        not a full 48-turn genuine creative revision after saved sources.
+        Fail before staging, provider credentials, editor, or paid model.
+        """
+        from scripts.run_nvidia_native_trial import run_trial
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            with patch("scripts.run_nvidia_native_trial.prepare_trial") as prepare, patch(
+                    "scripts.run_nvidia_native_trial.subprocess.run") as child:
+                with self.assertRaisesRegex(
+                        ValueError, "full resumed.*indexed catalog"):
+                    run_trial(
+                        root, model_id=_ALLOWED_MODEL,
+                        xvfb_binary="/usr/bin/Xvfb", display="127.0.0.1:95",
+                        audiovisual=True, allow_cloud_audio_diagnostics=True,
+                        resume_bundle=root / "verified-synthetic.zip",
+                        resume_bundle_sha256="a" * 64,
+                        indexed_catalog=True, qualification=False)
+                prepare.assert_not_called()
+                child.assert_not_called()
+                self.assertFalse((root / "brief.txt").exists())
+                self.assertFalse((root / "native-journal.jsonl").exists())
+
     def test_resumed_revision_uses_saved_project_and_full_pair_contract(self):
         from scripts.run_nvidia_native_trial import _TRIAL_MAX_TURNS, RestoredNativeTrial
         with tempfile.TemporaryDirectory() as scratch:
