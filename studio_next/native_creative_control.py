@@ -4133,7 +4133,21 @@ class NativeCreativeControl:
                             path_digest = destination_digest(args["inputs"].get("path"))
                             if path_digest is not None:
                                 failed_read_binding[DESTINATION_FIELD] = path_digest
-                        previous_event = self.events[-2] if len(self.events) >= 2 else {}
+                        # Discovery and schema lookup carry no new evidence about
+                        # the native project or physical export. A model can
+                        # alternate them with the same failed verifier and use
+                        # its entire inference budget without changing a byte.
+                        # Ignore metadata-only events, but NOT a successful
+                        # native read, attempted repair, rejected native action,
+                        # or uncertain outcome: those begin a new evidence window.
+                        metadata_only = {
+                            "capability_searched", "discovered", "native_tool_schema",
+                            "native_tool_submitted",
+                        }
+                        previous_event = next((
+                            event for event in reversed(self.events[:-1])
+                            if event.get("kind") not in metadata_only
+                        ), {})
                         failure_evidence = ({
                             "missing_required_audio": True,
                             "export_sha256": export_failure["export_sha256"],
