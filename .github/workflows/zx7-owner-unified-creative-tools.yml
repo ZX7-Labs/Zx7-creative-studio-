@@ -28,6 +28,12 @@ on:
       - 'studio_next/body_motion_proof.py'
   workflow_dispatch:
 
+# A new exact-source commit replaces only its own obsolete installed Blender
+# proof. Do not cancel another PR's source+native evidence.
+concurrency:
+  group: zx7-owner-unified-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
