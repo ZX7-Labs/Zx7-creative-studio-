@@ -27,6 +27,19 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
         """Final 48-turn Brain gate must be reproducible without NVIDIA access."""
         source = (Path(__file__).resolve().parents[1] /
                   ".github/workflows/zx7-nvidia-native-editor-trial.yml").read_text()
+        # Any changed native controller, review sensor or source-bound audio
+        # dependency must actually trigger the offline gate. A runnable job
+        # that is never triggered on these changes is not acceptance proof.
+        push_paths = source.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0]
+        pr_paths = source.split("  pull_request:", 1)[1].split("permissions:", 1)[0]
+        for triggers in (push_paths, pr_paths):
+            for dependency in (
+                    "studio_next/native_*.py", "studio_next/test_native_*.py",
+                    "studio_next/body_editor_*.py", "engines/velorn/**",
+                    "studio_next/editor_runtime/**", "scripts/audit_native_av_trial.py",
+                    "scripts/test_audit_native_av_trial.py"):
+                with self.subTest(trigger=dependency):
+                    self.assertIn(dependency, triggers)
         self.assertIn("  offline-native-av-preflight:", source)
         section = source.split("  offline-native-av-preflight:", 1)[1].split(
             "  real-model-native-editor-and-export:", 1)[0]
