@@ -2833,6 +2833,17 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                         "decoded_audio_changed": False,
                     })
                     self.assertIn("finish", contexts[12]["available_actions"])
+                    # With a fully reviewed first A/V cut and adequate runway,
+                    # the host provides facts and does not forbid a new edit.
+                    self.assertEqual(
+                        contexts[5]["post_review_content_edit_budget"], {
+                            "minimum_followup_model_decisions_after_new_content_write": 6,
+                            "remaining_model_decisions_after_this": 7,
+                            "no_recovery_headroom_if_edit_now": False,
+                            "fresh_edit_invalidates_prior_delivery_evidence": True,
+                            "machine_evidence_only_no_tool_dispatch_or_artistic_choice": True,
+                        })
+                    self.assertNotIn("post_review_content_edit_budget", contexts[0])
                     self.assertTrue(any(
                         e.get("tool") == "update_text_clip" and
                         e.get("kind") == "native_tool_result" and
@@ -8060,10 +8071,24 @@ class SourceObservedAVRevisionPaletteTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(any("invented" in name for name in offered))
             self.assertLessEqual(len(offered), 8)
             if proven:
+                # Real G1 run #47838945566 exhausted its decision budget after
+                # a verified edited export with no remaining review decision.
+                # The Brain must see the lower-bound mechanical decision cost
+                # BEFORE choosing an optional late content edit. No edit or
+                # automatic native observation is prescribed by the host.
+                budget = model.observed[0]["post_review_content_edit_budget"]
+                self.assertEqual(budget, {
+                    "minimum_followup_model_decisions_after_new_content_write": 6,
+                    "remaining_model_decisions_after_this": 0,
+                    "no_recovery_headroom_if_edit_now": True,
+                    "fresh_edit_invalidates_prior_delivery_evidence": True,
+                    "machine_evidence_only_no_tool_dispatch_or_artistic_choice": True,
+                })
                 self.assertTrue(edits.issubset(offered))
                 self.assertTrue(edits.issubset({
                     t["name"] for t in model.observed[0]["host_native_tool_contracts"]}))
             else:
+                self.assertNotIn("post_review_content_edit_budget", model.observed[0])
                 self.assertTrue(edits.isdisjoint(offered))
         self.assertNotEqual(visible[0], visible[1])
 
