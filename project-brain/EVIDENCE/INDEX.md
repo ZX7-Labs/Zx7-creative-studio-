@@ -1,5 +1,14 @@
 # ZX7 evidence — retrieval index
 
+## 7 December — two G1 source/count fixes integrated, not creative acceptance
+
+[#438](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/438): current source/installed CI failures were 4 missing native-count fixture observations in full MLT/installed tests and 2 missing-Pillow cross-domain tests per Python 3.11–3.13 G1 job. Updated pinned source-feedback fixtures, added contradictory-count refusal, used declared graphics/decode dependencies. 7/7 PR exact-head checks SUCCESS; integrated canonical [e17c579](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/e17c579ee4950acf363384989cad66f6a5630684).
+
+[#439](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/439): pinned Velorn `get_timeline` exposes `trackCount`/`clipCount`; original-source graphic overlap checker previously trusted incomplete arrays. [RED G1 matrix](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47757709029) showed four failures (missing/wrong clip/track count or omitted original source). Fail-closed native preflight plus complete-count regression/valid-overlay fixtures passed 16/16 exact-head offline/source/physical checks at [bea1c842](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/bea1c84231694df63858fd6ed5edfe4316726f47); integrated canonical [d794e34](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/d794e34f7be96801b9dd16355ac346bb2134f920). Earlier failed fixture follow-ups remain recoverable in the PR.
+
+Both are source-scoped safety/integration evidence, **not** actual neural second-cut creation, semantic sound understanding, independent professional sign-off, A–L release or new inference consent.
+
+
 ## 7 December — cross-domain A/D/E/I/J source, installed and model-visible pixel evidence
 
 [#434](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/434) default rights-safe public image/audio/3D/texture/HDRI metadata fallback, explicit provider unchanged, no asset import. [RED CI 47748581046](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47748581046): 5 failed + 1 error; [GREEN real anonymous public APIs 47748834509](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47748834509): 39/39 research tests, eight Wikipedia languages, 347 editions and real Openverse/Poly Haven/NASA/museum/DOI/Europe PMC metadata. Wikimedia video rights-eligible result count 0, NOT successful legal footage discovery. [Source 47748834455](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47748834455): 4/4.

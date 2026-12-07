@@ -6,6 +6,10 @@
 
 [BRIEF](BRIEF.md), [CAPABILITIES](../CAPABILITIES.md), [ENGINEERING_STANDARD](../ENGINEERING_STANDARD.md), [blueprint](../docs/BUILD_BLUEPRINT.md) preserve full A–L. Use the [28 November independent product audit](EVIDENCE/2026-11-28-INDEPENDENT-PRODUCT-AUDIT.md) for evidence and closure criteria. Follow [owner-approved assessment](EVIDENCE/2026-11-27-ENGINEERING-STRATEGY-ASSESSMENT.md) and [blueprint §8](../docs/BUILD_BLUEPRINT.md#8-required-engineering-method-for-every-implementation-task). Reuse native engines, one host authority, source custody, revisions/recovery and physical feedback. Progress = accepted outcome or resolved causal uncertainty, not activity. Separate installed/native/physical/semantic/genuine-model/professional proofs. No mandatory video-first sequence or replacement framework. Deterministic host coordination must not choose art.
 
+## 7 December — verified native count/integration corrections
+
+[#438](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/438) repaired stale native source-feedback fixtures and installed Pillow/decoder CI; exact PR head **7/7 checks SUCCESS**. [#439](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/439) reproduced four falsely accepted incomplete graphic-overlap snapshots ([RED](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47757709029)), added pinned Velorn clip/track count guards, preserved valid graphic revision fixtures, and passed **16/16 exact-head checks**. Both integrated into canonical code `d794e34f7be96801b9dd16355ac346bb2134f920`, not main. Genuine reviewed model-selected second A/V cut, semantic review, independent A–L **0/12** and public release remain OPEN. No new hosted inference.
+
 ## 7 December — current G1 source-evidence checkpoint (SCOPED)
 
 Canonical code head before this evidence-only update: `e1e436e8316476cb80cd4902644423961e6583eb` in [draft #356](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/356), not `main`. Main observed `900a321cc26c952a624287c549abf27b495cf49a`; refresh the live refs/CI before editing. No branch deletion or release.
@@ -47,12 +51,9 @@ Canonical [draft #356](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/356
 - Previous full 1–2 Dec integration checks, history and lessons are [immutable at this exact old STATE](https://github.com/ZX7-Labs/Zx7-creative-studio-/blob/f2716717740196299044b8cbf5e09cecb7c0698e/project-brain/STATE.md), [evidence](EVIDENCE/INDEX.md), [failure register](EVIDENCE/FAILURE_REGISTER.md) and [typed ledger](EXECUTION_LEDGER.json). Two obsolete root-level dated ledger objects archived with exact old source; no historical evidence discarded.
 - Complete professional A–L 0/12, actual semantic picture/sound, independent creative decision/revision, human coedit, release/security/rights and G2–G4 remain unaccepted. No main merge or branch deletion.
 
-## 3 December — method correction (no creative acceptance)
-
-[Measured comparative review](EVIDENCE/2026-12-03-EXECUTION-PATTERN-REVIEW.md) establishes provider/search latency in real #46954064089 and repeated context/CI/WIP failure patterns, **not** a quantified total speedup. Live [AGENTS](../AGENTS.md) now has one execution handoff rule; [working agreement](../docs/continuity/WORKING_AGREEMENT.md) defines layer diagnosis, WIP, model preflight, stop rules and outcome-based measurement. Historic instructions/negative tests remain Git-recoverable. [#407](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/407) already integrated after exact brain integrity PASS. **Next:** offline source-specific model-visible current clip/timed A/V review capability before any authorized one-use genuine revised-export trial; A–L 0/12 OPEN.
 
 ## Update protocol
 
 Reconcile [STATE](STATE.md), [ledger](EXECUTION_LEDGER.json), [EVIDENCE](EVIDENCE/INDEX.md) and [RISKS](RISKS.md) against live SHA. Preserve historical failures and exact source links; do not create a new status file.
 
-**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=44bdef8a5730993928b903f8542456fc4c13af91` (Git content ID, not security attestation).
+**Exact mutable ledger binding:** `LEDGER_GIT_BLOB=52ad57b8020128d72968465061e3c59246f6f457` (Git content ID, not security attestation).
