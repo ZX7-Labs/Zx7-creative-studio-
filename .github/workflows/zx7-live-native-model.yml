@@ -162,16 +162,24 @@ jobs:
           git -C third_party/velorn diff --exit-code HEAD --
           python --version
           node --version
-      - name: Build existing production editor from its pinned source
-        working-directory: third_party/velorn
+      - name: Build real integrated native editor from reviewed source pin
         run: |
-          bash ../../engines/velorn/install-ci-dependencies.sh
+          set -euo pipefail
+          editor="$RUNNER_TEMP/zx7-local-native-integrated-editor"
+          bash engines/velorn/prepare-native-loss-aware-extract-candidate.sh \
+            "$GITHUB_WORKSPACE/third_party/velorn" "$editor" --install
+          expected=$(python -c 'import json; print(json.load(open("studio_next/editor_runtime/source-lock.json"))["loss_aware_extract_revision"])')
+          test "$(git -C "$editor" rev-parse HEAD)" = "$expected"
+          git -C "$editor" diff --exit-code HEAD --
+          echo "ZX7_LOCAL_NATIVE_SOURCE=$editor" >> "$GITHUB_ENV"
+          cd "$editor"
+          bash "$GITHUB_WORKSPACE/engines/velorn/install-ci-dependencies.sh" supported-electron
           npm run build
           test -s dist/index.html
       - name: Enable the intended Chromium sandbox helper
-        working-directory: third_party/velorn
         run: |
-          helper="$PWD/node_modules/electron/dist/chrome-sandbox"
+          set -euo pipefail
+          helper="$ZX7_LOCAL_NATIVE_SOURCE/node_modules/electron/dist/chrome-sandbox"
           test -f "$helper"
           sudo chown root:root "$helper"
           sudo chmod 4755 "$helper"
@@ -187,7 +195,7 @@ jobs:
           esac
           python -u scripts/run_native_model_trial.py \
             --model-lock "$GITHUB_WORKSPACE/$model_lock" \
-            --source "$GITHUB_WORKSPACE/third_party/velorn" \
+            --source "$ZX7_LOCAL_NATIVE_SOURCE" \
             --runtime "$RUNNER_TEMP/zx7-model-runtime" \
             --artifacts "$GITHUB_WORKSPACE/output/live-native-model" \
             --model-timeout 480 --trial-timeout 13200 \
@@ -196,8 +204,14 @@ jobs:
       - name: Verify the pinned editor source remains unchanged
         if: always()
         run: |
+          set -euo pipefail
           test "$(git -C third_party/velorn rev-parse HEAD)" = "b3c02adbd5c0779feb8abf34978299e9502cc0e7"
           git -C third_party/velorn diff --exit-code HEAD --
+          if [ -n "${ZX7_LOCAL_NATIVE_SOURCE:-}" ]; then
+            expected=$(python -c 'import json; print(json.load(open("studio_next/editor_runtime/source-lock.json"))["loss_aware_extract_revision"])')
+            test "$(git -C "$ZX7_LOCAL_NATIVE_SOURCE" rev-parse HEAD)" = "$expected"
+            git -C "$ZX7_LOCAL_NATIVE_SOURCE" diff --exit-code HEAD --
+          fi
       - name: Preserve actual trial results, including failures, without model weights
         if: always()
         uses: actions/upload-artifact@v4
