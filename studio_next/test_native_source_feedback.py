@@ -221,5 +221,65 @@ class NativeGraphicOverlapCountTests(unittest.TestCase):
                         [json.dumps(partial)], placement)
 
 
+
+class SelectedNativeStylePreflightTests(unittest.TestCase):
+    """Human-selected native clips must remain model-editable, not guessed."""
+
+    @staticmethod
+    def _timeline():
+        return {
+            "id": "human-session-timeline", "clipLimitApplied": False,
+            "trackCount": 2, "clipCount": 2,
+            "tracks": [{"id": "picture", "type": "video"},
+                       {"id": "sound", "type": "audio"}],
+            "clips": [
+                {"id": "video-original", "type": "video", "trackId": "picture"},
+                {"id": "audio-original", "type": "audio", "trackId": "sound"},
+            ],
+            "selectedClipIds": ["video-original"], "selectedClipCount": 1,
+        }
+
+    def test_real_selected_picture_is_an_observable_native_style_target(self):
+        from studio_next.native_creative_control import _native_clip_style_targets
+        timeline = self._timeline()
+        chosen = _native_clip_style_targets(
+            [json.dumps(timeline)], "human-session-timeline",
+            {"filter": "selected", "positionX": 25, "previewOnly": False})
+        self.assertEqual(chosen["matched_ids"], ["video-original"])
+        self.assertFalse(chosen["selection_unobservable"])
+
+    def test_missing_duplicate_or_stale_human_selection_never_licenses_write(self):
+        from studio_next.native_creative_control import _native_clip_style_targets
+        cases = {
+            "missing_selection": {"selectedClipIds": None},
+            "count_disagrees": {"selectedClipCount": 2},
+            "stale_human_clip": {"selectedClipIds": ["clip-after-delete"]},
+            "duplicate_selection": {"selectedClipIds": ["video-original", "video-original"],
+                                    "selectedClipCount": 2},
+            "incomplete_clip_count": {"clipCount": 3},
+            "incomplete_track_count": {"trackCount": 3},
+        }
+        for label, delta in cases.items():
+            with self.subTest(label=label):
+                timeline = self._timeline()
+                timeline.update(delta)
+                evidence = _native_clip_style_targets(
+                    [json.dumps(timeline)], "human-session-timeline",
+                    {"filter": "selected", "positionX": 25, "previewOnly": False})
+                self.assertTrue(evidence is None or
+                                evidence.get("matched_ids") is None,
+                                "Uncertain native selection must never authorize a style write")
+
+    def test_zero_human_selection_is_known_empty_not_a_guessed_target(self):
+        from studio_next.native_creative_control import _native_clip_style_targets
+        timeline = self._timeline()
+        timeline["selectedClipIds"] = []
+        timeline["selectedClipCount"] = 0
+        result = _native_clip_style_targets(
+            [json.dumps(timeline)], "human-session-timeline",
+            {"filter": "selected", "enabled": True, "previewOnly": False})
+        self.assertEqual(result["matched_ids"], [])
+        self.assertFalse(result["selection_unobservable"])
+
 if __name__ == "__main__":
     unittest.main()
