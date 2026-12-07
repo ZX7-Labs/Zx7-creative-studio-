@@ -55,6 +55,28 @@ class NativeModelTrialBudgetTests(unittest.TestCase):
         self.assertIn("if: always()", job)
         self.assertIn("name: zx7-live-native-model-", job)
 
+    def test_local_model_native_editor_uses_exact_integrated_source_not_bare_upstream(self):
+        """The optional offline neural run must exercise actual ZX7 BODY, not old Velorn."""
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/zx7-live-native-model.yml").read_text()
+        job = workflow.split("  actual-local-model-and-native-editor:", 1)[1]
+        self.assertIn("prepare-native-loss-aware-extract-candidate.sh", job)
+        self.assertIn("loss_aware_extract_revision", job)
+        self.assertIn("ZX7_LOCAL_NATIVE_SOURCE", job)
+        self.assertIn('git -C "$editor" rev-parse HEAD', job)
+        self.assertIn('git -C "$editor" diff --exit-code HEAD --', job)
+        self.assertIn('cd "$editor"', job)
+        self.assertIn("npm run build", job)
+        self.assertIn('test -s dist/index.html', job)
+        self.assertIn('--source "$ZX7_LOCAL_NATIVE_SOURCE"', job)
+        self.assertNotIn('--source "$GITHUB_WORKSPACE/third_party/velorn"', job)
+        self.assertIn("Verify the pinned editor source remains unchanged", job)
+        self.assertIn('git -C "$ZX7_LOCAL_NATIVE_SOURCE" diff --exit-code HEAD --', job)
+        # No implicit local-neural run: source construction is inspected only
+        # when the existing owner-reviewed opt-in actually enables it.
+        self.assertIn("needs.pr-local-model-opt-in.outputs.requested == 'true'", job)
+        self.assertIn("if: always()", job)
+
     def test_real_native_diagnostics_never_copy_chromium_storage(self):
         # Reproduces archived real Qwen 4B run #42650208249, whose previous
         # recursive "*.log" copy included IndexedDB, Local Storage, Session
