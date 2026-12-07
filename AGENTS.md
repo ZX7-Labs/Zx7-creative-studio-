@@ -17,6 +17,9 @@
 
 ## Operate for accepted outcomes, not activity
 
+**Owner research-first mandate (7 Dec 2026):** For every newly discovered bug, weak creative control, quality gap, performance/token/cost bottleneck or unclear capability, reproduce and classify it, then consult freshly verified field-specific primary work when needed; compare preserve/reuse/hybrid/build on the actual Creative Studio workflow before choosing a fix. Record unresolved questions in the existing issue/RISKS/evidence system, not a competing status file. Follow [the durable method](ENGINEERING_STANDARD.md#research-first-engineering-and-resolution-discipline-owner-mandate-7-dec-2026). Keep the full source/real-model/physical/independent-professional distinction and existing consent boundaries.
+
+
 **Speed metric:** accepted creative capability or retired consequential uncertainty per real owner time/cost, with uncompromised quality. Measure lead/queue/run times, model vs native execution, repeated searches/refusals, useful actions, test reruns, cost, regressions and independent quality. If before/after data is absent, say **speedup unmeasured**. Do not optimize number of commits, text length, tests or green workflows as an outcome.
 
 **Before model spend:** qualify source-locked saved project restore, actual native edit/export, fresh IDs/CAS/grants, provider-native function ABI and true matched timed visual/audio observation **offline/installed first**. Only then consider a specifically consented synthetic, exact-source, one-use model trial with a falsifiable second-delivery criterion. No blind increased turn cap, private data egress, implicit hosted CI or duplicate request on uncertain outcome. Numeric audio envelope is not semantic listening.
