@@ -79,6 +79,24 @@ class FakeSession:
 
 
 class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
+    async def test_unpaired_unicode_model_decisions_raise_bounded_native_error(self):
+        # A valid JSON escape may decode to a string that is not UTF-8.
+        # No raw UnicodeEncodeError, accidental tool dispatch or log contents.
+        session = FakeSession()
+        ctl = NativeCreativeControl(session, ScriptedModel([]), max_turns=1)
+        malformed = [
+            {"action": "discover", "arguments": {}, "reason": "inspect\ud800"},
+            {"action": "search", "arguments": {"query": "timeline\ud800"},
+             "reason": "find tools"},
+            {"action": "finish", "arguments": {"summary": "done\ud800"},
+             "reason": "finish"},
+        ]
+        for raw in malformed:
+            with self.subTest(action=raw["action"]):
+                with self.assertRaisesRegex(NativeCreativeControlError, "UTF-8"):
+                    ctl._decision(raw)
+        self.assertEqual(session.calls, [])
+
     async def test_source_bound_graphics_refuse_overwrite_and_allow_overlay(self):
         from studio_next.native_render_evidence import (
             AUDIO_ENVELOPE, REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES,
