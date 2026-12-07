@@ -13,6 +13,20 @@ def tool(name, desc="", properties=None, **extra):
 
 
 class CapabilityFabricTests(unittest.TestCase):
+    def test_malformed_model_unicode_search_fails_closed_without_encoding_exception(self):
+        # Escaped JSON can decode to a lone surrogate even though UTF-8
+        # cannot encode it. This is untrusted Brain input, not a host grant.
+        fabric = CapabilityFabric({"native": (
+            [tool("get_timeline", "Read the real timeline")],
+            {"get_timeline": "read"})})
+        for query in ("timeline\ud800", "ids:native/get_timeline,\ud800"):
+            with self.subTest(query=repr(query)):
+                with self.assertRaises(CapabilityContractError):
+                    fabric.search(query, limit=2)
+        self.assertEqual(
+            [item["id"] for item in fabric.search("get_timeline")["matches"]],
+            ["native/get_timeline"])
+
     def test_unbounded_future_domains_share_one_typed_interface(self):
         fabric = CapabilityFabric({
             "video": ([tool("create_project", "Create an editable native project",
