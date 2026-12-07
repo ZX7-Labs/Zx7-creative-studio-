@@ -932,6 +932,18 @@ def run_trial(workspace: Path, *, model_id: str, xvfb_binary: str, display: str,
                          not isinstance(resume_bundle_sha256, str) or
                          not re.fullmatch(r"[a-f0-9]{64}", resume_bundle_sha256)))):
         raise ValueError("Resume requires an exact bundle SHA and the pinned Super VL audiovisual trial")
+    # Actual hosted G1 #47781984888 spent 27 of 44 decisions searching an
+    # indexed 21-tool catalog, never completed a new authored revision, and
+    # terminated on a truncated tool response. The full provider-native
+    # catalog is already implemented, grants exactly the same 21 native
+    # functions, and avoids lexical discovery entirely. A full Super VL
+    # continuation must not accidentally enter the qualification-only
+    # search path. Reject BEFORE workspace creation or cloud inference.
+    # Explicit indexed first-export qualification remains supported.
+    if resume and not qualification and indexed_catalog is True:
+        raise ValueError(
+            "full resumed Super VL A/V revision cannot use indexed catalog; "
+            "use complete granted native functions without --indexed-catalog")
     turn_cap = _QUALIFICATION_MAX_TURNS if qualification else _TRIAL_MAX_TURNS
     if type(indexed_catalog) is not bool or (indexed_catalog and not audiovisual):
         raise ValueError("Explicit indexed catalog requires a synthetic audiovisual trial")
