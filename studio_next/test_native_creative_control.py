@@ -1241,6 +1241,64 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             result["events"], host_tool_access=grants,
             expected_required_evidence=required)["journal_chain_structurally_valid"])
 
+    async def test_full_native_catalog_surfaces_only_source_verified_combined_av_read(self):
+        """Reproduce direct-21 real G1 tool-turn waste without native dispatch.
+
+        Existing targeted A/V observer already combines picture and numeric
+        sound. Only advertise that real read after an exact verified source
+        and only while neither modality has been observed for that export.
+        No auto-review, raw-WAV permission, scripted edit or art approval.
+        """
+        from studio_next.native_render_evidence import (
+            ACTIVE_AV_WINDOW, AUDIO_ENVELOPE, TIMED_FRAMES,
+            REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR,
+        )
+        from studio_next.test_native_render_evidence import ReviewedAVPairTests
+
+        events = ReviewedAVPairTests().events()
+        states = (
+            ("unverified", events[:1], False, True),
+            ("verified_both_unread", events[:2], True, True),
+            ("already_read_timed_picture", events[:3], False, True),
+            ("already_read_numeric_audio",
+             [events[0], events[1], events[3]], False, True),
+            ("fresh_content_write_invalidates_old_review",
+             [*events[:2], events[4]], False, True),
+            ("not_host_granted", events[:2], False, False),
+        )
+        for state, current, expected, grant_combined in states:
+            with self.subTest(state=state):
+                session = FakeSession()
+                extra = ("export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE)
+                extra += (ACTIVE_AV_WINDOW,) if grant_combined else ()
+                session.tools.extend(SimpleNamespace(
+                    name=name, description="Source-bound installed tool",
+                    input_schema={"type": "object", "properties": {}},
+                ) for name in extra)
+                grants = {
+                    item.name: ("write" if item.name in
+                                {"export_timeline", "update_text_clip"} else "read")
+                    for item in session.tools
+                }
+                model = ScriptedModel([decision("discover")])
+                control = NativeCreativeControl(
+                    session, model, max_turns=1, catalog_mode="full",
+                    host_tool_access=grants,
+                    required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+                    host_content_revision_tools=("update_text_clip",),
+                )
+                control.events.extend(dict(e) for e in current)
+                control._verified_exports.add("a" * 64)
+                await control.run("Independently choose what to inspect")
+                progress = model.observed[0]["host_verified_execution_progress"]
+                self.assertEqual(
+                    progress["current_combined_av_review_read_selectable"],
+                    [ACTIVE_AV_WINDOW] if expected else [],
+                )
+                self.assertTrue(progress["audio_observation_not_automatically_executed"])
+                self.assertTrue(progress["audio_observation_is_numeric_not_semantic_hearing"])
+                self.assertEqual(session.calls, [])
+
     async def test_real_120b_full_catalog_gets_same_time_audiovisual_revision_hint(self):
         """Real #43991467485 chose disjoint before/after picture sample
         timestamps. A host-verified, same-timeline timestamp reference is

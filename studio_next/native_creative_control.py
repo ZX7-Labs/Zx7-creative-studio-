@@ -2596,6 +2596,22 @@ class NativeCreativeControl:
                     self._host_frontier_tools = (
                         [ACTIVE_AV_WINDOW] + [tool for tool in self._host_frontier_tools
                                               if tool != ACTIVE_AV_WINDOW])
+                # Reuse the ALREADY-INSTALLED atomic picture + numeric-sound
+                # observer in the full direct-tool catalog, too. The indexed
+                # eight-slot frontier is not the authority for direct provider
+                # functions: full mode offers the host's entire typed grant.
+                # Surface this possibility only for a CURRENT physically
+                # verified short export whose timed picture AND full-duration
+                # audio have not yet been observed. Never dispatch the read,
+                # upload unconsented WAV, choose timestamps or infer art.
+                direct_combined_review_pending = (
+                    self.catalog_mode == "full" and self._requires_av_review and
+                    self.host_tool_access is not None and
+                    self.host_tool_access.get(ACTIVE_AV_WINDOW) == "read" and
+                    ACTIVE_AV_WINDOW in self.tools and
+                    bool(export_evidence["current_short_av_exports"] -
+                         (export_evidence["current_timed_frames"] |
+                          export_evidence["current_full_audio"])))
                 if audio_excerpt_pending:
                     # Retain the existing full-film numeric envelope and real
                     # frame candidates. Offer only the real, permitted WAV
@@ -3016,8 +3032,11 @@ class NativeCreativeControl:
                             [AUDIO_ENVELOPE] if audio_review_pending and
                             AUDIO_ENVELOPE in visible_selectable else []),
                         "current_combined_av_review_read_selectable": (
-                            [ACTIVE_AV_WINDOW] if combined_review_pending and
-                            ACTIVE_AV_WINDOW in visible_selectable else []),
+                            [ACTIVE_AV_WINDOW] if (
+                                direct_combined_review_pending or
+                                (combined_review_pending and
+                                 ACTIVE_AV_WINDOW in visible_selectable))
+                            else []),
                         "combined_av_review_requires_actual_full_duration_and_separated_frames": True,
                         "audio_observation_is_numeric_not_semantic_hearing": True,
                         "audio_observation_not_automatically_executed": True,
