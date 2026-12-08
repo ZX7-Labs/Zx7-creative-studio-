@@ -1279,7 +1279,8 @@ class NativeCreativeControl:
                  host_verified_local_sensory_adapter=False,
                  host_sensory_workspace=None,
                  host_sensory_owner_workspace_root=None,
-                 host_sensory_semantic_perceptor=None):
+                 host_sensory_semantic_perceptor=None,
+                 host_text_only_brain=False):
         if type(max_turns) is not int or not 1 <= max_turns <= 128:
             raise NativeCreativeControlError("Native model session requires finite turn budget")
         if not callable(getattr(model, "decide", None)):
@@ -1446,6 +1447,11 @@ class NativeCreativeControl:
                         and host_sensory_originals is None)):
                 raise NativeCreativeControlError(
                     "Learned semantic observation requires exact local BODY sensor and owner custody")
+        if type(host_text_only_brain) is not bool or (
+                host_text_only_brain and host_sensory_semantic_perceptor is None):
+            raise NativeCreativeControlError(
+                "Text-only native Brain feedback requires a host-owned local semantic engine")
+        self._host_text_only_brain = host_text_only_brain
         self._host_sensory_semantic_perceptor = host_sensory_semantic_perceptor
         self._host_sensory_originals = (
             copy.deepcopy(tuple(host_sensory_originals))
@@ -2114,6 +2120,7 @@ class NativeCreativeControl:
         # project state. Hand it an isolated snapshot to prevent accidental
         # or malicious in-place mutations during custom model inference.
         context = copy.deepcopy(context)
+        exact_local = False
         if (self._host_sensory_originals is not None or
                 self._host_sensory_workspace is not None or
                 self._host_sensory_owner_workspace_root is not None):
@@ -2138,7 +2145,9 @@ class NativeCreativeControl:
                 coordinator, workspace_id = self._host_sensory_workspace
                 context["sensory_world"] = sense_workspace_for_brain(
                     coordinator, workspace_id,
-                    provider_id="local" if admitted else "unapproved")
+                    provider_id="local" if admitted else "unapproved",
+                    semantic_perceptor=(self._host_sensory_semantic_perceptor
+                                       if admitted else None))
             else:
                 from .body_sensory_ingress import sense_native_originals_for_brain
                 context["sensory_world"] = sense_native_originals_for_brain(
@@ -2155,6 +2164,68 @@ class NativeCreativeControl:
         self._last_images, self._last_hashes = [], []
         self._last_image_provenance = None
         self._last_audio, self._last_audio_evidence = [], None
+        # BODY, not a multimodal creative Brain, interprets native media.
+        # Preserve the original host evidence/rights and exact byte guards;
+        # a trained specialist is merely an optional *local* observer.
+        if self._host_text_only_brain and (pictures or audio):
+            from .body_semantic_ingress import LocalPerceptionUnavailable
+            if (not exact_local or self._host_sensory_semantic_perceptor is None):
+                raise NativeCreativeControlError(
+                    "Text-only Brain sensor requires exact audited local host/model")
+            if pictures and (
+                image_provenance not in (
+                    "independently_verified_export_frame",
+                    "live_editable_timeline_preview_not_verified_export",
+                    "body_source_picture_not_verified_video_export")
+                or len(pictures) != len(hashes)
+                or any(not isinstance(item, tuple) or len(item) != 2
+                       or item[0] not in ("image/png", "image/jpeg")
+                       or type(item[1]) is not bytes
+                       or hashlib.sha256(item[1]).hexdigest() != expected
+                       for item, expected in zip(pictures, hashes))):
+                raise NativeCreativeControlError(
+                    "Text-only perceptual frame requires original physical source evidence")
+            if pictures and audio and image_provenance != "independently_verified_export_frame":
+                raise NativeCreativeControlError(
+                    "Combined native A/V feedback requires independently verified export picture")
+            if audio:
+                self._require_source_bound_model_wav(audio, audio_evidence)
+            feedback = []
+            for (mime, raw), digest in zip(pictures, hashes):
+                try:
+                    observed = await asyncio.to_thread(
+                        self._host_sensory_semantic_perceptor.observe_verified_bytes,
+                        raw, mime=mime, source_sha256=digest)
+                except LocalPerceptionUnavailable:
+                    observed = {
+                        "source_sha256": digest,
+                        "status": "local_semantic_model_unavailable_not_negative_observation",
+                        "model_output_not_independently_verified": True}
+                observed["native_media_origin"] = image_provenance
+                feedback.append(observed)
+            if audio:
+                mime, raw = audio[0]
+                digest = audio_evidence["wav_sha256"]
+                try:
+                    observed = await asyncio.to_thread(
+                        self._host_sensory_semantic_perceptor.observe_verified_bytes,
+                        raw, mime=mime, source_sha256=digest)
+                except LocalPerceptionUnavailable:
+                    observed = {
+                        "source_sha256": digest,
+                        "status": "local_semantic_model_unavailable_not_negative_observation",
+                        "model_output_not_independently_verified": True}
+                observed["native_media_origin"] = "verified_original_wav_from_native_export"
+                observed["export_sha256"] = audio_evidence["export_sha256"]
+                feedback.append(observed)
+                context["audio_evidence"] = audio_evidence
+                if pictures:
+                    context["observed_picture_export_sha256"] = audio_evidence["export_sha256"]
+            if pictures:
+                context["observed_picture_sha256"] = hashes
+                context["native_picture_origin"] = image_provenance
+            context["body_verified_native_semantic_feedback"] = feedback
+            return await asyncio.to_thread(self.model.decide, context)
         if pictures and audio:
             if (not self._joint_av_transport_admitted() or
                     image_provenance != "independently_verified_export_frame" or
