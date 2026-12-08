@@ -73,7 +73,7 @@ and [founder BRIEF](project-brain/BRIEF.md).
    owner, changed-source events, model-compatible ingress, durable memory,
    correction by native renders, missing/stale/uncertain states, full A–L
    compatibility, human intervention and failure recovery. Reuse existing
-   \`body_signal\`, \`body_creative_session\`, \`native_creative_control\`,
+   `body_signal`, `body_creative_session`, `native_creative_control`,
    BODY source/read engines, grants and native save authority; do not fork
    an inferior editor or invent competing sensory state databases.
 4. **Compare real structural alternatives.** Existing opt-in perception
@@ -97,7 +97,7 @@ and [founder BRIEF](project-brain/BRIEF.md).
    interrupted processes. Include full attention/memory/reconstructions and
    actual blind human creative-impact review. Measure abstention,
    misinterpretation and regression at matched cost/compute.
-7. **Never ship the wrong unit of completion.** A \`perception_window\`,
+7. **Never ship the wrong unit of completion.** A `perception_window`,
    waveform, transcript, segmenter or trained encoder is a tested
    *component*, not a completed sensory cognitive system. Source CI green
    is not independent model intelligence or artistic quality. Only the
