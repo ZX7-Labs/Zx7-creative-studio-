@@ -160,6 +160,56 @@ class FirstTurnPhysicalSenses(unittest.TestCase):
                 manager.close()
                 c.close()
 
+    @unittest.skipUnless(importlib.util.find_spec("PIL") and
+                         importlib.util.find_spec("numpy"),
+                         "Real PNG and physical sensor decoding required")
+    def test_revoked_prefix_does_not_hide_remaining_authorized_sources(self):
+        """A finite source budget counts ACTIVE rights, not withdrawn receipts.
+
+        Revoke the first eight digest-ordered originals while ten more remain
+        authorized. The Brain must see eight genuine pixels, report the two
+        remaining coverage gaps, and never receive the revoked eight.
+        """
+        from PIL import Image
+        from studio_next.body_sensory_ingress import sense_workspace_for_brain
+
+        with tempfile.TemporaryDirectory() as temp:
+            owner = LocalBodyCoordinator(temp)
+            try:
+                root = owner._workspace("film")
+                root.mkdir(parents=True, exist_ok=True)
+                vault = MediaVault(root / "vault")
+                attestations = []
+                for number in range(18):
+                    original = root / f"source-{number}.png"
+                    Image.new("RGB", (8, 8),
+                              (number * 13, number * 11, number * 9)).save(original, "PNG")
+                    attestations.append(vault.ingest(
+                        original, mime="image/png", rights="owner_supplied",
+                        source_type="owner_upload", source_id=f"test-original-{number}",
+                        evidence="Synthetic right-withdrawal sensory admission regression",
+                        owner_or_generator="authenticated_local_owner"))
+                by_digest = sorted(attestations,
+                    key=lambda item: (item["asset_id"], item["attestation_id"]))
+                for item in by_digest[:8]:
+                    owner.withdraw_attestation(
+                        "film", item["asset_id"], item["attestation_id"],
+                        reason="Owner revoked this exact source before attaching Brain")
+
+                world = sense_workspace_for_brain(owner, "film", provider_id="local")
+                visible = [source["source_sha256"] for source in world["sources"]]
+                self.assertEqual(visible,
+                    [item["asset_id"] for item in by_digest[8:16]])
+                self.assertEqual(world["source_asset_total"], 18)
+                self.assertEqual(world["rights_withdrawn_count"], 8)
+                self.assertEqual(world["source_assets_not_observed"], 2)
+                self.assertTrue(all(
+                    source["visual"]["status"] == "physical_full_still_decoded"
+                    for source in world["sources"]))
+                self.assertFalse(world["all_registered_sources_peripheral_analysis_complete"])
+            finally:
+                owner.close()
+
     def test_workspace_sensor_refuses_cross_owner_media_vault_symlink(self):
         from studio_next.body_sensory_ingress import sense_workspace_for_brain
         with tempfile.TemporaryDirectory() as temp:
