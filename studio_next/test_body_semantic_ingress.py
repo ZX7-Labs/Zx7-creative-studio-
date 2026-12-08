@@ -734,6 +734,34 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
                 self.assertIn(raw, observed[0]["selectable_native_tools"])
                 self.assertEqual(session.calls, [],
                                  "Tool search must not dispatch owner-media reads")
+                previous_local_audio = NativeCreativeControl(
+                    session, model, max_turns=1, catalog_mode="indexed",
+                    host_tool_access=grants,
+                    required_evidence=("reviewed_native_render_pair_verified", REVIEWED_AV_PAIR),
+                    host_content_revision_tools=("update_text_clip",),
+                    host_sensory_workspace=(coordinator, "film"),
+                    host_sensory_semantic_perceptor=self._perceptor(),
+                    host_text_only_brain=True)
+                previous_local_audio._verified_exports.add(sha)
+                previous_local_audio.events.extend([
+                    {"kind": "native_tool_result",
+                     "tool": "zx7_verify_native_export",
+                     "independently_verified_export_sha256": sha,
+                     DESTINATION_FIELD: destination_digest("/private/exports/film.mp4"),
+                     "native_av_review": [6]},
+                    {"kind": "native_tool_result", "tool": raw,
+                     "observed_export_sha256": sha,
+                     "audio_sha256": "c" * 64,
+                     "audio_queued_for_body_local_semantic_decision": True,
+                     "audio_sent_to_model_for_next_decision": False},
+                ])
+                with patch.object(LocalCreativeModel, "decide", choose):
+                    again = asyncio.run(previous_local_audio.run(
+                        "Choose whether to review the already checked current soundtrack"))
+                self.assertEqual(again["status"], "turn_budget_exhausted")
+                self.assertNotIn(raw, observed[1]["selectable_native_tools"])
+                self.assertFalse(observed[1]["audio_semantically_reviewed"])
+                self.assertEqual(session.calls, [])
             finally:
                 coordinator.close()
 
