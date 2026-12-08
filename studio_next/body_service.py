@@ -934,9 +934,13 @@ def main():
             base_url=a.body_perception_base_url,
             model_id=a.body_perception_model_id, timeout_seconds=120))
         perceptor.require_ready()
-    start_local_body_service(a.workspace_root,secret=secret,
-                             port=a.port,workers=a.workers,creative_model=model,
-                             semantic_perceptor=perceptor)
+    options = {"secret": secret, "port": a.port, "workers": a.workers,
+               "creative_model": model}
+    # Old service and hosted-model callers keep the exact existing call ABI.
+    # Only an explicitly enabled local BODY adds the new host-private input.
+    if perceptor is not None:
+        options["semantic_perceptor"] = perceptor
+    start_local_body_service(a.workspace_root, **options)
 
 
 if __name__=="__main__":main()
