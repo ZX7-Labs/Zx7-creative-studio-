@@ -69,6 +69,16 @@ class CreativeSessions:
             from .body_semantic_ingress import LocalSemanticPerceptor
             if type(semantic_perceptor) is not LocalSemanticPerceptor:
                 raise ValueError("BODY semantic perception must use the exact owner-configured local backend")
+            from .providers import LocalCreativeModel, LocalModelSettings
+            from .local_native_structured_model import LocalNativeStructuredCreativeModel
+            # A script or hosted adapter can self-label "local". Private
+            # semantic source descriptions may reach only audited loopback
+            # transport classes; any compatible text model weights remain
+            # usable behind their unchanged, standard text-only interface.
+            if (type(model) not in (LocalCreativeModel, LocalNativeStructuredCreativeModel)
+                    or type(getattr(model, "settings", None)) is not LocalModelSettings
+                    or model.uses_local_visual_transport is not True):
+                raise ValueError("Private BODY semantic evidence needs reviewed local Brain transport")
         self.semantic_perceptor=semantic_perceptor
         self.coordinator=coordinator
         self.model=model
