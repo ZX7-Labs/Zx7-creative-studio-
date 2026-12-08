@@ -103,6 +103,19 @@ class CreativeSessions:
             "sampling","timeout_seconds","max_response_bytes","max_tokens")}
         config.update({name:getattr(self.model,name,None) for name in (
             "allow_image_upload","allow_original_audio_upload")})
+        if self.semantic_perceptor is not None:
+            # A resumed creative session must not silently substitute a new
+            # sensory engine for the one whose interpretations shaped prior
+            # artistic decisions. No extra hash fields when it is disabled:
+            # historical Brain-only session identities remain compatible.
+            perception = self.semantic_perceptor.settings
+            config["body_semantic_sensory_transport"] = {
+                "base_url": perception.base_url,
+                "model_id": perception.model_id,
+                "timeout_seconds": perception.timeout_seconds,
+                "max_response_bytes": perception.max_response_bytes,
+                "sampling": perception.sampling,
+            }
         return {"model_id":getattr(settings,"model_id",None),
                 "model_config_sha256":hashlib.sha256(_wire(config).encode()).hexdigest(),
                 "provider_id":provider,
