@@ -3,6 +3,7 @@
 The HTTP fixture checks real source transport, not model skill. A separately
 installed licensed local perception model must pass semantic/art evaluation.
 """
+import asyncio
 import base64
 import hashlib
 import importlib.util
@@ -25,6 +26,11 @@ class _LocalPerceptionHTTP(BaseHTTPRequestHandler):
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.captured.append(request)
+        if self.server.redirect_to is not None:
+            self.send_response(302)
+            self.send_header("Location", self.server.redirect_to)
+            self.end_headers()
+            return
         text = self.server.reply
         body = json.dumps({"choices": [{"message": {"content": text}}]}).encode()
         self.send_response(200)
@@ -32,6 +38,11 @@ class _LocalPerceptionHTTP(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_GET(self):
+        self.server.get_count += 1
+        self.send_response(200)
+        self.end_headers()
 
     def log_message(self, *_):
         pass
@@ -42,6 +53,8 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
         self.http = ThreadingHTTPServer(("127.0.0.1", 0), _LocalPerceptionHTTP)
         self.http.captured = []
         self.http.reply = "Visible red square with a central black dot."
+        self.http.redirect_to = None
+        self.http.get_count = 0
         self.thread = threading.Thread(target=self.http.serve_forever, daemon=True)
         self.thread.start()
 
@@ -188,6 +201,97 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
                 self.assertEqual(state["status"], "remote_sensory_egress_not_authorized")
                 self.assertNotIn("sources", state)
                 self.assertEqual(self.http.captured, [])
+            finally:
+                coordinator.close()
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"),
+                         "Real owner PNG input required")
+    def test_native_editor_text_only_brain_gets_learned_meaning_without_image_api(self):
+        from PIL import Image
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.providers import LocalCreativeModel
+        from studio_next.test_native_creative_control import FakeSession
+        with tempfile.TemporaryDirectory() as temp:
+            coordinator = LocalBodyCoordinator(temp)
+            try:
+                workspace = coordinator._workspace("film")
+                workspace.mkdir(exist_ok=True, parents=True)
+                original = workspace / "owner.png"
+                Image.new("RGB", (32, 32), (110, 0, 10)).save(original)
+                _, item = self._ingest(coordinator, "film", original, "image/png")
+                text_brain = LocalCreativeModel(LocalModelSettings(
+                    base_url="http://127.0.0.1:8080", model_id="any-text-only-brain"))
+                decisions = []
+
+                def decide(_model, context):
+                    decisions.append(context)
+                    return {"action": "discover", "arguments": {},
+                            "reason": "Text-only action, host-owned natural senses"}
+
+                with patch.object(LocalCreativeModel, "decide", decide):
+                    output = asyncio.run(NativeCreativeControl(
+                        FakeSession(), text_brain, max_turns=1,
+                        host_sensory_workspace=(coordinator, "film"),
+                        host_sensory_semantic_perceptor=self._perceptor()).run(
+                        "Create a scene based on source perception"))
+                self.assertEqual(output["status"], "turn_budget_exhausted")
+                self.assertEqual(len(decisions), 1)
+                sense = decisions[0]["sensory_world"]
+                self.assertEqual(sense["sources"][0]["learned_semantic"]["source_sha256"],
+                                 item["asset_id"])
+                self.assertIn("central black dot",
+                              sense["sources"][0]["learned_semantic"]["description"])
+                self.assertEqual(len(self.http.captured), 1)
+            finally:
+                coordinator.close()
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Real owner PNG required")
+    def test_local_processor_cannot_redirect_private_media_to_another_endpoint(self):
+        from PIL import Image
+        from studio_next.body_semantic_ingress import LocalPerceptionUnavailable
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp).resolve() / "local.png"
+            Image.new("RGB", (32, 32), (12, 22, 32)).save(source)
+            self.http.redirect_to = ("http://127.0.0.1:%d/leak"
+                                     % self.http.server_port)
+            with self.assertRaises(LocalPerceptionUnavailable):
+                self._perceptor().observe(
+                    source, mime="image/png", source_sha256=sha256_file(source))
+            self.assertEqual(len(self.http.captured), 1)
+            self.assertEqual(self.http.get_count, 0,
+                             "Redirect must not reissue any owner-media request")
+
+    def test_no_multimodal_brain_requirement_and_no_remote_sensory_endpoint(self):
+        from studio_next.body_semantic_ingress import LocalSemanticPerceptor
+        with self.assertRaises(ValueError):
+            LocalSemanticPerceptor(LocalModelSettings(
+                base_url="http://localhost:%d" % self.http.server_port,
+                model_id="sensory"))
+        with self.assertRaises(ValueError):
+            LocalModelSettings(base_url="https://example.com", model_id="remote")
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Real owner PNG required")
+    def test_missing_learned_engine_leaves_truthful_physical_senses_untouched(self):
+        from PIL import Image
+        from studio_next.body_sensory_ingress import sense_workspace_for_brain
+        self.http.reply = " "
+        with tempfile.TemporaryDirectory() as temp:
+            coordinator = LocalBodyCoordinator(temp)
+            try:
+                workspace = coordinator._workspace("film")
+                workspace.mkdir(exist_ok=True, parents=True)
+                source = workspace / "owner.png"
+                Image.new("RGB", (32, 32), (80, 90, 100)).save(source)
+                self._ingest(coordinator, "film", source, "image/png")
+                state = sense_workspace_for_brain(
+                    coordinator, "film", provider_id="local",
+                    semantic_perceptor=self._perceptor())
+                item = state["sources"][0]
+                self.assertEqual(item["visual"]["status"], "physical_full_still_decoded")
+                self.assertEqual(item["semantic_status"],
+                                 "local_semantic_model_unavailable_not_negative_observation")
+                self.assertNotIn("learned_semantic", item)
+                self.assertFalse(state["semantic_visual_or_audio_understanding_certified"])
             finally:
                 coordinator.close()
 
