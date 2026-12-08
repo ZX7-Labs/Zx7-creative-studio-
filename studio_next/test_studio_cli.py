@@ -374,11 +374,24 @@ class StudioOwnerWorkflowTests(unittest.TestCase):
         from studio_next.body_sensory_ingress import (
             sense_existing_owner_workspace_for_brain)
         from studio_next.media_vault import sha256_file
-        from PIL import Image
+        # Minimal real, CRC-valid PNG from stdlib: this admission regression
+        # runs in Python 3.11/3.12/3.13 without optional Pillow, just like
+        # the old native staging/permission tests.
+        import struct
+        import zlib
+
+        def chunk(name, payload):
+            return (struct.pack(">I", len(payload)) + name + payload +
+                    struct.pack(">I", zlib.crc32(name + payload) & 0xffffffff))
 
         self.init()
         source = self.base / "owner-first-turn.png"
-        Image.new("RGB", (40, 40), (80, 15, 25)).save(source)
+        width = height = 40
+        scan = (b"\\x00" + bytes((80, 15, 25)) * width) * height
+        source.write_bytes(
+            b"\\x89PNG\\r\\n\\x1a\\n" +
+            chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(scan)) + chunk(b"IEND", b""))
         original_digest = sha256_file(source)
         native_seen = []
 
