@@ -1835,13 +1835,19 @@ class NativeCreativeControl:
         """
         if self._capture_render_project is None:
             return None
-        last_write = next(
-            (event.get("tool") for event in reversed(self.events)
-             if event.get("kind") == "native_tool_result" and
-             event.get("host_application_write_acknowledged") is True and
-             event.get("tool") != RENDER_TOOL), None)
+        last_change = next(
+            (event for event in reversed(self.events)
+             if event.get("kind") in UNCERTAIN_NATIVE_WRITE_EVENTS or
+             (event.get("kind") == "native_tool_result" and
+              event.get("host_application_write_acknowledged") is True and
+              event.get("tool") != RENDER_TOOL)), None)
+        # Unknown mutation outcomes are not successful no-ops. The prior
+        # save cannot certify the editable source after a possibly committed
+        # write; a NEW host-observed save is required before another export.
         saved = self._explicit_render_save_identity
-        return (last_write == "save_project" and
+        return (last_change is not None and
+                last_change.get("kind") == "native_tool_result" and
+                last_change.get("tool") == "save_project" and
                 type(saved) is tuple and len(saved) in (2, 4) and
                 all(type(value) is str and value for value in saved[:2]) and
                 (len(saved) == 2 or all(_digest(value) for value in saved[2:])))
