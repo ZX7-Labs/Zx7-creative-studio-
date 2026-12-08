@@ -699,7 +699,7 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
                         input_schema={"type":"object","properties":{}}),
                 ])
                 grants = {tool.name: "read" for tool in session.tools}
-                grants["export_timeline"] = "write"
+                grants.update({"update_text_clip": "write", "export_timeline": "write"})
                 model = LocalCreativeModel(LocalModelSettings(
                     base_url="http://127.0.0.1:8080", model_id="text-only-brain"))
                 observed = []
@@ -714,6 +714,7 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
                     session, model, max_turns=1,
                     catalog_mode="indexed", host_tool_access=grants,
                     required_evidence=("reviewed_native_render_pair_verified", REVIEWED_AV_PAIR),
+                    host_content_revision_tools=("update_text_clip",),
                     host_sensory_workspace=(coordinator, "film"),
                     host_sensory_semantic_perceptor=self._perceptor(),
                     host_text_only_brain=True)
