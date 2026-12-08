@@ -1277,7 +1277,8 @@ class NativeCreativeControl:
                  host_sensory_originals=None,
                  host_sensory_source_root=None,
                  host_verified_local_sensory_adapter=False,
-                 host_sensory_workspace=None):
+                 host_sensory_workspace=None,
+                 host_sensory_owner_workspace_root=None):
         if type(max_turns) is not int or not 1 <= max_turns <= 128:
             raise NativeCreativeControlError("Native model session requires finite turn budget")
         if not callable(getattr(model, "decide", None)):
@@ -1424,6 +1425,10 @@ class NativeCreativeControl:
                   not isinstance(host_sensory_workspace[1], str) or
                   not host_sensory_workspace[1] or
                   not callable(getattr(host_sensory_workspace[0], "_workspace", None)))) or
+                (host_sensory_owner_workspace_root is not None and
+                 (host_sensory_originals is not None or
+                  host_sensory_workspace is not None or
+                  not isinstance(host_sensory_owner_workspace_root, (str, Path)))) or
                 type(host_verified_local_sensory_adapter) is not bool):
             raise NativeCreativeControlError(
                 "Native host sensory bridge requires a source root, bounded manifest and transport evidence")
@@ -1442,6 +1447,9 @@ class NativeCreativeControl:
         # Do not copy or snapshot the owner service, whose live revocations must
         # be checked afresh before each subsequent model decision.
         self._host_sensory_workspace = host_sensory_workspace
+        self._host_sensory_owner_workspace_root = (
+            Path(host_sensory_owner_workspace_root)
+            if host_sensory_owner_workspace_root is not None else None)
         self.max_turns = max_turns
         self.receipt_path = Path(receipt_path) if receipt_path is not None else None
         self.events: list[dict] = []
@@ -2097,16 +2105,23 @@ class NativeCreativeControl:
         # or malicious in-place mutations during custom model inference.
         context = copy.deepcopy(context)
         if (self._host_sensory_originals is not None or
-                self._host_sensory_workspace is not None):
+                self._host_sensory_workspace is not None or
+                self._host_sensory_owner_workspace_root is not None):
             from .local_native_structured_model import LocalNativeStructuredCreativeModel
-            # Exact built-in local adapter; host-approved wrapper admission is
-            # used only by a separate trusted installed CPU-trial caller.
-            # An arbitrary/hosted model's claimed local string is insufficient.
+            # Exact built-in audited loopback classes; a model-subclassed,
+            # hosted or self-advertised local provider cannot gain access.
             exact_local = (
-                type(self.model) is LocalNativeStructuredCreativeModel
-                and self.model.uses_local_visual_transport is True)
+                (type(self.model) is LocalNativeStructuredCreativeModel and
+                 self.model.uses_local_visual_transport is True) or
+                (type(self.model) is LocalCreativeModel and
+                 self.model.uses_local_visual_transport is True))
             admitted = exact_local or self._host_verified_local_sensory_adapter
-            if self._host_sensory_workspace is not None:
+            if self._host_sensory_owner_workspace_root is not None:
+                from .body_sensory_ingress import sense_existing_owner_workspace_for_brain
+                context["sensory_world"] = sense_existing_owner_workspace_for_brain(
+                    self._host_sensory_owner_workspace_root,
+                    provider_id="local" if admitted else "unapproved")
+            elif self._host_sensory_workspace is not None:
                 from .body_sensory_ingress import sense_workspace_for_brain
                 coordinator, workspace_id = self._host_sensory_workspace
                 context["sensory_world"] = sense_workspace_for_brain(
