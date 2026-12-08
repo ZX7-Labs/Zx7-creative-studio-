@@ -141,9 +141,15 @@ class FirstTurnPhysicalSenses(unittest.TestCase):
                 c.withdraw_attestation(
                     "film", photo["asset_id"], photo["attestation_id"],
                     reason="Owner revoked exact picture permission while idle")
-                second = manager.create("film", "Post-withdrawal connection", {})
-                manager.close()
-                updated = manager.inspect(second["session_id"])
+                # A closed session manager's executor is intentionally final.
+                # Reconnect the unchanged Brain with a fresh host session.
+                reconnected = CreativeSessions(c, brain, max_turns=1)
+                try:
+                    second = reconnected.create("film", "Post-withdrawal connection", {})
+                    reconnected.close()
+                    updated = reconnected.inspect(second["session_id"])
+                finally:
+                    reconnected.close()
                 self.assertEqual(updated["status"], "model_finished", updated.get("error"))
                 self.assertEqual(len(brain.views), 2)
                 self.assertNotIn(photo["asset_id"],
