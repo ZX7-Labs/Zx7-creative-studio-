@@ -2293,7 +2293,11 @@ class NativeCreativeControl:
         # impossible joint-media model turn after a valid native READ.
         # Restrict only the MODEL'S admitted schema/description. This does not
         # modify the original MCP tool, host grant, or numeric A/V sensor.
-        joint_av_admitted = self._joint_av_transport_admitted()
+        # A creative Brain can be pure text when its *trusted BODY* accepts
+        # verified WAV/picture locally and reports source-bound words. Keep
+        # real native A/V read contracts visible; never require an Omni Brain.
+        joint_av_admitted = (
+            self._joint_av_transport_admitted() or self._host_text_only_brain)
         if not joint_av_admitted:
             narrowed = []
             for native in available:
@@ -2730,7 +2734,8 @@ class NativeCreativeControl:
                     # This is a model-selectable READ only after verified
                     # local loopback admission or explicit cloud audio consent.
                     # Never promote an absent flag or inherited audio stub.
-                    self._standalone_audio_transport_admitted() and
+                    (self._standalone_audio_transport_admitted()
+                     or self._host_text_only_brain) and
                     raw_audio_reader in self.tools and
                     self.host_tool_access is not None and
                     self.host_tool_access.get(raw_audio_reader) == "read" and
