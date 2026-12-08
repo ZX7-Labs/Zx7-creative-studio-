@@ -34,6 +34,23 @@
 
 **One durable method:** detailed failure comparisons belong in [dated causal evidence](project-brain/EVIDENCE/2026-12-03-EXECUTION-PATTERN-REVIEW.md), operational reasoning in [working agreement](docs/continuity/WORKING_AGREEMENT.md). Do NOT accumulate new dated versions of this entrypoint. Prior longer [AGENTS at immutable HEAD](https://github.com/ZX7-Labs/Zx7-creative-studio-/blob/46ccc794404f8964fd4d9c1571da9455ec748052/AGENTS.md) remains recoverable; its repeated/superseded live rules are replaced here.
 
+## Founder-selected B sensory cognition — 8 Dec, current source-owning mandate
+
+The Brain must not have to request basic picture/audio perception tools to
+become aware of authorized source/native world state. BODY's **resident,
+automatically attached, source-grounded and learned perceptual state** must
+feed the first and subsequent model decisions with evidence, memory,
+imagination and actual feedback, via compatible, bounded model ingress.
+Text-only models are supported only to the level their *trained semantic
+interface* actually permits; arbitrary signal/embedding conversion is not
+learned understanding. Prefer this cross-domain root architecture over
+more isolated image/audio probe toys or a fixed helper-model hierarchy.
+Read [founder clarification](project-brain/BRIEF.md),
+[A–L binding cognitive gate](CAPABILITIES.md#first-principles-ai-native-sensory-cognition--binding-cross-domain-capability-8-december-2026)
+and [first-principles source/architecture record](project-brain/EVIDENCE/2026-12-08-FIRST-PRINCIPLES-SENSORY-COGNITION.md).
+Current native editor, project rights, consent and complete A–L gates do not
+change. An architecture note is not a sensory-model implementation.
+
 ## Never compromise
 
 All A–L; original owner media and rights; actual native editability and verified source identity; security/permissions/uncertain-write handling; real human co-edit; independent artistic quality; FOSS/local-first end-user support and release. A `max_duration` is a length ceiling, not mandatory absolute timeline scope. Do not invent a model decision, assessor, success percentage, speed measurement, private data permission, public deployment or after-chat background work. Ask founder only for an actual missing high-risk authority; otherwise execute the next verified safe task.
