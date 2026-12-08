@@ -141,6 +141,46 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
                     manager.close()
                 coordinator.close()
 
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Real owner original required")
+    def test_body_service_creator_attaches_same_sensory_context_to_local_text_brain(self):
+        from PIL import Image
+        from studio_next.providers import LocalCreativeModel
+        seen = []
+
+        def decide(_model, context):
+            seen.append(context)
+            return {"action": "finish",
+                    "arguments": {"summary": "Observed real local source"},
+                    "reason": "No multimodal Brain API used"}
+
+        with tempfile.TemporaryDirectory() as temp:
+            brain = LocalCreativeModel(LocalModelSettings(
+                base_url="http://127.0.0.1:8080", model_id="any-compatible-text-model"))
+            coordinator = LocalBodyCoordinator(
+                temp, creative_model=brain, semantic_perceptor=self._perceptor())
+            try:
+                space = coordinator._workspace("film")
+                space.mkdir(parents=True, exist_ok=True)
+                source = space / "owned.png"
+                Image.new("RGB", (32, 32), (33, 44, 55)).save(source)
+                self._ingest(coordinator, "film", source, "image/png")
+                with patch.object(LocalCreativeModel, "decide", decide):
+                    result = coordinator.creative_sessions.create(
+                        "film", "Create from this actual owned source", {})
+                    coordinator.creative_sessions.close()
+                record = coordinator.creative_sessions.inspect(result["session_id"])
+                self.assertEqual(record["status"], "model_finished", record)
+                self.assertEqual(len(seen), 1)
+                self.assertIn("learned_semantic", seen[0]["sensory_world"]["sources"][0])
+                self.assertEqual(len(self.http.captured), 1)
+            finally:
+                coordinator.close()
+
+    def test_body_service_rejects_sensory_engine_without_creative_brain(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(ValueError):
+                LocalBodyCoordinator(temp, semantic_perceptor=self._perceptor())
+
     def test_malicious_model_adapter_cannot_fake_local_transport_for_private_senses(self):
         from studio_next.body_semantic_ingress import LocalSemanticPerceptor
 
