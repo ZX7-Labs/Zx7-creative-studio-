@@ -10,12 +10,14 @@ bytes and rights stay authoritative; hypotheses are always untrusted.
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 import base64
 import hashlib
 import ipaddress
 import json
 import os
 import re
+import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.error import HTTPError, URLError
@@ -26,6 +28,7 @@ from .providers import LocalModelSettings
 _SOURCE_MAX_BYTES = 8 * 1024 * 1024
 _RESPONSE_MAX_BYTES = 65536
 _DESCRIPTION_MAX_CHARS = 2400
+_MAX_RESIDENT_SOURCE_NOTES = 16
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _SUPPORTED = {
     "image/png": "image_url",
@@ -75,6 +78,22 @@ class LocalSemanticPerceptor:
         # Do not inherit HTTP_PROXY/HTTPS_PROXY from an operator environment;
         # do not follow a model-serving redirect with original owner bytes.
         self._http = build_opener(ProxyHandler({}), _RefuseMediaRedirect())
+        # Private, bounded, in-process memory. Source permissions are checked
+        # by the existing host on every turn and explicit revoked sources are
+        # pruned; no second database or retained media bytes.
+        self._memo_lock = threading.Lock()
+        self._resident: OrderedDict[tuple[str, str], dict] = OrderedDict()
+
+    def retain_verified_sources(self, active_digests: set[str]) -> None:
+        """Forget semantic hypotheses whose current source grant is absent."""
+        if (type(active_digests) is not set
+                or any(not isinstance(sha, str) or not _SHA256.fullmatch(sha)
+                       for sha in active_digests)):
+            raise ValueError("Resident semantic memory needs exact host-verified source digests")
+        with self._memo_lock:
+            for key in list(self._resident):
+                if key[1] not in active_digests:
+                    del self._resident[key]
 
     def require_ready(self) -> dict:
         """Cold-install admission: actual configured local model must be loaded.
@@ -144,6 +163,11 @@ class LocalSemanticPerceptor:
         if (type(raw) is not bytes or not 0 < len(raw) <= _SOURCE_MAX_BYTES or
                 hashlib.sha256(raw).hexdigest() != source_sha256):
             raise ValueError("Untrusted native media bytes cannot enter learned BODY perception")
+        cache_key = (mime, source_sha256)
+        with self._memo_lock:
+            if cache_key in self._resident:
+                self._resident.move_to_end(cache_key)
+                return {**self._resident[cache_key], "resident_cache_reused": True}
         kind = _SUPPORTED[mime]
         embedded = {"url": "data:" + mime + ";base64," +
                             base64.b64encode(raw).decode("ascii")}
@@ -195,7 +219,7 @@ class LocalSemanticPerceptor:
         # The result is only a *hypothesis* of the local learned processor,
         # never a source fact, executable command or professional judgment.
         description = description.strip()[:_DESCRIPTION_MAX_CHARS]
-        return {
+        result = {
             "status": "local_learned_hypothesis",
             "description": description,
             "source_sha256": source_sha256,
@@ -209,4 +233,11 @@ class LocalSemanticPerceptor:
             "creative_decision_or_write_authority": False,
             "brain_required_multimodal_interface": False,
             "local_only_transport": True,
+            "resident_cache_reused": False,
         }
+        with self._memo_lock:
+            self._resident[cache_key] = result
+            self._resident.move_to_end(cache_key)
+            while len(self._resident) > _MAX_RESIDENT_SOURCE_NOTES:
+                self._resident.popitem(last=False)
+        return dict(result)
