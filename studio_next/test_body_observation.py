@@ -280,7 +280,9 @@ class OriginalFilmObservationIntegration(unittest.TestCase):
         for start,end in ((True,1.2),(0.0,float("nan")),(1.3,1.2),
                           (-0.01,1.0),(0.0,999.0)):
             with self.subTest(start=start,end=end):
-                with self.assertRaises(ValueError):
+                # Typed BODY ABI rejects bool before the numeric clock reader.
+                # Both are correct fail-closed denials, with no media dispatch.
+                with self.assertRaises((ValueError,TypeError)):
                     catalog.invoke("body.perception_window",{
                         **args,"start_seconds":start,"end_seconds":end},
                         allowed_access={"read"})
