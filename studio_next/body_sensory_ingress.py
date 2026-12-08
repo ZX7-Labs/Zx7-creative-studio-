@@ -24,7 +24,8 @@ from .pcm_wave import inspect_pcm_wav
 
 _MAX_SOURCE_SENSORS = 8           # Memory/compute gate, NEVER importance ranking
 _MAX_IMAGE_PIXELS = 4_000_000
-_MAX_WAVE_FRAMES = 384_000        # Physical sample budget; report coverage
+_MAX_WAVE_FRAMES = 384_000        # Physical frame budget; report coverage
+_MAX_WAVE_CHANNEL_SAMPLES = 2_000_000  # Hard ceiling across all PCM channels
 _MAX_SENSORY_CONTEXT_BYTES = 28_000
 
 
@@ -117,7 +118,8 @@ def _cochlear_transduction(path):
         with wave.open(str(path), "rb") as audio:
             if audio.getnchannels() != details["channels"]:
                 raise ValueError("Trusted PCM WAV channel count changed")
-            count = min(details["frames"], _MAX_WAVE_FRAMES)
+            count = min(details["frames"], _MAX_WAVE_FRAMES,
+                        _MAX_WAVE_CHANNEL_SAMPLES // details["channels"])
             raw = audio.readframes(count)
     except (wave.Error, EOFError) as exc:
         result["cochlear_channels"] = {
