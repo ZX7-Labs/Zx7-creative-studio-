@@ -57,7 +57,16 @@ _MEDIA_MIME={".mp4":"video/mp4",".mov":"video/quicktime",
 
 class LocalBodyCoordinator:
     def __init__(self,root,*,execute=None,workers=1,upload_timeout_seconds=30,
-                 creative_model=None):
+                 creative_model=None,semantic_perceptor=None):
+        if semantic_perceptor is not None:
+            from .body_semantic_ingress import LocalSemanticPerceptor
+            from .providers import LocalCreativeModel, LocalModelSettings
+            from .local_native_structured_model import LocalNativeStructuredCreativeModel
+            if (type(semantic_perceptor) is not LocalSemanticPerceptor or
+                    type(creative_model) not in
+                    (LocalCreativeModel, LocalNativeStructuredCreativeModel) or
+                    type(getattr(creative_model, "settings", None)) is not LocalModelSettings):
+                raise ValueError("Local BODY sensing needs an authenticated text-only Brain")
         if type(workers) is not int or not (1<=workers<=16):
             raise ValueError("Operator must choose finite host workload capacity")
         if (type(upload_timeout_seconds) not in (int,float) or
@@ -116,7 +125,8 @@ class LocalBodyCoordinator:
         self.creative_sessions=None
         if creative_model is not None:
             from .body_creative_session import CreativeSessions
-            self.creative_sessions=CreativeSessions(self,creative_model)
+            self.creative_sessions=CreativeSessions(
+                self,creative_model,semantic_perceptor=semantic_perceptor)
 
     def _connect(self):
         if self.database.is_symlink():
@@ -853,12 +863,15 @@ def make_body_http_handler(coordinator,token):
     return Handler
 
 
-def start_local_body_service(root,*,secret,port=8765,workers=1,creative_model=None):
+def start_local_body_service(root,*,secret,port=8765,workers=1,
+                             creative_model=None,semantic_perceptor=None):
     if type(port) is not int or not (0<port<65536):
         raise ValueError("Local port must be explicit and valid")
     if not isinstance(secret,str) or len(secret)<32:
         raise ValueError("Local creative body API needs secret >=32 characters")
-    coordinator=LocalBodyCoordinator(root,workers=workers,creative_model=creative_model)
+    coordinator=LocalBodyCoordinator(
+        root,workers=workers,creative_model=creative_model,
+        semantic_perceptor=semantic_perceptor)
     server=None
     try:
         # Bind first: a port collision must not strand an exclusive workspace
@@ -881,6 +894,10 @@ def main():
     p.add_argument("--creative-provider",choices=("local", "nvidia"),default="local",
                    help="Explicitly choose local inference or NVIDIA BYOK (never automatic)")
     p.add_argument("--creative-model",help="Explicit installed/local or NVIDIA catalog model ID")
+    p.add_argument("--body-perception-base-url",
+                   help="Explicit owner-started local BODY learned sensing server")
+    p.add_argument("--body-perception-model-id",
+                   help="Already installed visual/audio model for BODY; creative Brain remains text-only")
     p.add_argument("--allow-cloud-image-upload",action="store_true",
                    help="Explicit host consent to upload original frames to selected NVIDIA model")
     a=p.parse_args()
@@ -904,8 +921,22 @@ def main():
             from .providers import LocalCreativeModel,LocalModelSettings
             model=LocalCreativeModel(LocalModelSettings(base_url=a.creative_api,
                 model_id=a.creative_model,max_response_bytes=262144),system_prompt=SESSION_SYSTEM)
+    if ((a.body_perception_base_url is None) !=
+            (a.body_perception_model_id is None)):
+        raise SystemExit("BODY learned sensing requires endpoint plus model ID")
+    perceptor = None
+    if a.body_perception_model_id is not None:
+        if a.creative_provider != "local" or model is None:
+            raise SystemExit("BODY learned sensing requires an installed local text-only Brain")
+        from .body_semantic_ingress import LocalSemanticPerceptor
+        from .providers import LocalModelSettings
+        perceptor = LocalSemanticPerceptor(LocalModelSettings(
+            base_url=a.body_perception_base_url,
+            model_id=a.body_perception_model_id, timeout_seconds=120))
+        perceptor.require_ready()
     start_local_body_service(a.workspace_root,secret=secret,
-                             port=a.port,workers=a.workers,creative_model=model)
+                             port=a.port,workers=a.workers,creative_model=model,
+                             semantic_perceptor=perceptor)
 
 
 if __name__=="__main__":main()
