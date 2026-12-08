@@ -201,6 +201,11 @@ def sense_workspace_for_brain(coordinator, workspace_id, *, provider_id):
                 "source_data_sent": False}
     workspace = coordinator._workspace(workspace_id)
     vault_dir = workspace / "vault"
+    # An attacker may not replace one user's vault directory with a symlink
+    # into another project and have automatically attached Brain sensing it.
+    if vault_dir.is_symlink() or (vault_dir.exists() and
+                                  not vault_dir.is_dir()):
+        raise PermissionError("Workspace sensor refuses linked or invalid vault")
     base = {"schema": "zx7.body.natural_sensory_ingress.v1",
             "status": "local_source_bound_peripheral_transduction",
             "brain_requested_sensory_read": False,
