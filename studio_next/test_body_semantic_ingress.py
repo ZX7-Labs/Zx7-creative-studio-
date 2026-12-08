@@ -41,8 +41,16 @@ class _LocalPerceptionHTTP(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.get_count += 1
-        self.send_response(200)
-        self.end_headers()
+        if self.path == "/v1/models":
+            body = json.dumps({"data": [{"id": name} for name in self.server.model_ids]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self.send_response(200)
+            self.end_headers()
 
     def log_message(self, *_):
         pass
@@ -55,6 +63,7 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
         self.http.reply = "Visible red square with a central black dot."
         self.http.redirect_to = None
         self.http.get_count = 0
+        self.http.model_ids = ["owner-installed-local-visual-audio"]
         self.thread = threading.Thread(target=self.http.serve_forever, daemon=True)
         self.thread.start()
 
@@ -357,6 +366,17 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
             self.assertEqual(len(self.http.captured), 1)
             self.assertEqual(self.http.get_count, 0,
                              "Redirect must not reissue any owner-media request")
+
+    def test_sensor_does_not_start_creative_run_without_actual_local_model(self):
+        from studio_next.body_semantic_ingress import LocalPerceptionUnavailable
+        sensor = self._perceptor()
+        self.assertEqual(sensor.require_ready()["model_id"],
+                         "owner-installed-local-visual-audio")
+        self.http.model_ids = ["other-model"]
+        with self.assertRaises(LocalPerceptionUnavailable):
+            sensor.require_ready()
+        self.assertEqual(self.http.captured, [],
+                         "Readiness test must not upload private user media")
 
     def test_no_multimodal_brain_requirement_and_no_remote_sensory_endpoint(self):
         from studio_next.body_semantic_ingress import LocalSemanticPerceptor
