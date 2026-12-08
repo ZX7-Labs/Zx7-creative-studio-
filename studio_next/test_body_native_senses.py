@@ -579,3 +579,66 @@ class NativeFirstTurnSourceBridgeTests(unittest.IsolatedAsyncioTestCase):
                      for v in videos]
             self.assertEqual(peaks, [440, 880])
             self.assertFalse(world["semantic_visual_or_audio_understanding_certified"])
+
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL") and
+                         importlib.util.find_spec("numpy"),
+                         "Source-attested owner pixels require real decoders")
+    async def test_installed_owner_native_brain_gets_live_vault_without_new_database(self):
+        from PIL import Image
+        from unittest.mock import patch
+        from studio_next.body_service import LocalBodyCoordinator
+        from studio_next.media_vault import MediaVault
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.providers import LocalCreativeModel, LocalModelSettings
+        from studio_next.test_native_creative_control import FakeSession
+
+        with tempfile.TemporaryDirectory() as temp:
+            coordinator = LocalBodyCoordinator(temp)
+            try:
+                root = coordinator._workspace("film")
+                root.mkdir(parents=True, exist_ok=True)
+                original = root / "installed-owner.png"
+                Image.new("RGB", (28, 28), (240, 30, 5)).save(original)
+                verified = MediaVault(root / "vault").ingest(
+                    original, mime="image/png", rights="owner_supplied",
+                    source_type="owner_upload", source_id="installed-owned-source",
+                    evidence="Same existing BODY vault attached to installed native editor",
+                    owner_or_generator="authenticated_local_owner")
+                model = LocalCreativeModel(
+                    LocalModelSettings(base_url="http://127.0.0.1:8080"),
+                    system_prompt="Only the Brain chooses editing actions")
+                observed = []
+
+                def choose(model, context):
+                    observed.append(context["sensory_world"])
+                    if len(observed) == 1:
+                        coordinator.withdraw_attestation(
+                            "film", verified["asset_id"],
+                            verified["attestation_id"],
+                            reason="Source removed between independent local Brain decisions")
+                    return {"action": "discover", "arguments": {},
+                            "reason": "No requested sensor read; source reality is already present"}
+
+                with patch.object(LocalCreativeModel, "decide", choose):
+                    result = await NativeCreativeControl(
+                        FakeSession(), model, max_turns=2,
+                        host_sensory_owner_workspace_root=root).run(
+                            "Choose native creative actions with current owner sources")
+                self.assertEqual(result["status"], "turn_budget_exhausted")
+                self.assertEqual(observed[0]["sources"][0]["source_sha256"],
+                                 verified["asset_id"])
+                self.assertEqual(observed[1]["sources"], [])
+                self.assertGreater(observed[1]["rights_withdrawn_count"], 0)
+                self.assertFalse(observed[0]["brain_requested_sensory_read"])
+            finally:
+                coordinator.close()
+
+    def test_installed_native_owner_cli_attaches_same_verified_body_root(self):
+        """Protect the actual admitted production entrypoint, not just trials."""
+        import inspect
+        from studio_next.native_editor_session import run_native_session
+        entrypoint = inspect.getsource(run_native_session)
+        self.assertIn("host_sensory_owner_workspace_root=", entrypoint)
+        self.assertIn("installed_body", entrypoint)
+        self.assertIn("attest_owner_body_source(", entrypoint)
