@@ -869,9 +869,10 @@ def start_local_body_service(root,*,secret,port=8765,workers=1,
         raise ValueError("Local port must be explicit and valid")
     if not isinstance(secret,str) or len(secret)<32:
         raise ValueError("Local creative body API needs secret >=32 characters")
-    coordinator=LocalBodyCoordinator(
-        root,workers=workers,creative_model=creative_model,
-        semantic_perceptor=semantic_perceptor)
+    service_options = {"workers": workers, "creative_model": creative_model}
+    if semantic_perceptor is not None:
+        service_options["semantic_perceptor"] = semantic_perceptor
+    coordinator=LocalBodyCoordinator(root, **service_options)
     server=None
     try:
         # Bind first: a port collision must not strand an exclusive workspace
