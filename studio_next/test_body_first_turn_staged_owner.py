@@ -7,6 +7,7 @@ required for the original to become observable to a text-only Brain.
 import importlib.util
 import tempfile
 import unittest
+import wave
 from unittest.mock import patch
 from pathlib import Path
 
@@ -53,6 +54,28 @@ class NativeOwnerStagedFirstTurnBTests(unittest.TestCase):
             self.assertEqual(world["sources"][0]["source_sha256"], sha256_file(original))
             self.assertEqual(world["sources"][0]["mime"], "image/png")
             self.assertEqual(len(world["sources"]), 1)
+
+    def test_standard_wav_extension_is_admitted_as_real_original_audio_not_unknown_mime(self):
+        """OS mimetypes calls .wav audio/x-wav; BODY canonical API uses audio/wav."""
+        from studio_next.studio_cli import _admit_staged_owner_sources_to_existing_body
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            source = root / "owner-original.wav"
+            with wave.open(str(source), "wb") as sound:
+                sound.setnchannels(1)
+                sound.setsampwidth(2)
+                sound.setframerate(16000)
+                sound.writeframes(bytes(32000))
+            staged = self._stage(root, source, rights="I own this local recording")
+            record = _admit_staged_owner_sources_to_existing_body(root, [staged])[0]
+            self.assertEqual(record["status"],
+                             "owner_source_attested_for_body_first_turn")
+            self.assertEqual(record["mime"], "audio/wav")
+            self.assertEqual(record["asset_id"], sha256_file(source))
+            world = sense_existing_owner_workspace_for_brain(root, provider_id="local")
+            self.assertEqual(world["source_asset_total"], 1)
+            self.assertEqual(world["sources"][0]["mime"], "audio/wav")
+            self.assertEqual(world["sources"][0]["source_sha256"], sha256_file(source))
 
     def test_owner_withdrawal_immediately_removes_staged_native_source_from_brain(self):
         from studio_next.studio_cli import _admit_staged_owner_sources_to_existing_body
