@@ -131,14 +131,16 @@ peripheral, **not** the creative Brain. No hosted provider, new project store,
 model weights or API keys are installed or used automatically.
 
 Start both local servers yourself, keep the sensory processor bound to a
-literal loopback address, and run the real installed native owner workflow:
+literal loopback address, and run the real installed native owner workflow.
+The following model ID is an **example**: replace it with the exact ID actually
+reported by your local processor at `GET /v1/models`:
 
 ```sh
 zx7-studio run ./my-studio \
   --brief-file ./brief.txt \
   --enable-installed-body-tools \
   --body-perception-base-url http://127.0.0.1:8000 \
-  --body-perception-model-id <already-served-local-sensory-model-ID>
+  --body-perception-model-id tencent/WeMM-Video-2B
 ```
 
 The installed Brain remains whichever **text-only** model the workspace
