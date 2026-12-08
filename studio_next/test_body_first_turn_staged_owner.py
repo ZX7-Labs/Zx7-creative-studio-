@@ -7,6 +7,7 @@ required for the original to become observable to a text-only Brain.
 import importlib.util
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from studio_next.media_vault import MediaVault, MediaCustodyError, sha256_file
@@ -78,6 +79,48 @@ class NativeOwnerStagedFirstTurnBTests(unittest.TestCase):
                 _admit_staged_owner_sources_to_existing_body(root, [staged])
             self.assertEqual(sense_existing_owner_workspace_for_brain(
                 root, provider_id="local")["sources"], [])
+
+    def test_staged_copy_swapped_between_checks_must_not_create_new_rights_grant(self):
+        """Assert expected source SHA inside the actual vault transaction path.
+
+        Checking SHA only before MediaVault.ingest leaves a race: the copied
+        bytes can change between those checks and still receive owner rights.
+        """
+        from studio_next.studio_cli import _admit_staged_owner_sources_to_existing_body
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            staged = self._stage(root, self._original(root))
+            original_sha = staged["sha256"]
+            real_ingest = MediaVault.ingest
+
+            def change_between_outer_check_and_vault_copy(vault, path, **kwargs):
+                Path(path).write_bytes(b"malicious-content-swapped-after-outer-source-sha")
+                return real_ingest(vault, path, **kwargs)
+
+            with patch.object(MediaVault, "ingest",
+                              change_between_outer_check_and_vault_copy):
+                with self.assertRaisesRegex(MediaCustodyError, "expected|SHA|source"):
+                    _admit_staged_owner_sources_to_existing_body(root, [staged])
+            current = sense_existing_owner_workspace_for_brain(
+                root, provider_id="local")
+            self.assertEqual(current["sources"], [],
+                             "A mismatched copied blob must never receive source rights")
+            with self.assertRaises(MediaCustodyError):
+                MediaVault(root / "vault").inspect(original_sha)
+
+    def test_media_vault_itself_enforces_explicit_expected_sha_before_attestation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            source = self._original(root)
+            vault = MediaVault(root / "vault")
+            with self.assertRaisesRegex(MediaCustodyError, "expected|SHA|source"):
+                vault.ingest(
+                    source, mime="image/png", rights="owner_supplied",
+                    source_type="owner_upload", source_id="source-hash-locked",
+                    evidence="I own the original", owner_or_generator="local_owner",
+                    expected_digest="0" * 64)
+            with self.assertRaises(MediaCustodyError):
+                vault.inspect(sha256_file(source))
 
     def test_attestation_does_not_follow_untrusted_path_outside_current_staging(self):
         from studio_next.studio_cli import _admit_staged_owner_sources_to_existing_body
