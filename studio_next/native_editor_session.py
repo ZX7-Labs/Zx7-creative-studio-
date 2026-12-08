@@ -291,6 +291,21 @@ async def run_native_session(args):
     if (getattr(args, "body_workspace", None) is not None
             and args.provider != "local"):
         raise ValueError("Installed BODY tools are local-only: external provider is not authorized")
+    # Optional trained visual/audio engine is BODY-owned and LOCAL. Its
+    # output is textual evidence for an ordinary, replaceable text-only Brain.
+    perception_url = getattr(args, "body_perception_base_url", None)
+    perception_id = getattr(args, "body_perception_model_id", None)
+    if (perception_url is None) != (perception_id is None):
+        raise ValueError("Local BODY perception requires both endpoint and model ID")
+    semantic_perceptor = None
+    if perception_id is not None:
+        if args.provider != "local" or getattr(args, "body_workspace", None) is None:
+            raise ValueError("Local BODY perception requires an installed owner BODY and local Brain")
+        from .providers import LocalModelSettings
+        from .body_semantic_ingress import LocalSemanticPerceptor
+        semantic_perceptor = LocalSemanticPerceptor(
+            LocalModelSettings(base_url=perception_url, model_id=perception_id,
+                               timeout_seconds=min(args.model_timeout, 120)))
     for path in (args.source, args.config, args.brief_file):
         if not path.exists():
             raise ValueError("Missing native source/config/creative brief file: " + str(path))
@@ -458,6 +473,8 @@ async def run_native_session(args):
             installed_body = attest_owner_body_source(
                 getattr(args, "body_workspace", None),
                 configuration=configuration, provider=args.provider)
+            if semantic_perceptor is not None and installed_body is None:
+                raise ValueError("Cannot run learned BODY perception without a verified owner workspace")
             if installed_body is not None:
                 # Real installed tools only: the source dynamically excludes
                 # absent renderers and never grants the network permission.
@@ -526,6 +543,7 @@ async def run_native_session(args):
                 # No BODY attachment means no implicit sensory source grant.
                 host_sensory_owner_workspace_root=(
                     installed_body._workspace if installed_body is not None else None),
+                host_sensory_semantic_perceptor=semantic_perceptor,
                 receipt_path=args.receipt).run(brief)
     pair_report = {}
     if REVIEWED_RENDER_PAIR in required:
@@ -599,6 +617,10 @@ def build_parser():
                    help="Owner-controlled native MCP grants/root paths")
     p.add_argument("--body-workspace", type=Path,
                    help="Host-only local owner workspace; opt into installed non-network creative BODY tools")
+    p.add_argument("--body-perception-base-url",
+                   help="Owner-started local BODY perception engine; never hosted")
+    p.add_argument("--body-perception-model-id",
+                   help="Installed local sensory model; creative Brain may be text-only")
     p.add_argument("--project", type=Path, help="Open and verify this owner-selected project before model editing")
     p.add_argument("--state", type=Path, required=True)
     p.add_argument("--brief-file", type=Path, required=True)
