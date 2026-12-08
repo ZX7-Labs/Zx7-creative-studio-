@@ -41,7 +41,7 @@ async function probe() {
   // release, not against a stale date-specific literal in a second file.
   // The separate offline release contract insists on official 45.6.1 + SHA.
   const pinned = fs.readFileSync(path.join(__dirname, 'install-supported-electron.sh'), 'utf8')
-  const release = pinned.match(/^version=(\\d+\\.\\d+\\.\\d+)$/m)
+  const release = pinned.match(/^version=([0-9]+[.][0-9]+[.][0-9]+)$/m)
   assert.ok(release, 'Signed source-installed Electron pin is missing')
   assert.equal(process.versions.electron, release[1])
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=64x48:rate=24',
