@@ -15,6 +15,7 @@ import uuid
 
 from .body_integration import body_catalog
 from .body_signal import BodyAuthority, LiveBodySignal
+from .body_sensory_ingress import sense_workspace_for_brain
 from .body_verified_delivery import verified_artifact_snapshot
 from .media_vault import MediaVault
 
@@ -318,7 +319,11 @@ class CreativeSessions:
                     context={"owner_brief":state["brief"],"owner_facts":state["facts"],
                              "workspace_id":state["workspace_id"],"submitted_jobs":state["jobs"],
                              "recent_events":state["events"][-8:],"picture_evidence":state["pictures"],
-                             "remaining_turns":state["turn_limit"]-len(state["events"])}
+                             "remaining_turns":state["turn_limit"]-len(state["events"]),
+                             "sensory_world":sense_workspace_for_brain(
+                                 self.coordinator,state["workspace_id"],
+                                 provider_id=state["model_identity"]["provider_id"])}
+
                     # Model adapters consume a snapshot, never mutable owner facts,
                     # job identities or historical receipts owned by this session.
                     context=copy.deepcopy(context)
