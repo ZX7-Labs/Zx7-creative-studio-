@@ -242,16 +242,29 @@ def sense_workspace_for_brain(coordinator, workspace_id, *, provider_id):
     if not vault_dir.is_dir():
         return base
     vault = MediaVault(vault_dir)
-    # Stable source custody order is NOT aesthetic ranking. In an over-budget
-    # world the unprocessed count is explicit and no source is silently erased.
+    # Stable source custody order is NOT artistic prioritization. A withdrawn
+    # attestation may never consume one of the finite ACTIVE sensory slots:
+    # doing LIMIT before checking withdrawal can hide valid later originals.
+    # Read counts and current eligible identities in one SQLite snapshot.
     with vault._connect() as db:
-        count = db.execute("SELECT COUNT(*) FROM attestations").fetchone()[0]
+        db.execute("BEGIN")
+        count, withdrawn_at_snapshot = db.execute(
+            "SELECT (SELECT COUNT(*) FROM attestations), "
+            "(SELECT COUNT(*) FROM withdrawn_attestations)").fetchone()
         rows = db.execute(
-            "SELECT digest,attestation_id FROM attestations "
-            "ORDER BY digest,attestation_id LIMIT ?", (_MAX_SOURCE_SENSORS,)).fetchall()
+            "SELECT a.digest,a.attestation_id FROM attestations AS a "
+            "WHERE NOT EXISTS ("
+            "SELECT 1 FROM withdrawn_attestations AS w "
+            "WHERE w.digest=a.digest AND w.attestation_id=a.attestation_id) "
+            "ORDER BY a.digest,a.attestation_id LIMIT ?",
+            (_MAX_SOURCE_SENSORS,)).fetchall()
+        db.execute("COMMIT")
     base["source_asset_total"] = count
-    base["source_assets_not_observed"] = max(0, count - len(rows))
-    for digest, attestation in rows:
+    base["rights_withdrawn_count"] = withdrawn_at_snapshot
+    base["source_assets_not_observed"] = max(
+        0, count - withdrawn_at_snapshot - len(rows))
+    # Each later inspect independently rechecks revocation and source bytes.
+    for position, (digest, attestation) in enumerate(rows):
         try:
             original = vault.inspect(digest, attestation_id=attestation)
         except MediaRightsWithdrawn:
@@ -279,7 +292,9 @@ def sense_workspace_for_brain(coordinator, workspace_id, *, provider_id):
         base["sources"].append(item)
         if len(json.dumps(base, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > _MAX_SENSORY_CONTEXT_BYTES:
             base["sources"].pop()
-            base["source_assets_not_observed"] += len(rows) - (len(base["sources"]) + base["rights_withdrawn_count"])
+            # Remaining *eligible* rows include this removed item; historical
+            # withdrawals were counted before the candidate limit, not here.
+            base["source_assets_not_observed"] += len(rows) - position
             base["status"] = "local_source_bound_peripheral_transduction_budget_limited"
             break
     # A finite text-only transport cannot represent all original film bytes.
