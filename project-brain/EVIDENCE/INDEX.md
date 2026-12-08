@@ -1,5 +1,9 @@
 # ZX7 evidence — retrieval index
 
+## 8 December — first-principles founder B cognitive/perception direction (DESIGN, NOT IMPLEMENTATION)
+
+[8 December first-principles sensory cognition design and source review](2026-12-08-FIRST-PRINCIPLES-SENSORY-COGNITION.md) distinguishes retinal/cochlear transduction, learned semantics, multisensory timing, memory, imagination and actual corrective native action. Founder explicitly rejects mandatory model-solicited read-picture/read-audio as *primary* senses and helper-chatbot hierarchy A; asks for naturally attached, model-neutral B with automatic first-turn perception and deeply grounded creative/research understanding. Pretrained text-only models cannot interpret arbitrary new latent vectors without compatible training/adaptation. This is an architecture/acceptance correction **only**, no new trained model or neural acceptance. The physically tested, merged [#481](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/481) is a low-level instrument, not fulfilled natural senses. See [D045](../DECISIONS.md), [#482](https://github.com/ZX7-Labs/Zx7-creative-studio-/issues/482) and full [A–L](../../CAPABILITIES.md). No new inference consent.
+
 ## 7 Dec — source-locked original-camera real physical outcome
 
 [PR #463](https://github.com/ZX7-Labs/Zx7-creative-studio-/pull/463) merged [9996b5a](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/9996b5a375924a78b552670ffb0f156dced956c1) after six exact-head GREEN jobs. [Actual camera #47884891448](https://github.com/ZX7-Labs/Zx7-creative-studio-/actions/runs/47884891448) proved 240s original hash/decode, 3 disk/ACK source saves, real GUI stale-write/undo, 2 physically distinct picture exports with sound preserved, and exact post-save process crash/reopen. Pure fixture, NO neural decisions. #464/#465 still unmerged; full A–L 0/12.
