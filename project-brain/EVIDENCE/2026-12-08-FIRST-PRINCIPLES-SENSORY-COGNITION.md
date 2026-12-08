@@ -11,6 +11,39 @@ remains historically valid as a discriminating active-vs-passive observation
 proposal, but its **model-must-request-next-probe** mechanism is NOT the
 founder's chosen primary perceptual contract.
 
+## Founder correction: NO Brain weights/API modifications; BODY is the engineered translator
+
+**8 Dec owner refinement:** The powerful existing Brain is fixed. Do not
+patch/fine-tune/retrain its weights, tokenizer, inner soft-token embedding
+interfaces or choose a vision-capable replacement as the implementation.
+All perception work is **inside BODY**, including model-independent
+source-transduction, learned sensor recognizers, neural acoustic/visual
+perception, temporal/state binding, current world knowledge, controlled
+memory/dynamics and model-legible semantic encoding through the model's
+*existing* supported external input API. A BODY-side learned interpreter
+is permitted in principle, but needs real licensed weights/data, processor
+version, hardware, source-bounded validation and actual measured outputs.
+
+The prior research architecture described optional open-weight direct
+embedding projection to illustrate what scientific systems sometimes do;
+that is **not the current founder-authorized route** and must not be
+silently introduced in the release. BLIP-2 demonstrates frozen-LLM bridges
+require actual learned training, but its soft-token projection mechanism
+is not directly available as a general black-box text-only API.
+Instead the practical text-only path must output **rich grounded semantics
+at the Brain's native language/structured interface**. Fidelity and
+semantic grounding must be *proven*, not advertised as universal.
+
+The Brain already has extensive conceptual and reasoning abilities, but
+those abilities do not identify a voice, count visual objects, infer a
+hidden motion or hear a song from arbitrary unlabeled PCM numbers. BODY
+must discover/learn those facts from real data and express them clearly
+enough that the frozen Brain can use them. Its model-specific parsing,
+reasoning and representational limits remain measurable. If the selected
+text-only Brain cannot distinguish two BODY-represented worlds with
+materially different outcomes, the representation or external model
+interface is insufficient, **not evidence that the worlds are identical**.
+
 ## 1. The precise problem (what is NOT being requested)
 
 The owner chooses **B, not A**. Not a roster in which a text Brain asks a
