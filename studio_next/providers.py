@@ -37,6 +37,7 @@ MODEL_OUTPUT_REJECTION_CODES = frozenset({
     "missing_native_tool_message",
     "missing_or_multiple_native_tool_calls",
     "unknown_or_ungranted_native_function",
+    "native_function_not_currently_offered",
     "invalid_native_function_json",
     "native_function_missing_reason",
     "native_function_inputs_shape",
@@ -132,12 +133,35 @@ class LocalModelSettings:
 
 class LocalCreativeModel:
     """OpenAI-compatible local model adapter. No expensive cloud calls."""
+    # Explicit backend capability: inherited methods alone are not reliable.
+    supports_source_bound_wav_input = True
     def __init__(self,settings:LocalModelSettings,system_prompt:str=_CREATIVE_SYSTEM):
         self.settings=settings
         self.system_prompt=system_prompt
         # Reported tokens come from the local server, not an independent
         # tokenizer. An absent count is unknown; never represent it as zero.
         self.last_call_usage = None
+
+    @property
+    def uses_local_original_audio_transport(self) -> bool:
+        """Differentiate the audited loopback settings from hosted subclasses.
+
+        NVIDIA inherits LocalCreativeModel's methods but uses distinct
+        NvidiaModelSettings and a credentialed remote _open_request. A plain
+        class-level 'local' flag would incorrectly grant cloud audio egress.
+        LocalModelSettings.__post_init__ restricts its URL to loopback HTTP.
+        This is transport-admission evidence, not an OS network sandbox.
+        """
+        return type(self) is LocalCreativeModel and type(self.settings) is LocalModelSettings
+
+    @property
+    def uses_local_visual_transport(self) -> bool:
+        """Only the exact reviewed loopback adapter may receive source pictures.
+
+        Inherited transport methods cannot admit remote subclasses; in
+        particular NvidiaCreativeModel uses a credentialed remote dispatcher.
+        """
+        return type(self) is LocalCreativeModel and type(self.settings) is LocalModelSettings
 
     def _open_request(self, payload):
         """Default strictly-local transport; cloud adapters override explicitly."""

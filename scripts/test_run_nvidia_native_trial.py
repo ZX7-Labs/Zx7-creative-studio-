@@ -23,6 +23,368 @@ from scripts.run_nvidia_native_trial import (
 
 
 class RealNvidiaTrialBootstrapTests(unittest.TestCase):
+    def test_full_native_av_preflight_is_executed_offline_on_pr_before_any_cloud_trial(self):
+        """Final 48-turn Brain gate must be reproducible without NVIDIA access."""
+        source = (Path(__file__).resolve().parents[1] /
+                  ".github/workflows/zx7-nvidia-native-editor-trial.yml").read_text()
+        # Any changed native controller, review sensor or source-bound audio
+        # dependency must actually trigger the offline gate. A runnable job
+        # that is never triggered on these changes is not acceptance proof.
+        push_paths = source.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0]
+        pr_paths = source.split("  pull_request:", 1)[1].split("permissions:", 1)[0]
+        for triggers in (push_paths, pr_paths):
+            for dependency in (
+                    "studio_next/native_*.py", "studio_next/test_native_*.py",
+                    "studio_next/body_editor_*.py", "engines/velorn/**",
+                    "studio_next/editor_runtime/**", "scripts/audit_native_av_trial.py",
+                    "scripts/test_audit_native_av_trial.py"):
+                with self.subTest(trigger=dependency):
+                    self.assertIn(dependency, triggers)
+        self.assertIn("  offline-native-av-preflight:", source)
+        section = source.split("  offline-native-av-preflight:", 1)[1].split(
+            "  real-model-native-editor-and-export:", 1)[0]
+        self.assertIn("if: github.event_name != 'workflow_dispatch'", section)
+        self.assertIn("needs: [request-admission-contract]", section)
+        self.assertIn("permissions:", source)
+        self.assertIn("persist-credentials: false", section)
+        self.assertIn("python -m unittest -v", section)
+        self.assertIn("test -z", section)
+        self.assertIn("NVIDIA_API_KEY", section)
+        self.assertIn("'.[editor,production]'", section)
+        self.assertIn("ffmpeg", section)
+        for suite in (
+                "studio_next.test_native_creative_control",
+                "studio_next.test_native_render_evidence",
+                "studio_next.test_native_editor_diagnostics",
+                "studio_next.test_native_revision_window",
+                "studio_next.test_native_export_audio_preflight",
+                "studio_next.test_native_audio_model_input",
+                "studio_next.test_native_creative_audit",
+                "scripts.test_audit_native_av_trial"):
+            with self.subTest(suite=suite):
+                self.assertIn(suite, section)
+        self.assertNotIn("secrets.NVIDIA_API_KEY", section)
+        self.assertNotIn(chr(92) + "${", section, "Do not escape shell variable expansion")
+        self.assertNotIn("scripts.run_nvidia_native_trial --", section)
+        self.assertNotIn("github.event_name == 'workflow_dispatch'", section)
+        self.assertLess(
+            source.index("  offline-native-av-preflight:"),
+            source.index("  real-model-native-editor-and-export:"))
+
+    def test_hosted_model_run_requires_broad_offline_native_av_gates_before_secret(self):
+        """No costly hosted decision until the integrated controller is verified."""
+        workflow = (Path(__file__).resolve().parents[1] /
+                    ".github/workflows/zx7-nvidia-native-editor-trial.yml").read_text()
+        step = "Preflight offline native model, picture, sound and revision contracts"
+        self.assertIn(step, workflow)
+        chunk = workflow.split(step, 1)[1].split("      - name:", 1)[0]
+        for suite in (
+                "studio_next.test_native_creative_control",
+                "studio_next.test_native_render_evidence",
+                "studio_next.test_native_editor_diagnostics",
+                "studio_next.test_native_revision_window",
+                "studio_next.test_native_export_audio_preflight",
+                "studio_next.test_native_audio_model_input",
+                "studio_next.test_native_creative_audit",
+                "scripts.test_audit_native_av_trial"):
+            with self.subTest(suite=suite):
+                self.assertIn(suite, chunk)
+        self.assertIn("python -m unittest", chunk)
+        self.assertNotIn("NVIDIA_API_KEY", chunk)
+        self.assertLess(workflow.index(step), workflow.index("NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}"))
+
+    def test_integrated_trial_uses_exact_cumulative_native_source_not_bare_upstream(self):
+        """Real neural proof must use the reviewed cumulative BODY editor."""
+        from scripts.run_nvidia_native_trial import _PINNED_EDITOR
+        with tempfile.TemporaryDirectory() as scratch:
+            base = Path(scratch)
+            integrated = base / "reviewed-native-source"
+            integrated.mkdir()
+            workspace = base / "separate-output"
+            # An upstream-only checkout cannot impersonate the complete editor.
+            fake_git = subprocess.CompletedProcess([], 0, _PINNED_EDITOR + "\n", "")
+            with patch("scripts.run_nvidia_native_trial.subprocess.run",
+                       return_value=fake_git):
+                with self.assertRaisesRegex(ValueError, "Unpinned native editor source"):
+                    prepare_trial(workspace, source=integrated,
+                                  audiovisual=True, integrated_native=True)
+            self.assertFalse(workspace.exists())
+
+            # The actual native client, not only the preflight, must receive
+            # this exact reviewed source. No hosted provider is called here.
+            workspace.mkdir()
+            roots = {"state": workspace / "state", "outputs": workspace / "outputs"}
+            with patch("scripts.run_nvidia_native_trial.prepare_trial",
+                       return_value=(roots, workspace / "host-grants.json")) as staged, patch(
+                    "scripts.run_nvidia_native_trial.subprocess.run",
+                    return_value=subprocess.CompletedProcess([], 1, "", "")) as child:
+                with self.assertRaisesRegex(RuntimeError, "trial failed"):
+                    run_trial(workspace, model_id=_ALLOWED_MODEL,
+                              xvfb_binary="/usr/bin/Xvfb",
+                              display="127.0.0.1:95",
+                              audiovisual=True, allow_cloud_audio_diagnostics=True,
+                              integrated_editor_source=integrated)
+            staged.assert_called_once_with(
+                workspace, source=integrated.resolve(),
+                audiovisual=True, integrated_native=True)
+            cli = child.call_args.args[0]
+            self.assertEqual(cli[cli.index("--source") + 1], str(integrated.resolve()))
+            workflow = (Path(__file__).resolve().parents[1] /
+                        ".github/workflows/zx7-nvidia-native-editor-trial.yml").read_text()
+            self.assertIn("prepare-native-loss-aware-extract-candidate.sh", workflow)
+            self.assertIn('--integrated-editor-source "$ZX7_INTEGRATED_NATIVE_EDITOR"', workflow)
+
+    def test_genuine_supervl_resumed_revision_refuses_indexed_search_loop_before_any_setup(self):
+        """Real G1 #47781984888: 27 metadata searches among 44 turns;
+        indexed catalog was an opt-in meant for qualification experiments,
+        not a full 48-turn genuine creative revision after saved sources.
+        Fail before staging, provider credentials, editor, or paid model.
+        """
+        from scripts.run_nvidia_native_trial import run_trial
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            with patch("scripts.run_nvidia_native_trial.prepare_trial") as prepare, patch(
+                    "scripts.run_nvidia_native_trial.subprocess.run") as child:
+                with self.assertRaisesRegex(
+                        ValueError, "full resumed.*indexed catalog"):
+                    run_trial(
+                        root, model_id=_ALLOWED_MODEL,
+                        xvfb_binary="/usr/bin/Xvfb", display="127.0.0.1:95",
+                        audiovisual=True, allow_cloud_audio_diagnostics=True,
+                        resume_bundle=root / "verified-synthetic.zip",
+                        resume_bundle_sha256="a" * 64,
+                        indexed_catalog=True, qualification=False)
+                prepare.assert_not_called()
+                child.assert_not_called()
+                self.assertFalse((root / "brief.txt").exists())
+                self.assertFalse((root / "native-journal.jsonl").exists())
+
+    def test_resumed_revision_uses_saved_project_and_full_pair_contract(self):
+        from scripts.run_nvidia_native_trial import _TRIAL_MAX_TURNS, RestoredNativeTrial
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            grants = root / "host.json"
+            grants.write_text(json.dumps({"allowed_tools": {"create_project": "write"}}))
+            archive, selected = root / "admitted.zip", root / "projects" / "native"
+            prior_output = root / "outputs" / "cut-one-original-6s.mp4"
+            prior_sha = "f" * 64
+            with patch("scripts.run_nvidia_native_trial.prepare_trial",
+                       return_value=({"state": root, "outputs": root / "outputs"}, grants)), patch(
+                    "scripts.run_nvidia_native_trial.restore_qualified_trial_project",
+                    return_value=RestoredNativeTrial(
+                        selected, ((str(prior_output), prior_sha),))) as restore, patch(
+                    "scripts.run_nvidia_native_trial.subprocess.run",
+                    side_effect=RuntimeError("no provider called")) as child:
+                with self.assertRaisesRegex(RuntimeError, "no provider called"):
+                    run_trial(root, model_id=_ALLOWED_MODEL, xvfb_binary="/usr/bin/Xvfb",
+                              display="127.0.0.1:95", audiovisual=True,
+                              allow_cloud_audio_diagnostics=True, resume_bundle=archive,
+                              resume_bundle_sha256="d" * 64)
+            restore.assert_called_once_with(root, archive, "d" * 64)
+            args = child.call_args.args[0]
+            self.assertEqual(args[args.index("--project") + 1], str(selected))
+            self.assertEqual(args[args.index("--max-turns") + 1], str(_TRIAL_MAX_TURNS))
+            self.assertEqual(args[args.index("--evaluation-evidence") + 1], "reviewed-av-revision")
+            self.assertIn("--record-av-project-snapshots", args)
+            self.assertNotIn("--fresh-trial-project", args)
+            self.assertEqual(json.loads(grants.read_text())["allowed_tools"], {"open_project": "write"})
+            self.assertIn("two distinct", (root / "brief.txt").read_text())
+            # In a true resume the exact verified prior MP4 path and digest
+            # must reach model-visible context as historical read-only facts,
+            # never as a new render or approved revision.
+            self.assertIn(str(prior_output), (root / "brief.txt").read_text())
+            self.assertIn(prior_sha, (root / "brief.txt").read_text())
+            self.assertIn("historical", (root / "brief.txt").read_text().lower())
+            self.assertIn("not a new render", (root / "brief.txt").read_text().lower())
+
+    def test_omni_synthetic_wav_flag_reaches_only_the_exact_authorized_native_session(self):
+        from studio_next.nvidia_native_tool_model import NVIDIA_OMNI_AUDIO_MODEL_ID
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            args = dict(xvfb_binary="/usr/bin/Xvfb", display="127.0.0.1:95",
+                        audiovisual=True, allow_cloud_audio_diagnostics=True)
+            with patch("scripts.run_nvidia_native_trial.prepare_trial") as stage:
+                for model, wav in [(_ALLOWED_MODEL, True), (NVIDIA_OMNI_AUDIO_MODEL_ID, False)]:
+                    with self.assertRaises(ValueError):
+                        run_trial(root, model_id=model, allow_cloud_synthetic_wav=wav, **args)
+                stage.assert_not_called()
+                stage.return_value = ({"state": root, "outputs": root}, root / "host.json")
+                with patch("scripts.run_nvidia_native_trial.subprocess.run",
+                           return_value=subprocess.CompletedProcess([], 1, "", "")) as child:
+                    with self.assertRaisesRegex(RuntimeError, "trial failed"):
+                        run_trial(root, model_id=NVIDIA_OMNI_AUDIO_MODEL_ID,
+                                  allow_cloud_synthetic_wav=True, **args)
+                cmd = child.call_args.args[0]
+                self.assertIn("--allow-cloud-original-wav-upload", cmd)
+                self.assertIn("--indexed-catalog", cmd)
+                self.assertEqual(cmd[cmd.index("--model-id") + 1], NVIDIA_OMNI_AUDIO_MODEL_ID)
+
+    def test_wav_decision_receipt_excludes_failed_or_missing_next_turn(self):
+        from scripts.run_nvidia_native_trial import exports_with_wav_decisions
+
+        def wav(turn, export):
+            return dict(kind="native_tool_result", turn=turn, audio_sha256="a" * 64,
+                        observed_export_sha256=export, audio_sent_to_model_for_next_decision=True)
+
+        events = [wav(2, "first"), dict(turn=3, kind="model_finished", measured_model_wall_ms=2),
+                  wav(5, "revised"), dict(turn=6, kind="model_decision_failed", measured_model_wall_ms=1),
+                  wav(8, "unobserved")]
+        self.assertEqual(exports_with_wav_decisions(events), {"first"})
+
+    def test_terminal_model_error_keeps_physical_receipts_but_cannot_pass(self):
+        from scripts.run_nvidia_native_trial import DecodedTrialExport
+
+        with tempfile.TemporaryDirectory() as scratch:
+            workspace = Path(scratch)
+            outputs = workspace / "outputs"
+            outputs.mkdir()
+            export = outputs / "original.mp4"
+            export.touch()
+            journal = workspace / "native-journal.jsonl"
+            started = {"kind": "session_started", "sequence": 0}
+            failed = {"kind": "model_decision_failed", "sequence": 1, "turn": 25,
+                      "error_type": "LocalModelOutputError", "no_automatic_retry": True}
+            result = workspace / "native-evaluation.json"
+            completed = subprocess.CompletedProcess([], 1, json.dumps({
+                "status": "model_finished_unverified", "evaluation_evidence_satisfied": True,
+            }), "provider error")
+            decoded = DecodedTrialExport((str(export), "", 0, "", "a" * 64),
+                                         (("0", "1/24", "b" * 64),),
+                                         {"width": 640, "height": 360, "codec_name": "h264"})
+            with patch("scripts.run_nvidia_native_trial.prepare_trial", return_value=(
+                    {"outputs": outputs, "state": workspace}, workspace / "host.json")), patch(
+                    "scripts.run_nvidia_native_trial.subprocess.run", return_value=completed), patch(
+                    "scripts.run_nvidia_native_trial.decode_trial_export", return_value=decoded) as decode, patch(
+                    "scripts.run_nvidia_native_trial.verify_saved_native_trial", return_value={}) as saved:
+                for terminal in ({**failed, "sequence": 2}, {**failed, "turn": -1}, None):
+                    with self.subTest(terminal=terminal):
+                        journal.write_text("\n".join(map(json.dumps, [started, terminal])))
+                        with self.assertRaisesRegex(RuntimeError, "trial failed"):
+                            run_trial(workspace, model_id=_ALLOWED_MODEL,
+                                      xvfb_binary="/usr/bin/Xvfb", display="127.0.0.1:95")
+                        self.assertFalse(result.exists())
+                decode.assert_not_called()
+                journal.write_text("\n".join(map(json.dumps, [started, failed])))
+                with self.assertRaisesRegex(RuntimeError, "partial native evidence saved"):
+                    run_trial(workspace, model_id=_ALLOWED_MODEL,
+                              xvfb_binary="/usr/bin/Xvfb", display="127.0.0.1:95")
+            decode.assert_called_once_with(export)
+            saved.assert_called_once_with(workspace, require_audio=False)
+            evaluation = json.loads(result.read_text())
+            self.assertEqual(evaluation["status"], "model_decision_failed")
+            self.assertEqual(evaluation["native_client_exit_code"], 1)
+            self.assertEqual(evaluation["terminal_model_failure_turn"], 25)
+            self.assertTrue(evaluation["native_saved_project_verified"])
+            self.assertEqual(evaluation["decoded_real_exports"][0]["sha256"], "a" * 64)
+            self.assertFalse(evaluation["host_evidence_satisfied"])
+            self.assertIsNone(evaluation["reviewed_native_render_pair"])
+
+    def test_host_timeout_retains_decoded_and_rejected_exports_without_acceptance(self):
+        from scripts.run_nvidia_native_trial import DecodedTrialExport
+
+        with tempfile.TemporaryDirectory() as scratch:
+            workspace = Path(scratch)
+            outputs = workspace / "outputs"
+            outputs.mkdir()
+            complete = outputs / "1-complete.mp4"
+            partial = outputs / "2-partial.mp4"
+            complete.touch()
+            partial.touch()
+            # A plausible final stdout alone cannot authenticate a timeout.
+            stdout = b'{"status":"model_finished_unverified","evaluation_evidence_satisfied":true}'
+            timeout = subprocess.TimeoutExpired([], 1, output=stdout)
+            decoded = DecodedTrialExport((str(complete), "", 0, "", "a" * 64),
+                                         (("0", "1/24", "b" * 64),),
+                                         {"width": 640, "height": 360, "codec_name": "h264"})
+            with patch("scripts.run_nvidia_native_trial.prepare_trial", return_value=(
+                    {"outputs": outputs, "state": workspace}, workspace / "host.json")), patch(
+                    "scripts.run_nvidia_native_trial.subprocess.run", side_effect=timeout), patch(
+                    "scripts.run_nvidia_native_trial.decode_trial_export",
+                    side_effect=[decoded, subprocess.CalledProcessError(1, "ffprobe")]), patch(
+                    "scripts.run_nvidia_native_trial.verify_saved_native_trial", return_value={}):
+                with self.assertRaisesRegex(RuntimeError, "host wall time; partial evidence saved"):
+                    run_trial(workspace, model_id=_ALLOWED_MODEL,
+                              xvfb_binary="/usr/bin/Xvfb", display="127.0.0.1:95")
+            result = json.loads((workspace / "native-evaluation.json").read_text())
+            self.assertEqual(result["status"], "host_wall_time_exhausted")
+            self.assertFalse(result["host_evidence_satisfied"])
+            self.assertIsNone(result["reviewed_native_render_pair"])
+            self.assertEqual(result["decoded_real_exports"][0]["sha256"], "a" * 64)
+            self.assertEqual(result["undecodable_exports_at_timeout"][0]["path"], str(partial))
+            self.assertEqual((workspace / "native-client-stdout.txt").read_bytes(), stdout)
+            self.assertEqual((workspace / "native-client-stderr.txt").read_bytes(), b"")
+
+    def test_bounded_history_exposes_revoked_audiovisual_pair_without_reaccepting_it(self):
+        """Current technical readiness may be lost; only final proof can pass."""
+        from scripts.run_nvidia_native_trial import native_trial_pair_history
+
+        def write(tool, **fields):
+            return dict(kind="native_tool_result", tool=tool,
+                        host_application_write_acknowledged=True, **fields)
+
+        def render(destination, digest, images):
+            scope = {"native_export_destination_sha256": destination}
+            def read(tool, **fields):
+                return dict(kind="native_tool_result", tool=tool, **scope, **fields)
+            return [
+                write("export_timeline", native_export_timeline_sha256="same-timeline", **scope),
+                read("zx7_verify_native_export", independently_verified_export_sha256=digest,
+                     native_av_review=[6]),
+                read("zx7_observe_verified_export_samples", observed_export_sha256=digest,
+                     image_sha256=images, native_av_review=[1, 4]),
+                read("zx7_observe_verified_export_audio_timeline", observed_export_sha256=digest,
+                     native_av_review=[0, 6], native_av_pcm_sha256="c" * 64),
+            ]
+
+        before = render("first", "a" * 64, ["1" * 64, "2" * 64])
+        revised = render("revised", "b" * 64, ["3" * 64, "2" * 64])
+        sequence = before + [write("update_text_clip")] + revised + [write("add_track")]
+        for number, event in enumerate(sequence, 1):
+            event.update(sequence=number, turn=number)
+            event["untrusted_raw_media_path"] = "/private/owner/never-in-diagnostic"
+        result = native_trial_pair_history(sequence, audiovisual=True)
+        self.assertEqual(result["status"], "replayed_existing_contract")
+        self.assertEqual(result["qualified_count"], 1)
+        self.assertFalse(result["current_pair"])
+        self.assertEqual(result["transitions"], [{
+            "qualified_sequence": 9, "qualified_turn": 9,
+            "invalidating_sequence": 10, "invalidating_turn": 10,
+            "invalidating_tool": "add_track",
+        }])
+        self.assertNotIn("/private/owner", json.dumps(result))
+        self.assertTrue(native_trial_pair_history(sequence[:-1], audiovisual=True)["current_pair"])
+
+        for kind in ("native_tool_uncertain_outcome", "native_tool_reported_error"):
+            with self.subTest(kind=kind):
+                uncertain = dict(kind=kind, tool="update_text_clip",
+                                 sequence=10, turn=10)
+                events = sequence[:-1] + [uncertain, dict(
+                    kind="model_action_rejected", sequence=11, turn=11)]
+                result = native_trial_pair_history(events, audiovisual=True)
+                self.assertFalse(result["current_pair"])
+                self.assertEqual(result["qualified_count"], 1)
+                invalidation = result["transitions"][0]
+                self.assertEqual(invalidation["invalidating_sequence"], 10)
+                self.assertEqual(invalidation["invalidating_turn"], 10)
+                self.assertEqual(invalidation["invalidating_tool"], "uncertain_native_write")
+
+        # Container-only or disjoint native scope is no audiovisual revision.
+        duplicate = before + [write("update_text_clip")] + render(
+            "revised", "b" * 64, ["1" * 64, "2" * 64])
+        self.assertEqual(native_trial_pair_history(
+            duplicate, audiovisual=True)["qualified_count"], 0)
+        incompatible = before + [write("update_text_clip")] + render(
+            "revised", "b" * 64, ["3" * 64, "2" * 64])
+        incompatible[-4]["native_export_timeline_sha256"] = "different-timeline"
+        self.assertEqual(native_trial_pair_history(
+            incompatible, audiovisual=True)["qualified_count"], 0)
+        bounded = native_trial_pair_history([{"kind": "noop"}] * 513, audiovisual=True)
+        self.assertEqual(bounded["status"], "event_budget_exceeded")
+        self.assertEqual(bounded["qualified_count"], 0)
+        with self.assertRaisesRegex(ValueError, "Malformed"):
+            native_trial_pair_history([None], audiovisual=True)
+
     def test_host_only_grants_and_real_owned_media_are_created(self):
         with tempfile.TemporaryDirectory() as scratch:
             workspace = Path(scratch) / "fresh"
@@ -54,6 +416,18 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "must not preexist"):
                 prepare_trial(workspace, source=_SOURCE_EDITOR)
 
+    def test_audiovisual_layer_writer_is_reachable_without_destructive_track_grants(self):
+        """Source picture and titles need distinct native lanes, not replacement."""
+        from scripts.run_nvidia_native_trial import AV_TRIAL_REVISION_TOOLS
+        catalog = json.loads((Path(__file__).resolve().parents[1] /
+                              "engines/velorn/editor.example.json").read_text(encoding="utf-8"))
+        self.assertEqual(catalog["allowed_tools"]["add_track"], "write")
+        self.assertIn("add_track", AV_TRIAL_REVISION_TOOLS)
+        self.assertNotIn("add_track", _HOST_ALLOWED)
+        self.assertIn("add_text_clip", AV_TRIAL_REVISION_TOOLS)
+        for destructive in ("remove_track", "delete_clips", "restore_project_checkpoint"):
+            self.assertNotIn(destructive, _HOST_ALLOWED | AV_TRIAL_REVISION_TOOLS)
+
     def test_cloud_media_consent_is_exactly_synthetic_and_bounded(self):
         request_path = (Path(__file__).resolve().parents[1] /
                         "research" / "nvidia-native-trial-request.json")
@@ -81,10 +455,15 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
                   "velorn" / "native-model-client.py")
         module = runpy.run_path(str(script), run_name="native_client_test")
         given = {"PATH": "/usr/bin", "NVIDIA_API_KEY": "synthetic-secret-test-value",
-                 "OTHER_SETTING": "keep"}
+                 "OPENAI_API_KEY": "synthetic-secret-test-value",
+                 "OTHER_SETTING": "unapproved-host-environment"}
         child = module["native_editor_child_environment"](given)
+        # The native child receives only trusted desktop/runtime keys. The
+        # historical expectation that arbitrary host env survives was unsafe.
         self.assertNotIn("NVIDIA_API_KEY", child)
-        self.assertEqual(child, {"PATH": "/usr/bin", "OTHER_SETTING": "keep"})
+        self.assertNotIn("OPENAI_API_KEY", child)
+        self.assertNotIn("OTHER_SETTING", child)
+        self.assertEqual(child, {"PATH": "/usr/bin"})
         self.assertIn("NVIDIA_API_KEY", given)
 
     def test_pinned_real_electron_preview_attestation_requires_clean_exact_source(self):
@@ -211,15 +590,39 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
         granted = {
             "create_project": "write", "import_asset_from_path": "write",
             "add_text_clip": "write", "save_project": "write",
+            "export_timeline": "read",
         }
         requires, effects = method(granted, fresh=True)
         self.assertEqual(
             set(requires), {"import_asset_from_path", "add_text_clip", "save_project"})
-        self.assertEqual(effects, {"create_project": ["project_open"]})
+        # RED in the previous NVIDIA entry point: the controller already
+        # handled these native machine effects, but the hosted session omitted
+        # the real import/placement frontier after project creation.
+        self.assertEqual(effects, {
+            "create_project": ["project_open"],
+            "import_asset_from_path": ["project_assets_available"],
+        })
         self.assertNotIn("add_asset_to_timeline", requires)
         with_asset = {**granted, "add_asset_to_timeline": "write",
+                      "add_assets_to_timeline": "write",
                       "replace_clip_with_asset": "write"}
-        source_rules, _ = method(with_asset, fresh=True)
+        source_rules, source_effects = method(with_asset, fresh=True)
+        self.assertEqual(source_effects, {
+            "create_project": ["project_open"],
+            "import_asset_from_path": ["project_assets_available"],
+            "add_asset_to_timeline": ["timeline_clips_available"],
+            "add_assets_to_timeline": ["timeline_clips_available"],
+        })
+        self.assertNotIn("replace_clip_with_asset", source_effects)
+        # Missing/read-only grants do not mint new executable possibilities.
+        reduced = {**with_asset, "import_asset_from_path": "read",
+                   "add_assets_to_timeline": "read"}
+        _, reduced_effects = method(reduced, fresh=True)
+        self.assertEqual(reduced_effects, {
+            "create_project": ["project_open"],
+            "add_asset_to_timeline": ["timeline_clips_available"],
+        })
+        self.assertEqual(method(with_asset, fresh=False), ({}, {}))
         self.assertEqual(source_rules["add_asset_to_timeline"],
                          ["project_open", "project_assets_available"])
         self.assertEqual(source_rules["replace_clip_with_asset"],
@@ -362,7 +765,12 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
         paths = [line.strip() for line in upload.split("          path: |", 1)[1]
                  .split("          include-hidden-files:", 1)[0].splitlines()
                  if line.strip()]
-        prefix = "${{ runner.temp }}/zx7-nvidia-native-trial/"
+        prefix = "${{ env.ZX7_TRIAL_WORKSPACE }}/"
+        # The runtime root is chosen from fixed, sandboxed runner-temp
+        # locations only, not from an owner/model-controlled path.
+        self.assertIn('trial_workspace="$RUNNER_TEMP/zx7-nvidia-native-trial"', workflow)
+        self.assertIn('trial_workspace="$RUNNER_TEMP/zx7-omni-native-trial"', workflow)
+        self.assertIn('echo "ZX7_TRIAL_WORKSPACE=$trial_workspace" >> "$GITHUB_ENV"', workflow)
         self.assertTrue(all(p.startswith(prefix) for p in paths), paths)
         suffixes = [p[len(prefix):] for p in paths]
         # Every added forensic file requires explicit security review. Past
@@ -387,23 +795,65 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[1] /
                     ".github/workflows/zx7-nvidia-native-editor-trial.yml").read_text()
         group = workflow.split("concurrency:", 1)[1].split("jobs:", 1)[0]
-        self.assertIn("github.event_name == 'pull_request'", group)
+        self.assertIn("github.event_name != 'workflow_dispatch'", group)
         self.assertIn("zx7-nvidia-offline-{0}", group)
         self.assertIn("'zx7-nvidia-native-creative-acceptance'", group)
         self.assertIn("cancel-in-progress: false", group)
-        self.assertIn("if: github.event_name == 'pull_request'", workflow)
+        self.assertIn("if: github.event_name != 'workflow_dispatch'", workflow)
         self.assertIn(
             "if: github.event_name == 'workflow_dispatch' && "
-            "github.ref == 'refs/heads/main' && inputs.trial_mode == 'audiovisual'",
-            workflow)
-        self.assertNotIn("  push:", workflow, "Ordinary push must never launch paid AI")
+            "github.ref == 'refs/heads/workstream/g1-existing-owner-project-av-snapshot-20261115' "
+            "&& inputs.trial_mode == 'audiovisual'", workflow)
+        self.assertIn('    branches: ["fix/g1-*"]', workflow)
+        # Push/PR only test admission; no hosted secrets or neural run.
+        self.assertNotIn("if: github.event_name == 'push' &&", workflow)
+        self.assertNotIn("github.ref == 'refs/heads/main' && inputs.trial_mode", workflow)
         self.assertIn("approval_request_id:", workflow)
         self.assertIn("scripts.nvidia_av_trial_request", workflow)
         self.assertIn("--audiovisual-trial --allow-cloud-audio-diagnostics", workflow)
         self.assertLess(workflow.index("Require a newly approved synthetic"),
-                        workflow.index("NVIDIA_API_KEY:"))
+                        workflow.index("NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}"))
         self.assertNotIn("github.event_name == 'pull_request' && github.ref == 'refs/heads/main'",
                          workflow)
+
+    def test_qualification_requires_current_saved_render_and_audible_bytes(self):
+        from scripts.run_nvidia_native_trial import qualification_export
+        from studio_next.native_render_evidence import (
+            DESTINATION_FIELD, RENDER_TOOL, SAVED_RENDER_FIELD, SCOPE_FIELD,
+            VERIFY_TOOL, destination_digest,
+        )
+
+        with tempfile.TemporaryDirectory() as scratch:
+            path = str(Path(scratch) / "first.mp4")
+            binding = {DESTINATION_FIELD: destination_digest(path)}
+            saved = {"native_saved_project_verified": True,
+                     "native_project_sha256": "a" * 64, "saved_native_timeline_sha256": "b" * 64}
+            visible = {"source_original_visible_in_native_timeline": True}
+            export = {"path": path, "sha256": "c" * 64, "decoded_audio_audible": True,
+                      "synthetic_trial_delivery_profile_compliant": True}
+            events = [
+                {"sequence": 0, "kind": "session_started"},
+                {"sequence": 1, "kind": "native_tool_result", "tool": RENDER_TOOL,
+                 "host_application_write_acknowledged": True,
+                 SAVED_RENDER_FIELD: saved["native_project_sha256"],
+                 SCOPE_FIELD: saved["saved_native_timeline_sha256"], **binding},
+                {"sequence": 2, "kind": "native_tool_result", "tool": VERIFY_TOOL,
+                 "independently_verified_export_sha256": export["sha256"], **binding},
+            ]
+            self.assertEqual(qualification_export(events, [export], saved, visible), export["sha256"])
+            self.assertIsNone(qualification_export(events[:2], [export], saved, visible))
+            self.assertIsNone(qualification_export(
+                events, [dict(export, decoded_audio_audible=False)], saved, visible))
+            self.assertIsNone(qualification_export(
+                events, [export], dict(saved, native_project_sha256="d" * 64), visible))
+            for invalidation in (
+                {"kind": "native_tool_uncertain_outcome"},
+                {"kind": "native_tool_result", "tool": "save_project",
+                 "host_application_write_acknowledged": True},
+                {"kind": "native_read_tool_reported_error", "tool": VERIFY_TOOL, **binding},
+            ):
+                self.assertIsNone(qualification_export(
+                    events + [dict(invalidation, sequence=3)], [export], saved, visible))
 
     def test_native_trial_actually_requests_structured_actions(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -431,6 +881,47 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             self.assertLessEqual(
                 native_call.call_args.kwargs["timeout"], 35 * 60 - 5 * 60)
 
+
+    def test_explicit_indexed_av_trial_reuses_existing_native_frontier(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            workspace = Path(scratch)
+            roots = {"state": workspace / "state", "outputs": workspace / "out"}
+            failed = subprocess.CompletedProcess([], 1, "", "fixture")
+            with patch("scripts.run_nvidia_native_trial.prepare_trial",
+                       return_value=(roots, workspace / "host.json")) as stage, patch(
+                    "scripts.run_nvidia_native_trial.subprocess.run",
+                    return_value=failed) as native_call:
+                with self.assertRaisesRegex(RuntimeError, "trial failed"):
+                    run_trial(workspace, model_id=_ALLOWED_MODEL,
+                              xvfb_binary="/usr/bin/Xvfb", display="127.0.0.1:95",
+                              audiovisual=True, allow_cloud_audio_diagnostics=True,
+                              indexed_catalog=True)
+                command = native_call.call_args.args[0]
+                self.assertEqual(command.count("--indexed-catalog"), 1)
+                self.assertIn("--structured-actions", command)
+                self.assertEqual(command[command.index("--max-turns") + 1], "48")
+                self.assertIn("--allow-cloud-audio-diagnostics", command)
+                self.assertNotIn("--allow-cloud-original-wav-upload", command)
+                self.assertEqual(native_call.call_count, 1)
+                stage.reset_mock()
+                native_call.reset_mock()
+                for invalid, av in (("yes", True), (True, False)):
+                    with self.assertRaises(ValueError):
+                        run_trial(workspace, model_id=_ALLOWED_MODEL,
+                                  xvfb_binary="/usr/bin/Xvfb", display="127.0.0.1:95",
+                                  audiovisual=av, allow_cloud_audio_diagnostics=av,
+                                  indexed_catalog=invalid)
+                stage.assert_not_called()
+                native_call.assert_not_called()
+
+    def test_cli_indexed_av_trial_forwards_explicit_opt_in(self):
+        from scripts.run_nvidia_native_trial import main
+        with tempfile.TemporaryDirectory() as scratch:
+            with patch("scripts.run_nvidia_native_trial.run_trial") as launch:
+                main(["--workspace", scratch, "--audiovisual-trial",
+                      "--allow-cloud-audio-diagnostics", "--indexed-catalog"])
+                self.assertIs(launch.call_args.kwargs["indexed_catalog"], True)
+                self.assertIs(launch.call_args.kwargs["allow_cloud_synthetic_wav"], False)
 
     def test_saved_native_trial_requires_active_real_source_clip(self):
         """Only a structural acceptance fixture, not model or video proof."""
@@ -552,6 +1043,52 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
                 verify_saved_native_trial(workspace)
 
 
+    def test_recovered_original_footage_verifier_binds_live_native_source_without_claiming_pixels(self):
+        """Recovered #179 source witness checks exact real project-owned source,
+        not the movie's artistic quality or actual exported picture pixels.
+        """
+        from scripts import run_nvidia_native_trial as trial
+        import hashlib
+        import shutil
+        with tempfile.TemporaryDirectory() as temp:
+            workspace = Path(temp)
+            staging = workspace / "staging"
+            staging.mkdir()
+            source = staging / "original-neutral-gradient.mp4"
+            source.write_bytes(b"synthetic source identity fixture, not a decoded movie")
+            sha = hashlib.sha256(source.read_bytes()).hexdigest()
+            (workspace / "source-ledger.json").write_text(json.dumps([
+                {"path": str(source), "sha256": sha, "media_kind": "video"}]))
+            root = workspace / "projects" / "real-native"
+            asset_path = root / "assets" / "video" / source.name
+            asset_path.parent.mkdir(parents=True)
+            shutil.copyfile(source, asset_path)
+            native_path = root / "project.comfystudio"
+            original_clip = {"id": "clip-source", "assetId": "asset-original",
+                             "type": "video", "trackId": "video-1",
+                             "startTime": 0.0, "duration": 6.0}
+            native = {"currentTimelineId": "timeline-native",
+                      "assets": [{"id": "asset-original", "type": "video",
+                                  "path": "assets/video/" + source.name,
+                                  "settings": {"sourcePath": str(source),
+                                               "importedViaMcp": True}}],
+                      "timelines": [{"id": "timeline-native", "duration": 6.0,
+                                     "tracks": [{"id": "video-1", "type": "video",
+                                                 "visible": True}],
+                                     "clips": [original_clip]}]}
+            native_path.write_text(json.dumps(native))
+            witness = getattr(trial, "verify_native_original_picture_visibility", None)
+            self.assertTrue(callable(witness), "Existing historical original-source verifier is not wired")
+            valid = witness(workspace)
+            self.assertTrue(valid["source_original_visible_in_native_timeline"])
+            self.assertFalse(valid["source_original_rendered_pixels_verified"])
+            self.assertEqual(valid["original_visible_video_clip_count"], 1)
+            native["timelines"][0]["clips"][0] = {**original_clip, "enabled": False}
+            native_path.write_text(json.dumps(native))
+            hidden = witness(workspace)
+            self.assertFalse(hidden["source_original_visible_in_native_timeline"])
+            self.assertFalse(hidden["source_original_rendered_pixels_verified"])
+
     def test_native_export_revision_requires_changed_decoded_picture_not_new_container(self):
         """Actual FFmpeg decoder, not a mocked model or a filename assertion."""
         import hashlib
@@ -651,6 +1188,225 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
                           xvfb_binary="/usr/bin/Xvfb", display="127.0.0.1:95",
                           allow_cloud_audio_diagnostics=True)
             self.assertFalse(trial.exists())
+
+    def test_resumed_native_archive_has_real_saved_project_and_rejects_wrong_source(self):
+        """Offline restore through actual custody rules; never send model media."""
+        import hashlib
+        from zipfile import ZipFile, ZIP_DEFLATED
+        import warnings
+
+        from scripts.run_nvidia_native_trial import (
+            restore_qualified_trial_project, verify_saved_native_trial,
+        )
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            workspace = root / "zx7-omni-native-trial"
+            sources = [
+                ("video", "original-neutral-gradient.mp4", b"synthetic-test-picture-bytes"),
+                ("audio", "original-synthetic-sound.wav", b"synthetic-test-sound-bytes"),
+            ]
+            ledger = []
+            assets = []
+            clips = []
+            entries = {}
+            for kind, name, data in sources:
+                staged = workspace / "staging" / name
+                ledger.append({
+                    "path": str(staged), "sha256": hashlib.sha256(data).hexdigest(),
+                    "media_kind": kind, "rights": "local generated fixture",
+                    "preauthored_timeline": False,
+                })
+                entries[f"staging/{name}"] = data
+                entries[f"projects/unit/assets/{kind}/{name}"] = data
+                assets.append({
+                    "id": f"asset-{kind}", "type": kind,
+                    "path": f"assets/{kind}/{name}",
+                    "settings": {"sourcePath": str(staged)},
+                })
+                clips.append({
+                    "id": f"clip-{kind}", "assetId": f"asset-{kind}",
+                    "trackId": f"track-{kind}", "enabled": True,
+                    "startTime": 0.0, "duration": 4.0,
+                })
+            native = {
+                "currentTimelineId": "timeline",
+                "timelines": [{
+                    "id": "timeline",
+                    "tracks": [
+                        {"id": "track-video", "type": "video"},
+                        {"id": "track-audio", "type": "audio"},
+                    ],
+                    "clips": clips,
+                }],
+                "assets": assets,
+            }
+            project_bytes = json.dumps(native).encode("utf-8")
+            entries["projects/unit/project.comfystudio"] = project_bytes
+            entries["source-ledger.json"] = json.dumps(ledger).encode("utf-8")
+            entries["native-evaluation.json"] = json.dumps({
+                "native_saved_project_verified": True,
+                "source_original_visible_in_native_timeline": True,
+                "private_owner_media_sent_to_model": False,
+                "native_project_sha256": hashlib.sha256(project_bytes).hexdigest(),
+            }).encode("utf-8")
+
+            # Create a real independently decodable picture+sound export.
+            # Its existing verified bytes must survive project-only resume,
+            # without silently becoming a new in-session model review receipt.
+            import shutil
+            physical_export = None
+            if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+                first = root / "physical-first-cut.mp4"
+                subprocess.run([
+                    "ffmpeg", "-nostdin", "-hide_banner", "-v", "error",
+                    "-f", "lavfi", "-i", "color=c=blue:s=640x360:r=24:d=1",
+                    "-f", "lavfi", "-i",
+                    "sine=frequency=520:sample_rate=48000:duration=1",
+                    "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-ac", "2", "-shortest",
+                    "-y", str(first)], check=True, timeout=45)
+                physical_export = first.read_bytes()
+                entries["outputs/cut-one-original-6s.mp4"] = physical_export
+                original_evidence = json.loads(entries["native-evaluation.json"])
+                original_evidence["decoded_real_exports"] = [{
+                    "path": str(workspace / "outputs" / "cut-one-original-6s.mp4"),
+                    "sha256": hashlib.sha256(physical_export).hexdigest(),
+                    "bytes": len(physical_export),
+                    "synthetic_trial_delivery_profile_compliant": True,
+                    "decoded_audio_audible": True,
+                }]
+                entries["native-evaluation.json"] = json.dumps(
+                    original_evidence).encode("utf-8")
+
+            def make_bundle(name, members):
+                bundle = root / name
+                with ZipFile(bundle, "w", compression=ZIP_DEFLATED) as archive:
+                    for location, data in members.items():
+                        archive.writestr(location, data)
+                return bundle, hashlib.sha256(bundle.read_bytes()).hexdigest()
+
+            bundle, digest = make_bundle("valid.zip", entries)
+            restored = restore_qualified_trial_project(workspace, bundle, digest)
+            self.assertEqual(restored.project_directory, workspace / "projects" / "unit")
+            measured = verify_saved_native_trial(workspace, require_audio=True)
+            self.assertEqual(measured["verified_source_backed_audio_clips"], 1)
+            self.assertEqual(measured["verified_source_backed_video_clips"], 1)
+            self.assertEqual(measured["native_project_sha256"],
+                             hashlib.sha256(project_bytes).hexdigest())
+            # Restore must return the exact already-verified historical output
+            # identities so the real Brain can find, inspect and independently
+            # judge the first cut without guessing an old filename.
+            self.assertEqual(restored.project_directory, workspace / "projects" / "unit")
+            if physical_export is not None:
+                self.assertEqual(restored.historical_export_paths, (
+                    (str(workspace / "outputs" / "cut-one-original-6s.mp4"),
+                     hashlib.sha256(physical_export).hexdigest()),))
+            else:
+                self.assertEqual(restored.historical_export_paths, ())
+            if physical_export is not None:
+                # First saved cut is retained as immutable inspectable media,
+                # NOT a credential, resumed journal, or claimed second cut.
+                self.assertEqual(
+                    (workspace / "outputs" / "cut-one-original-6s.mp4").read_bytes(),
+                    physical_export)
+                self.assertFalse((workspace / "native-journal.jsonl").exists())
+
+                # The real authenticated 7 Dec Super VL 48-turn run exported
+                # FIVE SHA-bound playable synthetic A/V files (three unique
+                # picture sequences). The previous four-record preflight would
+                # reject even this honest completed fixture before the next
+                # model could inspect the already-saved editable project.
+                # Expand only the bounded source-verified resume inventory,
+                # not model acceptance, playback trust, or owner-media scope.
+                continued = dict(entries)
+                original_receipt = json.loads(continued["native-evaluation.json"])
+                for index in range(1, 5):
+                    name = f"cut-current-verified-{index}.mp4"
+                    continued[f"outputs/{name}"] = physical_export
+                    original_receipt["decoded_real_exports"].append({
+                        "path": str(workspace / "outputs" / name),
+                        "sha256": hashlib.sha256(physical_export).hexdigest(),
+                        "bytes": len(physical_export),
+                        "synthetic_trial_delivery_profile_compliant": True,
+                        "decoded_audio_audible": True,
+                    })
+                continued["native-evaluation.json"] = json.dumps(
+                    original_receipt).encode("utf-8")
+                multi, multi_sha = make_bundle("five-physically-verified-exports.zip", continued)
+                resumed = restore_qualified_trial_project(workspace, multi, multi_sha)
+                self.assertEqual(len(resumed.historical_export_paths), 5)
+                self.assertEqual({identity for _, identity in resumed.historical_export_paths},
+                                 {hashlib.sha256(physical_export).hexdigest()})
+                self.assertFalse((workspace / "native-journal.jsonl").exists())
+
+                # Count is still strictly bounded; eight outputs may be
+                # independently source-checked, but nine are not an open-ended
+                # migration or authorization to process arbitrary media.
+                over = dict(continued)
+                extra = json.loads(over["native-evaluation.json"])
+                for index in range(5, 9):
+                    name = f"cut-extra-{index}.mp4"
+                    over[f"outputs/{name}"] = physical_export
+                    extra["decoded_real_exports"].append({
+                        "path": str(workspace / "outputs" / name),
+                        "sha256": hashlib.sha256(physical_export).hexdigest(),
+                        "bytes": len(physical_export),
+                        "synthetic_trial_delivery_profile_compliant": True,
+                        "decoded_audio_audible": True,
+                    })
+                over["native-evaluation.json"] = json.dumps(extra).encode("utf-8")
+                too_many, too_many_sha = make_bundle("nine-outputs-rejected.zip", over)
+                with self.assertRaisesRegex(ValueError, "historical export evidence exceeds"):
+                    restore_qualified_trial_project(workspace, too_many, too_many_sha)
+
+                wrong_output = dict(entries)
+                claimed = json.loads(wrong_output["native-evaluation.json"])
+                claimed["decoded_real_exports"][0]["sha256"] = "0" * 64
+                wrong_output["native-evaluation.json"] = json.dumps(claimed).encode()
+                bad_export, bad_export_sha = make_bundle(
+                    "false-output-receipt.zip", wrong_output)
+                with self.assertRaisesRegex(ValueError, "historical export"):
+                    restore_qualified_trial_project(
+                        workspace, bad_export, bad_export_sha)
+
+                escaped = dict(entries)
+                claim = json.loads(escaped["native-evaluation.json"])
+                claim["decoded_real_exports"][0]["path"] = (
+                    str(workspace.parent / "not-allowed.mp4"))
+                escaped["native-evaluation.json"] = json.dumps(claim).encode()
+                escaped_file, escaped_sha = make_bundle(
+                    "export-path-escape.zip", escaped)
+                with self.assertRaisesRegex(ValueError, "historical export"):
+                    restore_qualified_trial_project(
+                        workspace, escaped_file, escaped_sha)
+            with self.assertRaisesRegex(ValueError, "bundle does not match"):
+                restore_qualified_trial_project(workspace, bundle, "0" * 64)
+
+            corrupted = dict(entries)
+            corrupted["staging/original-synthetic-sound.wav"] = b"changed-sound"
+            bad, bad_sha = make_bundle("mutated-sound.zip", corrupted)
+            with self.assertRaisesRegex(ValueError, "source bytes"):
+                restore_qualified_trial_project(workspace, bad, bad_sha)
+
+            redirected = dict(entries)
+            wrong_ledger = [dict(item) for item in ledger]
+            wrong_ledger[0]["path"] = "/private/owner/video.mp4"
+            redirected["source-ledger.json"] = json.dumps(wrong_ledger).encode()
+            bad, bad_sha = make_bundle("redirected-source.zip", redirected)
+            with self.assertRaisesRegex(ValueError, "Resume paths"):
+                restore_qualified_trial_project(workspace, bad, bad_sha)
+
+            repeated = root / "duplicate.zip"
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                with ZipFile(repeated, "w") as archive:
+                    for location, data in entries.items():
+                        archive.writestr(location, data)
+                    archive.writestr("source-ledger.json", entries["source-ledger.json"])
+            repeated_sha = hashlib.sha256(repeated.read_bytes()).hexdigest()
+            with self.assertRaisesRegex(ValueError, "invalid entries"):
+                restore_qualified_trial_project(workspace, repeated, repeated_sha)
 
     def test_real_synthetic_audiovisual_bootstrap_and_model_selection(self):
         """Two original signals, no model-directed shot list or paid request."""
@@ -755,6 +1511,82 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             self.assertEqual(result["verified_source_backed_audio_clips"], 1)
             self.assertEqual(result["verified_source_backed_video_clips"], 1)
             self.assertFalse(result["artistic_quality_approved"])
+            # Native Velorn's exported mix uses visibility, audio solo,
+            # track faders and master fader in addition to stored clip
+            # presence. Real physical source custody must reject a silent
+            # original even if a different soundtrack later makes the MP4
+            # audible. The existing controller pre-export check already
+            # applies these rules; the independent saved-project evaluator
+            # must not contradict it.
+            original_timeline = base["timelines"][0]
+            original_tracks = original_timeline["tracks"]
+            for change in (
+                {"volume": 0},
+                {"visible": False},
+                {"solo": False, "volume": 0},
+            ):
+                with self.subTest(source_track=change):
+                    tracks = [original_tracks[0],
+                              {**original_tracks[1], **change}]
+                    with self.assertRaisesRegex(
+                            ValueError, "source-backed audible clip"):
+                        run({**base, "timelines": [
+                            {**original_timeline, "tracks": tracks}]})
+
+            # Soloing another empty audio track suppresses the original,
+            # even if that soloed track is itself muted. Solo on the actual
+            # original track or on a video track does not silence it.
+            other_audio = {"id": "other-audio", "type": "audio",
+                           "solo": True, "muted": True, "volume": 100}
+            with self.assertRaisesRegex(ValueError, "source-backed audible clip"):
+                run({**base, "timelines": [
+                    {**original_timeline, "tracks": [*original_tracks, other_audio]}]})
+            for tracks in (
+                [original_tracks[0], {**original_tracks[1], "solo": True},
+                 other_audio],
+                [{**original_tracks[0], "solo": True}, original_tracks[1]],
+            ):
+                self.assertEqual(run({**base, "timelines": [
+                    {**original_timeline, "tracks": tracks}]})[
+                        "verified_source_backed_audio_clips"], 1)
+            with self.assertRaisesRegex(ValueError, "source-backed audible clip"):
+                run({**base, "timelines": [
+                    {**original_timeline, "masterAudioVolume": 0}]})
+            self.assertEqual(run({**base, "timelines": [
+                {**original_timeline, "masterAudioVolume": 100}]})[
+                    "verified_source_backed_audio_clips"], 1)
+
+            # Do not interpret bool/string, NaN/Inf or out-of-range
+            # mixer readings as permission to certify source audio.
+            import math
+            for bad in (False, "100", float("nan"), float("inf"), -1, 201):
+                with self.subTest(track_volume=repr(bad)):
+                    # json.loads rejects NaN/Inf before native mixer preflight.
+                    refusal = ("Nonfinite native project JSON" if
+                               type(bad) is float and not math.isfinite(bad)
+                               else "mixer")
+                    with self.assertRaisesRegex(ValueError, refusal):
+                        run({**base, "timelines": [{
+                            **original_timeline,
+                            "tracks": [original_tracks[0],
+                                       {**original_tracks[1], "volume": bad}]}]})
+            for bad in (0, "false", None):
+                with self.subTest(track_solo=repr(bad)):
+                    with self.assertRaisesRegex(ValueError, "mixer"):
+                        run({**base, "timelines": [{
+                            **original_timeline,
+                            "tracks": [original_tracks[0],
+                                       {**original_tracks[1], "solo": bad}]}]})
+            for bad in (False, "0", float("nan"), 201):
+                with self.subTest(master_volume=repr(bad)):
+                    refusal = ("Nonfinite native project JSON" if
+                               type(bad) is float and not math.isfinite(bad)
+                               else "mixer")
+                    with self.assertRaisesRegex(ValueError, refusal):
+                        run({**base, "timelines": [
+                            {**original_timeline,
+                             "masterAudioVolume": bad}]})
+
             for change in (
                 [{"id": "track-video", "type": "video"},
                  {"id": "track-audio", "type": "audio", "muted": True}],
@@ -772,6 +1604,38 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "source-backed audible clip"):
                 run({**base, "timelines": [{**base["timelines"][0],
                                            "clips": [clips[0], {**clips[1], "startTime": 6.0}]}]})
+            run(base)
+            # Pinned Velorn audioMixEligibility.mjs: countExpectedAudioMixClips
+            # intentionally excludes reverse=true audio from the final mix.
+            # A byte-perfect imported WAV on an audible mixer track therefore
+            # cannot by itself certify an audible ORIGINAL in the delivery.
+            for changes in (
+                {"reverse": True},
+                {"reverse": "false"},
+                {"playbackWindowStart": 4, "playbackWindowEnd": 4},
+                {"playbackWindowStart": 4.01, "playbackWindowEnd": 5},
+                {"playbackWindowStart": 2, "playbackWindowEnd": 1},
+                {"playbackWindowStart": 0, "playbackWindowEnd": 0},
+                {"playbackWindowStart": "0", "playbackWindowEnd": 4},
+            ):
+                with self.subTest(sound_clip=changes):
+                    revised = [{**clips[0]}, {**clips[1], **changes}]
+                    with self.assertRaisesRegex(
+                            ValueError, "source-backed audible clip"):
+                        run({**base, "timelines": [{
+                            **base["timelines"][0], "clips": revised}]})
+            # A genuinely forward, partly visible edit is valid; playback
+            # metadata absent/null is the pinned native default range.
+            for changes in (
+                {"reverse": False},
+                {"playbackWindowStart": 1, "playbackWindowEnd": 2},
+                {"playbackWindowStart": None, "playbackWindowEnd": None},
+            ):
+                with self.subTest(valid_sound_clip=changes):
+                    revised = [{**clips[0]}, {**clips[1], **changes}]
+                    self.assertEqual(run({**base, "timelines": [{
+                        **base["timelines"][0], "clips": revised}]})[
+                            "verified_source_backed_audio_clips"], 1)
             run(base)
             # Source identities are typed by the host, not guessed from
             # filenames. Swapping a manifest's audio/video role is rejected
@@ -907,6 +1771,7 @@ class RealNvidiaTrialBootstrapTests(unittest.TestCase):
             evaluation = json.loads(
                 (workspace / "native-evaluation.json").read_text(encoding="utf-8"))
             self.assertTrue(evaluation["native_saved_project_verified"])
+            self.assertEqual(evaluation["historical_reviewed_pair_state"]["status"], "unavailable")
             self.assertEqual(evaluation["decoded_audio_errors"], 1)
             self.assertFalse(evaluation["reviewed_pair_audible_audio_acceptable"])
             self.assertEqual(

@@ -124,9 +124,31 @@ def _path(parent, key):
     return parent + "/" + _field_token(key)
 
 
+def _same_native_json_value(before, after):
+    """Compare native JSON values without Python's bool/number coercion.
+
+    JSON separates boolean and numeric types, and actual serialized native
+    state may distinguish integral, fractional and signed-zero values. No
+    approximation or normalized text is permitted in loss-aware edit review.
+    """
+    if type(before) is not type(after):
+        return False
+    if type(before) is dict:
+        return (before.keys() == after.keys() and
+                all(_same_native_json_value(value, after[key])
+                    for key, value in before.items()))
+    if type(before) is list:
+        return (len(before) == len(after) and
+                all(_same_native_json_value(left, right)
+                    for left, right in zip(before, after)))
+    if type(before) is float and before == after == 0.0:
+        return math.copysign(1.0, before) == math.copysign(1.0, after)
+    return before == after
+
+
 def _changed_fields(before, after, *, prefix="", depth=0):
     """Change paths only; arrays, opaque properties and actual text remain private."""
-    if before == after:
+    if _same_native_json_value(before, after):
         return []
     if depth >= _MAX_DEPTH:
         return [prefix or "/"]
@@ -267,7 +289,7 @@ def _changes(base, after):
     for key in sorted(base.records.keys() | after.records.keys()):
         left = base.records.get(key, _MISSING)
         right = after.records.get(key, _MISSING)
-        if left is not _MISSING and right is not _MISSING and left == right:
+        if left is not _MISSING and right is not _MISSING and _same_native_json_value(left, right):
             continue
         if len(changed) >= _MAX_CHANGES:
             raise NativeRevisionReviewError("Excessive native changes; do not truncate evidence")
@@ -345,6 +367,43 @@ def _field_overlap(first, second):
                for a in first for b in second)
 
 
+def _transition_clip_ids(transition):
+    """Source-pinned Velorn edge and between/legacy clip identities."""
+    if type(transition) is not dict:
+        return ()
+    fields = (("clipId",) if transition.get("kind") == "edge" else
+              ("clipAId", "clipBId"))
+    ids = tuple(transition.get(field) for field in fields)
+    if not all(type(identity) is str and _NATIVE_ID.fullmatch(identity)
+               for identity in ids):
+        return ()
+    return ids
+
+
+def _transition_dependency(transition_key, other, snapshots):
+    # Native clip and track IDs are timeline-local; original asset IDs are
+    # project-wide. Check all three saved versions so reattachment or a
+    # removed endpoint cannot hide a pre-existing edit relationship.
+    timeline = transition_key[1]
+    if other[0] not in ("clip", "track", "asset"):
+        return None
+    if other[0] != "asset" and other[1] != timeline:
+        return None
+    for snapshot in snapshots:
+        transition = snapshot.records.get(transition_key)
+        for clip_id in _transition_clip_ids(transition):
+            if other[0] == "clip" and other[2] == clip_id:
+                return "transition_clip_dependency"
+            clip = snapshot.records.get(("clip", timeline, clip_id))
+            if type(clip) is not dict:
+                continue
+            if other[0] == "track" and clip.get("trackId") == other[2]:
+                return "transition_track_dependency"
+            if other[0] == "asset" and clip.get("assetId") == other[1]:
+                return "transition_asset_dependency"
+    return None
+
+
 def _dependency(left_key, right_key, base, human, ai):
     """Conservative known native associations; an absence is NOT a safe merge."""
     for key, other in ((left_key, right_key), (right_key, left_key)):
@@ -374,6 +433,10 @@ def _dependency(left_key, right_key, base, human, ai):
                 clip = snap.records.get(other)
                 if isinstance(clip, dict) and clip.get("assetId") == key[1]:
                     return "asset_clip_dependency"
+        if key[0] == "transition":
+            relation = _transition_dependency(key, other, (base, human, ai))
+            if relation is not None:
+                return relation
     return None
 
 

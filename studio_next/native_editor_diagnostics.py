@@ -50,8 +50,10 @@ def describe_native_text_semantics(name: str, schema: dict) -> dict:
     try:
         transform = schema["properties"]["transform"]
         opacity = transform["properties"]["opacity"]
+        position_y = transform["properties"]["positionY"]
         preset = schema["properties"]["animationPreset"]
         valid = (transform.get("type") == "object" and opacity.get("type") == "number"
+                 and position_y.get("type") == "number"
                  and preset.get("type") == "string" and "fade" in preset.get("enum", []))
     except (KeyError, TypeError, AttributeError):
         valid = False
@@ -64,11 +66,47 @@ def describe_native_text_semantics(name: str, schema: dict) -> dict:
         "a title animation preset, this base opacity is the steady-state target, "
         "not the fade's initial value. Base opacity 0 with fade produces only "
         "zero-opacity preset keyframes. Explicit opacity keyframes override the base.")
+    # At pinned Velorn exporter.js drawText, the bottom-aligned title
+    # baseline is already near the lower canvas edge. applyClipTransform
+    # adds positionY with POSITIVE direction downward. Genuine Super VL
+    # G1 #47838945566 put a bottom-aligned title at +130 on a 640x360
+    # film: the saved title was completely out of frame; -130 later
+    # moved it into view. Explain native coordinates, never supply a
+    # creative position or claim that a successful edit implies pixels.
+    props["transform"]["properties"]["positionY"]["description"] = (
+        "Native canvas Y increases down; positive positionY moves text "
+        "down and negative positionY moves it up. For bottom-aligned "
+        "text, positive Y may push the title out of frame. The actual "
+        "safe placement depends on native canvas, font, transforms and "
+        "motion; inspect real exported frames to check visibility.")
     props["animationPreset"]["description"] = (
         str(preset.get("description", "")) + " The preset is baked after transform "
         "updates and before explicit keyframes. It animates toward the base "
         "transform values, including opacity; it does not choose a new opaque target.")
     return result
+
+
+def native_overlay_warning(name: str, *, add_track_granted: bool) -> str:
+    """Exact pinned editor's same-track overlap semantics in model-visible text.
+
+    Source is independently attested by the MCP bridge before this helper is
+    used. The message changes neither an editor schema nor any grant, and it
+    never selects a creative action for the model.
+    """
+    if type(add_track_granted) is not bool:
+        raise ValueError("Overlay source affordance needs a real host grant state")
+    if name not in ("add_text_clip", "add_shape_clip"):
+        return ""
+    warning = (
+        "SAME-TRACK OVERWRITE: this native visual write can trim/remove existing "
+        "overlapping clips on its video track, including original footage. "
+    )
+    if add_track_granted:
+        return warning + (
+            "The granted add_track can create a separate top video layer; "
+            "no track is created automatically. "
+        )
+    return warning + "A separate track is not granted; inspect before this write. "
 
 
 def _identity(value):

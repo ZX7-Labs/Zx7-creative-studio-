@@ -1,5 +1,7 @@
 # ZX7 BODY
 
+> Developer entry: [AGENTS](AGENTS.md) → [current STATE](project-brain/STATE.md) → [document map](docs/DOCUMENT_MAP.md). This README is installation and usage reference, not current project status.
+
 An open-source creative execution system operated by AI. The goal is one
 workspace for design, editing, animation, CGI, VFX and sound, with detailed
 control over the creative project and its output.
@@ -9,7 +11,7 @@ native Blender projects, media rendering, source custody and resumable jobs.
 Available operations depend on the engines installed on the host. Development
 is active; this is not a completed all-purpose creative suite.
 
-**Where to start:** [Fixed build blueprint](docs/BUILD_BLUEPRINT.md) (what ZX7 MUST become), [documentation ownership map](docs/DOCUMENT_MAP.md) (which source governs each fact), [current engineering STATE](project-brain/STATE.md) and [typed execution ledger](project-brain/EXECUTION_LEDGER.json) (what is actually built, failed or open). [Forensic failure register](project-brain/EVIDENCE/FAILURE_REGISTER.md) preserves original model-run blockers and exact logs. No A–L professional field is certified solely by these docs.
+**Where to start:** [Fixed build blueprint](docs/BUILD_BLUEPRINT.md) (what ZX7 MUST become), [documentation ownership map](docs/DOCUMENT_MAP.md) (which source governs each fact), [current engineering STATE](project-brain/STATE.md) and [typed execution ledger](project-brain/EXECUTION_LEDGER.json) (what is actually built, failed or open). [Independent product audit](project-brain/EVIDENCE/2026-11-28-INDEPENDENT-PRODUCT-AUDIT.md) records the evidence and completion strategy. [Forensic failure register](project-brain/EVIDENCE/FAILURE_REGISTER.md) preserves original model-run blockers and exact logs. No A–L professional field is certified solely by these docs.
 
 The current [architecture](docs/architecture.md),
 [reuse research](docs/reuse-research.md) and
@@ -87,6 +89,85 @@ hosted NVIDIA route explicitly. An alternative install prefix can be passed as
 the installer argument. An existing prefix is refused. The install builds
 the pinned editor and downloads its public build dependencies.
 
+## Attach an external local Brain through one standard MCP connection
+
+For the **cumulative source-pinned** editor, install a fresh prefix and
+initialize a private workspace without any inference endpoint or model ID:
+
+```sh
+bash scripts/install-zx7-linux.sh --loss-aware-range "$HOME/.local/opt/zx7-combined"
+export PATH="$HOME/.local/opt/zx7-combined/bin:$PATH"
+zx7-studio init ./my-studio --provider external
+zx7-studio doctor ./my-studio --installed-body-tools
+zx7-studio-mcp --workspace ./my-studio
+```
+
+The stdio attachment reads the workspace's canonical editor source, private
+grants and state directory by default; explicit `--source`, `--config` and
+`--state` remain available to trusted host callers. External mode does not
+run Studio's internal inference command.
+
+Configure the executable and arguments in the local client's MCP settings.
+The command starts the existing native editor and exposes one live, host-granted
+catalog of native and installed BODY tools through the existing gateway.
+The host config is the shared read/write ceiling; the state directory must
+already exist privately. The model cannot grant more tools. The workspace
+lock prevents a second Studio session; native revision fences, source custody,
+call budgets and readback remain in force. It does not itself run a model,
+upload media or certify creative results. Use only an owner-trusted local
+client/model; the stdio server cannot determine where an external client sends
+its observations. No network research is implicitly admitted.
+
+## Text-only creative Brain + BODY-owned local learned perception (opt-in)
+
+A native creative Brain may remain an ordinary **text-only** model; it does not
+need to accept image, audio or video content types. Physical pixels, sample
+clocks and source custody already live inside BODY. To add learned object,
+scene, motion, voice or music *hypotheses*, an owner may **separately** start
+an installed, rights-compatible local sensory model with an OpenAI-compatible
+`/v1/models` and `/v1/chat/completions` endpoint that accepts original
+`image_url`, `audio_url` and `video_url` media data. This is a BODY
+peripheral, **not** the creative Brain. No hosted provider, new project store,
+model weights or API keys are installed or used automatically.
+
+Start both local servers yourself, keep the sensory processor bound to a
+literal loopback address, and run the real installed native owner workflow.
+The following model ID is an **example**: replace it with the exact ID actually
+reported by your local processor at `GET /v1/models`:
+
+```sh
+zx7-studio run ./my-studio \
+  --brief-file ./brief.txt \
+  --enable-installed-body-tools \
+  --body-perception-base-url http://127.0.0.1:8000 \
+  --body-perception-model-id tencent/WeMM-Video-2B
+```
+
+The installed Brain remains whichever **text-only** model the workspace
+selected through its own local adapter. BODY checks the separate perception
+model inventory before opening the editor, rechecks original MediaVault rights
+and byte SHA for each current model decision, and automatically attaches
+bounded source-bound learned-language observations. For native rendered-frame
+and original WAV review, BODY converts independently verified media bytes to
+textual observations and calls the Brain's usual `decide(context)`, rather
+than requiring `decide_with_images`, `decide_with_audio` or `decide_with_av`.
+If the local perception engine fails, the response labels the missing learned
+observation; numeric/pixel evidence remains distinct and no invented meaning
+is supplied. Native CAS, source custody and editor write grants are unchanged.
+
+One suitable **candidate** is Tencent's WeMM-Video family (2B/4B/9B/35B-A3B)
+served locally through its documented vLLM/SGLang OpenAI-compatible protocol;
+see [upstream source and serving instructions](https://github.com/Tencent/WeMM-Video).
+It is **not** bundled, required or independently production-qualified by ZX7.
+Check each exact model checkpoint's license, upstream source and GPU/RAM demands
+before installing it. Original full video/audio understanding, semantic
+accuracy, localization, crossmodal memory, real-model art-directed revision and
+independent professional A–L acceptance remain **unproven**. A BODY textual
+hypothesis is not ground truth, evidence of a verified export or artistic
+approval. For local owners who do not install any learned engine, the existing
+automatic physical visual/audio signals remain available; they are not
+falsely called deep semantic understanding.
+
 ## Create and revise a native project
 
 On Linux, install Python 3.11+, Node, FFmpeg/FFprobe and the pinned editor's
@@ -99,6 +180,7 @@ model. If the server lists several, pass `--model-id` to choose one.
 python -m pip install '.[editor,production]'
 zx7-studio init ./my-studio --source ./third_party/velorn
 zx7-studio doctor ./my-studio
+zx7-studio doctor ./my-studio --installed-body-tools
 zx7-studio run ./my-studio --brief-file ./brief.txt --asset ./source.mov --rights 'I own this footage'
 zx7-studio status ./my-studio
 ```
@@ -106,6 +188,12 @@ zx7-studio status ./my-studio
 The `--source` override is optional when a built editor is already present at
 `share/zx7-studio/velorn` under the active Python installation or in the
 matching source checkout.
+
+The optional `doctor --installed-body-tools` shows **actual installed local BODY
+operations** from the same source catalog used during a Studio run. It performs
+no tool call, creates no vault/SQLite file, and does not grant cloud media access.
+This is a technical installation inventory, **not** professional CGI/VFX, audio,
+design or full A–L creative acceptance.
 
 For an **opt-in local-only** combined creative-tool session (same Brain, same
 host gateway and budget), enable the actual installed BODY catalog:

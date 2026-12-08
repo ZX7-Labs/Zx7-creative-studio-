@@ -19,6 +19,7 @@ from .body_asset_links import _inside,_verified_relocation_report
 from .body_mlt_editor import _verify_exact_mlt_xml_tree,verify_owned_mlt_project
 from .body_mlt_roundtrip import recover_original_mlt_plan
 from .media_vault import MediaVault,sha256_file
+from .studio_owner_delivery import _sha256_beneath_directory
 
 
 def inspect_relocated_mlt(edit,workspace,old_workspace):
@@ -107,10 +108,56 @@ def relink_owned_mlt_project(edit,workspace,old_workspace,output):
                 reference["digest"],attestation_id=reference["attestation"])
             if Path(record["path"])!=reference["path"]:
                 raise ValueError("Native original custody changed before relink publication")
-        os.link(candidate,destination)
-    directory=os.open(destination.parent,os.O_RDONLY|os.O_DIRECTORY)
-    try:os.fsync(directory)
-    finally:os.close(directory)
+        # An external writer can swap an admitted CAS source during the
+        # final os.link syscall. No final project may be accepted on that
+        # stale evidence; recheck physical bytes AND active rights afterwards.
+        candidate_sha=sha256_file(candidate)
+        published_by_us=False
+        try:
+            os.link(candidate,destination)
+            published_by_us=True
+            for reference in prepared["references"]:
+                source_path=reference["path"]
+                try:
+                    record=MediaVault(source_path.parents[2]).inspect(
+                        reference["digest"],attestation_id=reference["attestation"])
+                    if Path(record["path"])!=source_path:
+                        raise ValueError("Native source custody path changed")
+                    relative=source_path.relative_to(root)
+                    if _sha256_beneath_directory(
+                            root,list(relative.parts),record["size_bytes"])!=reference["digest"]:
+                        raise ValueError("Native source content differs from exact CAS digest")
+                except (ValueError,OSError) as exc:
+                    raise RuntimeError("Native original source changed at publication") from exc
+            if (sha256_file(original)!=prepared["source_sha256"] or
+                    sha256_file(prepared["report_path"])!=prepared["report_sha256"]):
+                raise RuntimeError("Native edit or relocation identity changed at publication")
+            directory=os.open(destination.parent,os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        except Exception:
+            if published_by_us:
+                try:
+                    # Remove only our still-unchanged fresh output. If another
+                    # editor modified/replaced it, preserve their content and
+                    # return an explicit unverified/manual-review failure.
+                    if (destination.is_symlink() or
+                            not os.path.samefile(candidate,destination) or
+                            sha256_file(candidate)!=candidate_sha):
+                        raise RuntimeError(
+                            "Unverified MLT output concurrently edited; manual review required")
+                    destination.unlink()
+                    directory=os.open(destination.parent,os.O_RDONLY|os.O_DIRECTORY)
+                    try:
+                        os.fsync(directory)
+                    finally:
+                        os.close(directory)
+                except OSError as exc:
+                    raise RuntimeError(
+                        "Failed to withdraw unverified MLT output; manual review required") from exc
+            raise
     return {"path":str(destination),"sha256":sha256_file(destination),
             "bytes":destination.stat().st_size,
             "prior_mlt_sha256":prepared["source_sha256"],

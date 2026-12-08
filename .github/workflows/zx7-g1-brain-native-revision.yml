@@ -6,6 +6,9 @@ on:
       - 'studio_next/native_revision_observation.py'
       - 'studio_next/test_native_revision_observation.py'
       - 'studio_next/native_editor_session.py'
+      - 'studio_next/native_creative_control.py'
+      - 'studio_next/test_native_creative_control.py'
+      - 'studio_next/test_native_source_feedback.py'
       - 'studio_next/native_creative_revision.py'
       - 'engines/velorn/mcp-e2e.py'
       - '.github/workflows/zx7-g1-brain-native-revision.yml'
@@ -35,13 +38,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install declared local-only native gateway dependencies
-        run: python -m pip install --no-cache-dir '.[editor]'
+      - name: Install declared native gateway and graphics contract dependencies
+        run: |
+          python -m pip install --no-cache-dir '.[editor,production]'
+          # The cross-domain native graph contracts decode real PNG output.
+          # Do not fake/skip their proof to compensate for missing CI packages.
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          python -c 'from PIL import Image; import shutil; assert shutil.which("ffmpeg") and shutil.which("ffprobe")'
       - name: Compile exact adapter and canonical editor session
         run: python -m py_compile studio_next/native_creative_revision.py studio_next/native_revision_observation.py studio_next/native_editor_session.py studio_next/test_native_revision_observation.py
       - name: Verify source-bound model read vs malicious or stale native revisions
         run: |
           python -m unittest studio_next.test_native_creative_revision studio_next.test_native_revision_observation -v
-      - name: Verify source-gateway and existing native read contract unchanged
+      - name: Verify source gateway, native read and genuine source-clip feedback contracts
         run: |
-          python -m unittest studio_next.test_capability_mcp_session studio_next.test_native_creative_control -v
+          python -m unittest studio_next.test_capability_mcp_session studio_next.test_native_creative_control studio_next.test_native_source_feedback -v

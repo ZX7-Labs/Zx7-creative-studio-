@@ -24,7 +24,7 @@ import zipfile
 from pathlib import Path
 
 from .blender_scene import validate_blender_shot
-from .media_vault import sha256_file
+from .media_vault import sha256_file, verify_media_container
 
 EXR_MAGIC=b"\x76\x2f\x31\x01"
 _FRAME_NAME=re.compile(r"^frames/frame_[0-9]{4,8}\.exr$")
@@ -133,7 +133,8 @@ def verify_exr_bundle(bundle):
                 "ACES_transform_certified":False}
 
 
-def render_original_exr_passes(scene_file,workspace,output,*,assets_root=None):
+def render_original_exr_passes(scene_file,workspace,output,*,assets_root=None,
+                               sealed_glb_digests=None):
     root=Path(workspace).resolve()
     original=Path(scene_file).resolve()
     destination=Path(output).resolve()
@@ -143,10 +144,16 @@ def render_original_exr_passes(scene_file,workspace,output,*,assets_root=None):
         raise ValueError("Original 3D VFX project must stay inside workspace and create a new ZIP")
     job=json.loads(original.read_text(encoding="utf-8"))
     validate_blender_shot(job,verified_assets_root=assets_root,require_vector_passes=True)
-    # This specialist pass refuses external 3D assets with an unverified
-    # textual rights claim until the GLB asset's CAS custody is fully wired.
-    if any(item["type"]=="licensed_glb" for item in job["objects"]):
+    glb_assets = {item["asset"] for item in job["objects"] if item["type"] == "licensed_glb"}
+    # The attested CGI producer supplies digests of its private sealed copies.
+    # The standalone BODY route supplies only a path and cannot authorize GLBs.
+    if glb_assets != set(sealed_glb_digests or {}):
         raise ValueError("Imported 3D geometry needs verified CAS material rights first")
+    for name in glb_assets:
+        path = Path(assets_root) / name
+        if path.stat().st_mode & 0o222 or sha256_file(path) != sealed_glb_digests[name]:
+            raise ValueError("Imported 3D geometry differs from the sealed CGI source")
+        verify_media_container(path, "model/gltf-binary")
     if not shutil.which("blender") or importlib.util.find_spec("OpenEXR") is None:
         raise RuntimeError("Actual native Blender and OpenEXR 3.3+ are required")
     original_sha=sha256_file(original)
@@ -212,6 +219,9 @@ def render_original_exr_passes(scene_file,workspace,output,*,assets_root=None):
             if (sha256_file(original)!=original_sha or
                     sha256_file(frozen)!=original_sha):
                 raise ValueError("Director scene changed before EXR publication")
+            if any(sha256_file(Path(assets_root) / name) != sealed_glb_digests[name]
+                   for name in glb_assets):
+                raise ValueError("Sealed CGI geometry changed before EXR publication")
             with archive.open("rb") as verified_source:
                 os.fsync(verified_source.fileno())
             # Publish only a fully decoded, verified archive. Never delete a

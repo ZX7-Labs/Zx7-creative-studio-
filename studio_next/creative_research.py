@@ -11,6 +11,7 @@ import ipaddress
 import json
 import re
 import socket
+from time import monotonic, sleep
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,8 +21,34 @@ from threading import Lock
 
 
 REFERENCE_LANGUAGE_PATTERN = r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8}){0,3}"
+ASSET_RESEARCH_MEDIA = ("image", "audio", "video", "3d", "texture", "hdri")
+# Fixed, host-installed source capabilities; omission preserves the established
+# fallback order. A named provider never silently queries a different service.
+_ASSET_PROVIDER_MEDIA = {
+    "openverse": ("image", "audio"),
+    "art_institute_chicago": ("image",),
+    "cleveland_museum": ("image",),
+    "sfxmint_free_library": ("audio",),
+    "wikimedia_commons": ("image", "audio", "video"),
+    "poly_haven": ("3d", "texture", "hdri"),
+    "ambientcg": ("3d", "texture", "hdri"),
+}
+ASSET_RESEARCH_PROVIDERS = tuple(_ASSET_PROVIDER_MEDIA)
+STUDY_RESEARCH_PROVIDERS = ("auto", "crossref", "europe_pmc", "pubmed")
+_AUTO_STUDY_PROVIDERS = ("crossref", "europe_pmc", "pubmed")
+REFERENCE_RESEARCH_PROVIDERS = ("wikipedia", "searxng", "nasa_archive")
+_DEFAULT_ASSET_PROVIDERS = {
+    "image": ("openverse", "art_institute_chicago", "wikimedia_commons"),
+    "audio": ("openverse", "sfxmint_free_library", "wikimedia_commons"),
+    "video": ("wikimedia_commons",),
+    "3d": ("poly_haven", "ambientcg"),
+    "texture": ("poly_haven", "ambientcg"),
+    "hdri": ("poly_haven", "ambientcg"),
+}
 _WIKIPEDIA_HOST = re.compile(r"([a-z]{2,8}(?:-[a-z0-9]{1,8}){0,3})\.wikipedia\.org")
 _WIKIMEDIA_SITE_MATRIX = "https://meta.wikimedia.org/w/api.php"
+_NCBI_REQUEST_LOCK = Lock()
+_NCBI_NEXT_REQUEST_AT = 0.0
 
 
 class CreativeResearchError(ValueError):
@@ -107,10 +134,57 @@ def _public_api_json(url):
     host = parsed.hostname
     wikimedia_api = parsed.path == "/w/api.php" and (
         host == "meta.wikimedia.org" or bool(_WIKIPEDIA_HOST.fullmatch(host or "")))
+    # Recover previously implemented #189 3D metadata adapters, not an
+    # arbitrary provider or download route. Only their documented GET paths.
+    specialist_api = (host, parsed.path) in {
+        ("api.polyhaven.com", "/search"),
+        ("ambientcg.com", "/api/v3/assets"),
+        ("openaccess-api.clevelandart.org", "/api/artworks/"),
+        ("images-api.nasa.gov", "/search"),
+        ("www.ebi.ac.uk", "/europepmc/webservices/rest/search"),
+        ("eutils.ncbi.nlm.nih.gov", "/entrez/eutils/esearch.fcgi"),
+        ("eutils.ncbi.nlm.nih.gov", "/entrez/eutils/esummary.fcgi"),
+    }
     if (parsed.scheme != "https" or parsed.netloc != host or parsed.fragment or
-            (host not in hosts and not wikimedia_api)):
+            (host not in hosts and not wikimedia_api and not specialist_api)):
         raise CreativeResearchError("Research request is not an approved free API")
-    return _bounded_json_get(url)
+    if host == "eutils.ncbi.nlm.nih.gov":
+        # NCBI limits anonymous E-utilities calls to 3 requests per second.
+        # Serialize and space local process requests without inventing a key.
+        global _NCBI_NEXT_REQUEST_AT
+        with _NCBI_REQUEST_LOCK:
+            now = monotonic()
+            if now < _NCBI_NEXT_REQUEST_AT:
+                sleep(_NCBI_NEXT_REQUEST_AT - now)
+            _NCBI_NEXT_REQUEST_AT = monotonic() + 0.36
+        return _bounded_json_get(url)
+    try:
+        return _bounded_json_get(url)
+    except CreativeResearchError as exc:
+        # Only the approved Europe PMC metadata GET is safe to retry.
+        # Real 7 Dec 2026 public CI observed 5xx and connection timeouts;
+        # this read is idempotent under RFC 9110. Retry the *same* URL once,
+        # never a new provider, never a write, never a 429/403/redirect/JSON
+        # failure. Respect a server-supplied Retry-After by failing closed
+        # instead of issuing an early request or waiting unboundedly.
+        cause = exc.__cause__
+        timeout = (isinstance(cause, TimeoutError) or
+                   (isinstance(cause, urllib.error.URLError) and
+                    isinstance(cause.reason, TimeoutError)))
+        server_error = (isinstance(cause, urllib.error.HTTPError)
+                        and type(cause.code) is int
+                        and cause.code in (500, 502, 503, 504))
+        headers = cause.headers if server_error else None
+        retry_after = headers.get("Retry-After") if headers is not None else None
+        approved = (host, parsed.path) == (
+            "www.ebi.ac.uk", "/europepmc/webservices/rest/search")
+        if not approved or not (timeout or server_error) or retry_after is not None:
+            raise
+        if server_error:
+            # One modest fixed backoff; the overall request budget stays
+            # bounded by two existing 10s socket timeouts plus this delay.
+            sleep(0.5)
+        return _bounded_json_get(url)
 
 
 def _bounded_json_get(url):
@@ -119,19 +193,61 @@ def _bounded_json_get(url):
     request = urllib.request.Request(url, headers={
         "User-Agent": "ZX7-BODY-CreativeResearch/0.1 (https://github.com/ZX7-Labs/Zx7-creative-studio-; metadata-only)",
         "Accept": "application/json"})
+    stage = "connect_or_headers"
     try:
         with opener.open(request, timeout=10) as response:
             if response.status != 200:
                 raise CreativeResearchError("Research provider returned an unsuccessful status")
+            stage = "body_read"
+            # A bounded HTTPResponse.read(n) can return a shorter body on
+            # premature EOF without raising IncompleteRead. Never parse a
+            # valid JSON prefix of an incomplete declared representation.
+            declared_length = response.length
+            if type(declared_length) is int and declared_length > 1_000_000:
+                raise CreativeResearchError("Research metadata exceeds response budget")
             raw = response.read(1_000_001)
             if len(raw) > 1_000_000:
                 raise CreativeResearchError("Research metadata exceeds response budget")
+            if type(declared_length) is int and len(raw) != declared_length:
+                raise HTTPException("Incomplete research metadata body")
+            stage = "json_decode"
             payload = json.loads(raw)
     except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError,
             ValueError, HTTPException, RecursionError) as exc:
         if isinstance(exc, CreativeResearchError):
             raise
-        raise CreativeResearchError("Research provider unavailable or returned invalid JSON") from exc
+        # Never include the provider's response text, redirect location, URL,
+        # query, DNS details or arbitrary exception message in the model/log.
+        cause = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+        if isinstance(exc, urllib.error.HTTPError):
+            # RFC 9110 / RFC 6585 semantics are enough to distinguish the
+            # next diagnostic action, without exposing a server-controlled
+            # reason phrase, private URL/query, response headers or body.
+            # Classification NEVER changes retry/redirect/provider policy:
+            # even 429 and 5xx still fail closed with one request.
+            code = exc.code
+            if type(code) is int and code in (401, 403):
+                kind = "http_denied"
+            elif type(code) is int and code == 429:
+                kind = "http_rate_limited"
+            elif type(code) is int and code == 404:
+                kind = "http_not_found"
+            elif type(code) is int and 500 <= code <= 599:
+                kind = "http_server_error"
+            else:
+                kind = "http_status"
+        elif isinstance(cause, TimeoutError):
+            kind = "timeout"
+        elif isinstance(cause, socket.gaierror):
+            kind = "dns"
+        elif stage == "json_decode":
+            kind = "invalid_json"
+        elif isinstance(cause, HTTPException):
+            kind = "http_protocol"
+        else:
+            kind = "transport"
+        raise CreativeResearchError(
+            f"Research provider unavailable or returned invalid JSON ({stage}:{kind})") from exc
     if not isinstance(payload, dict):
         raise CreativeResearchError("Research provider did not return a JSON object")
     return payload
@@ -163,18 +279,27 @@ class CreativeResearch:
         self._site_catalog = None
         self._site_lock = Lock()
 
-    def web(self, *, query, limit=8, language=None):
+    def web(self, *, query, limit=8, language=None, provider=None):
         query = _check(query, limit)
         if language is not None:
             if not isinstance(language, str) or not re.fullmatch(REFERENCE_LANGUAGE_PATTERN, language):
                 raise CreativeResearchError("Reference search requires a valid language tag")
-        if self._searxng_url is None:
-            provider = "wikipedia"
+        if provider is None:
+            provider = "wikipedia" if self._searxng_url is None else "searxng"
+        if not isinstance(provider, str) or provider not in REFERENCE_RESEARCH_PROVIDERS:
+            raise CreativeResearchError("Reference research provider is not installed")
+        if provider == "wikipedia":
             language, base = self._resolve_wikipedia_site((language or "en").lower())
             results = self._wikipedia_references(query, limit, base)
-        else:
-            provider = "searxng"
+        elif provider == "searxng":
+            if self._searxng_url is None:
+                raise CreativeResearchError("SearXNG requires owner configuration")
             results = self._searxng_references(query, limit, language)
+        else:
+            if language is not None:
+                raise CreativeResearchError("NASA archive does not accept a language selector")
+            from .creative_research_sources import nasa_video_references
+            results = nasa_video_references(self._fetch, query, limit)
         return {
             "kind": "research_web_references", "provider": provider, "results": results,
             "language": language,
@@ -238,7 +363,17 @@ class CreativeResearch:
             "action": "query", "list": "search", "format": "json", "srnamespace": 0,
             "srprop": "snippet", "srsearch": query, "srlimit": limit,
         })
-        data = self._fetch(url).get("query")
+        payload = self._fetch(url)
+        # MediaWiki search may return HTTP 200 with a documented search-error
+        # object instead of query.search. Give that *one* transient backend
+        # failure a single same-origin/same-query recovery read. Every result
+        # still passes the existing ID/title/rights validation; all other
+        # provider errors and malformed responses continue to fail closed.
+        # Never forward the untrusted error.info, query or raw payload.
+        if (type(payload) is dict and type(payload.get("error")) is dict and
+                payload["error"].get("code") == "search-error"):
+            payload = self._fetch(url)
+        data = payload.get("query") if isinstance(payload, dict) else None
         raw = data.get("search") if isinstance(data, dict) else None
         if not isinstance(raw, list):
             raise CreativeResearchError("Wikipedia reference metadata is malformed")
@@ -282,35 +417,42 @@ class CreativeResearch:
                 break
         return results
 
-    def assets(self, *, query, media, limit=8):
+    def assets(self, *, query, media, limit=8, provider=None):
         query = _check(query, limit)
-        if media not in ("image", "audio", "video"):
-            raise CreativeResearchError("Supported asset types: image, audio, video")
-        failures = []
-        if media == "video":
-            items, provider = self._commons_media(query, media, limit), "wikimedia_commons"
+        if media not in ASSET_RESEARCH_MEDIA:
+            raise CreativeResearchError("Unsupported creative asset media type")
+        if provider is None:
+            choices = _DEFAULT_ASSET_PROVIDERS[media]
         else:
+            if (not isinstance(provider, str) or provider not in _ASSET_PROVIDER_MEDIA
+                    or media not in _ASSET_PROVIDER_MEDIA[provider]):
+                raise CreativeResearchError("Asset provider is not installed for this media type")
+            choices = (provider,)
+        failures = []
+        empty_sources = []
+        for index, provider in enumerate(choices):
             try:
-                items, provider = self._openverse(query, media, limit), "openverse"
+                items = self._assets_from_provider(provider, query, media, limit)
             except CreativeResearchError:
-                failures.append("openverse_unavailable_or_invalid")
-                # These are independent, free, GET-only candidate libraries.
-                # No paid generation or third-party asset download exists.
-                alternatives = (("art_institute_chicago", self._artic_images)
-                                if media == "image" else
-                                ("sfxmint_free_library", self._sfxmint_audio))
-                name, adapter = alternatives
-                try:
-                    items, provider = adapter(query, limit), name
-                except CreativeResearchError:
-                    failures.append(name + "_unavailable_or_invalid")
-                    items, provider = self._commons_media(
-                        query, media, limit), "wikimedia_commons"
+                # An explicitly named provider never changes destinations.
+                # Unavailable source metadata is not the same as no matches.
+                if index == len(choices) - 1:
+                    raise
+                failures.append(provider + "_unavailable_or_invalid")
+                continue
+            if items or index == len(choices) - 1:
+                break
+            # Search may validly return zero usable candidates after rights
+            # filtering. Try the next already-approved source, without making
+            # a rights claim, importing data, or adding network destinations.
+            empty_sources.append(provider)
         return {
             "kind": "research_asset_candidates",
             "provider": provider,
             "provider_failures": failures,
-            "fallback_used": bool(failures),
+            "provider_empty_results": empty_sources,
+            **({"provider_credit": "Powered by Poly Haven"} if provider == "poly_haven" else {}),
+            "fallback_used": bool(failures or empty_sources),
             "media": media,
             "query": query,
             "results": items,
@@ -322,8 +464,86 @@ class CreativeResearch:
                 "before any use. Search metadata is not legal clearance."),
         }
 
-    def studies(self, *, query, limit=8):
+    def _assets_from_provider(self, provider, query, media, limit):
+        if provider == "openverse":
+            return self._openverse(query, media, limit)
+        if provider == "art_institute_chicago":
+            return self._artic_images(query, limit)
+        if provider == "cleveland_museum":
+            from .creative_research_sources import cleveland_images
+            return cleveland_images(self._fetch, query, limit)
+        if provider == "sfxmint_free_library":
+            return self._sfxmint_audio(query, limit)
+        if provider == "wikimedia_commons":
+            return self._commons_media(query, media, limit)
+        # Existing source-attested #189 metadata adapters; no new download
+        # path or network authority. Provider/media compatibility was checked.
+        from .creative_research_3d import poly_haven_assets, ambientcg_assets
+        if provider == "poly_haven":
+            return poly_haven_assets(self._fetch, query, limit, type_name={
+                "3d": "models", "texture": "textures", "hdri": "hdris"}[media])
+        if provider == "ambientcg":
+            return ambientcg_assets(self._fetch, query, limit, type_name={
+                "3d": "3d-model", "texture": "material", "hdri": "hdri"}[media])
+        raise CreativeResearchError("Asset provider is not installed")
+
+    def studies(self, *, query, limit=8, provider="auto"):
+        """Bounded scholarly lookup; only auto can cross public providers.
+
+        The host-owned network grant and exact allowed destinations remain
+        mandatory. Requested exact providers never silently use another host.
+        """
         query = _check(query, limit)
+        if not isinstance(provider, str) or provider not in STUDY_RESEARCH_PROVIDERS:
+            raise CreativeResearchError("Scholarly research provider is not installed")
+        choices = _AUTO_STUDY_PROVIDERS if provider == "auto" else (provider,)
+        failures, empty_sources = [], []
+        selected, out = None, []
+        for source in choices:
+            try:
+                if source == "europe_pmc":
+                    from .creative_research_sources import europe_pmc_abstracts
+                    found = europe_pmc_abstracts(self._fetch, query, limit)
+                elif source == "pubmed":
+                    from .creative_research_sources import pubmed_reference_metadata
+                    found = pubmed_reference_metadata(self._fetch, query, limit)
+                else:
+                    found = self._crossref_studies(query, limit)
+            except CreativeResearchError:
+                if provider != "auto":
+                    raise
+                # Only installed source names, never remote bodies/errors,
+                # source query text, owner paths or private data.
+                failures.append(source)
+                continue
+            if provider != "auto" or found:
+                selected, out = source, found
+                break
+            empty_sources.append(source)
+        if selected is None:
+            if not empty_sources:
+                raise CreativeResearchError("All approved scholarly providers unavailable")
+            selected = empty_sources[-1]
+        claim = (
+            "Abstract excerpts are unreviewed source text, not "
+            "independent evidence of audience or creative effects."
+            if selected == "europe_pmc" else
+            "Bibliographic search leads only. A paper title is not "
+            "evidence that an editing or storytelling style improves "
+            "retention, emotional response, or audience preference.")
+        return {
+            "kind": "creative_audience_research",
+            "query": query, "provider": selected, "results": out,
+            "fallback_used": provider == "auto" and bool(failures or empty_sources),
+            "provider_failures": failures, "provider_empty_results": empty_sources,
+            "research_incomplete": selected in empty_sources and bool(failures),
+            "claim": claim,
+            "required_next_step": (
+                "Read eligible papers and methods; distinguish tested audiences, "
+                "causality, genre and platform. Validate selected hypotheses "
+                "with permissioned audience experiments and real outcomes.")}
+
+    def _crossref_studies(self, query, limit):
         url = _request_params("https://api.crossref.org/works", {
             "query.bibliographic": query, "filter": "type:journal-article",
             "rows": limit, "select": "DOI,title,container-title,published,type"})
@@ -360,16 +580,7 @@ class CreativeResearch:
                 "study_results_verified": False,
                 "peer_review_independently_verified": False,
                 "abstract_or_full_text_reviewed": False})
-        return {
-            "kind": "creative_audience_research",
-            "query": query, "provider": "crossref", "results": out,
-            "claim": ("Bibliographic search leads only. A paper title is not "
-                      "evidence that an editing or storytelling style improves "
-                      "retention, emotional response, or audience preference."),
-            "required_next_step": (
-                "Read eligible papers and methods; distinguish tested audiences, "
-                "causality, genre and platform. Validate selected hypotheses "
-                "with permissioned audience experiments and real outcomes.")}
+        return out
 
     def _openverse(self, query, media, limit):
         url = _request_params("https://api.openverse.org/v1/" + (

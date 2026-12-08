@@ -123,6 +123,39 @@ class NativeRevisionTests(unittest.TestCase):
         self.assertNotIn("private proprietary parameter", json.dumps(output))
         self.assertNotIn("[1, 9, 3]", json.dumps(output))
 
+    def test_native_json_scalar_types_cannot_disappear_from_saved_revision_diff(self):
+        # JSON booleans and numbers are distinct native values, even when
+        # Python regards True == 1 and 1 == 1.0. Losing a type change can
+        # hide a render-affecting native edit from human review.
+        for original, revised in ((1, True), (True, 1), (1, 1.0),
+                                  (0.0, -0.0)):
+            with self.subTest(original=repr(original), revised=repr(revised)):
+                before = example()
+                after = deepcopy(before)
+                before["timelines"][0]["clips"][0]["keyframes"]["opacity"][1]["value"] = original
+                after["timelines"][0]["clips"][0]["keyframes"]["opacity"][1]["value"] = revised
+                output = compare_native_revisions(self.save(before), self.save(after))
+                changed = [c for c in output["changes"] if c["kind"] == "clip"]
+                self.assertEqual(output["status"], "differences_observed")
+                self.assertEqual(len(changed), 1)
+                self.assertEqual(changed[0]["changed_fields"], ["/keyframes/opacity"])
+                self.assertNotEqual(changed[0]["before_sha256"], changed[0]["after_sha256"])
+                self.assertTrue(output["impact"]["source_custody_or_render_review_required"])
+
+    def test_concurrent_human_type_change_conflicts_with_ai_value_edit(self):
+        base = example()
+        base["timelines"][0]["clips"][1]["transform"]["gain"] = 1
+        human, ai = deepcopy(base), deepcopy(base)
+        human["timelines"][0]["clips"][1]["transform"]["gain"] = True
+        ai["timelines"][0]["clips"][1]["transform"]["gain"] = 0.75
+        result = review_native_collaboration(
+            self.save(base), self.save(human), self.save(ai))
+        self.assertEqual(result["status"], "conflicting_changes")
+        self.assertEqual(result["human_changed_objects"], 1)
+        self.assertEqual(result["ai_changed_objects"], 1)
+        self.assertEqual(result["intersections"][0]["kind"], "same_field_conflict")
+        self.assertFalse(result["automatic_merge_permitted"])
+
     def test_three_way_disjoint_native_objects_do_not_claim_merge_authority(self):
         base = example()
         human, ai = deepcopy(base), deepcopy(base)
@@ -174,6 +207,73 @@ class NativeRevisionTests(unittest.TestCase):
             self.save(base), self.save(human2), self.save(ai2))
         self.assertIn("asset_clip_dependency",
                       {c["kind"] for c in output2["intersections"]})
+
+    def test_concurrent_transition_and_attached_clip_edits_require_review(self):
+        # Pinned Velorn transitionClipMoves.mjs and transitionKinds.js bind
+        # edge transitions to clipId, and between/legacy transitions to
+        # clipAId and clipBId. A clip timing edit can change the cut.
+        for kind, relation, endpoint in (
+                ("edge", {"clipId": "clip-1", "edge": "out"}, "clip-1"),
+                ("between", {"clipAId": "clip-1", "clipBId": "clip-3"}, "clip-1"),
+                ("between", {"clipAId": "clip-1", "clipBId": "clip-3"}, "clip-3"),
+                (None, {"clipAId": "clip-1", "clipBId": "clip-3"}, "clip-3")):
+            with self.subTest(kind=kind, endpoint=endpoint):
+                base = example()
+                timeline = base["timelines"][0]
+                extra = deepcopy(timeline["clips"][0])
+                extra.update(id="clip-3", startTime=2.0)
+                timeline["clips"].append(extra)
+                transition = {"id": "tr-1", "duration": 0.5, **relation}
+                if kind is not None:
+                    transition["kind"] = kind
+                timeline["transitions"] = [transition]
+                human, ai = deepcopy(base), deepcopy(base)
+                for clip in human["timelines"][0]["clips"]:
+                    if clip["id"] == endpoint:
+                        clip["duration"] = 1.75
+                ai["timelines"][0]["transitions"][0]["duration"] = 0.25
+                for left, right in ((human, ai), (ai, human)):
+                    result = review_native_collaboration(
+                        self.save(base), self.save(left), self.save(right))
+                    self.assertEqual(result["status"], "needs_native_review")
+                    self.assertIn("transition_clip_dependency",
+                                  [row["kind"] for row in result["intersections"]])
+                    self.assertFalse(result["automatic_merge_permitted"])
+
+    def test_transition_dependencies_respect_endpoint_track_and_asset_scope(self):
+        base = example()
+        timeline = base["timelines"][0]
+        timeline["clips"][0]["assetId"] = "asset-A"
+        timeline["transitions"] = [{"id": "tr-1", "kind": "edge",
+                                    "clipId": "clip-1", "edge": "out", "duration": 0.5}]
+        other = deepcopy(timeline)
+        other["id"] = "timeline-2"
+        other["transitions"] = []
+        base["timelines"].append(other)
+        ai = deepcopy(base)
+        ai["timelines"][0]["transitions"][0]["duration"] = 0.25
+
+        human = deepcopy(base)
+        human["timelines"][0]["tracks"][0]["locked"] = True
+        result = review_native_collaboration(self.save(base), self.save(human), self.save(ai))
+        self.assertIn("transition_track_dependency",
+                      [row["kind"] for row in result["intersections"]])
+        human = deepcopy(base)
+        human["assets"][0]["url"] = "file:///secret/relinked.wav"
+        result = review_native_collaboration(self.save(base), self.save(human), self.save(ai))
+        self.assertIn("transition_asset_dependency",
+                      [row["kind"] for row in result["intersections"]])
+        self.assertNotIn("relinked.wav", json.dumps(result))
+
+        for index, object_type, offset in ((0, "clips", 1), (0, "tracks", 1),
+                                           (1, "clips", 0), (1, "tracks", 0)):
+            with self.subTest(timeline=index, object_type=object_type, offset=offset):
+                human = deepcopy(base)
+                human["timelines"][index][object_type][offset]["futureParameter"] = 7
+                result = review_native_collaboration(
+                    self.save(base), self.save(human), self.save(ai))
+                self.assertEqual(result["status"], "no_known_overlap")
+                self.assertFalse(result["automatic_merge_permitted"])
 
     def test_clip_ids_are_scoped_by_real_timeline_not_global(self):
         base = example()

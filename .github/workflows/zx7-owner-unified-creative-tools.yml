@@ -1,8 +1,18 @@
 name: ZX7 Owner — Unified Installed Creative Tools (Offline)
 
 on:
+  # Owner-requested pre-main full installed Brain-to-BODY interoperability.
+  # The existing workflow contains no provider credential and uses real
+  # native editor/Blender/FFmpeg fixtures, not an artistic acceptance claim.
+  push:
+    branches: ["fix/g1-*"]
+    paths:
+      - ".github/workflows/zx7-owner-unified-creative-tools.yml"
+      - "studio_next/**"
+      - "scripts/**"
   pull_request:
     paths:
+      - 'engines/velorn/install-supported-electron.sh'
       - '.github/workflows/zx7-owner-unified-creative-tools.yml'
       - 'studio_next/native_editor_session.py'
       - 'studio_next/studio_cli.py'
@@ -12,10 +22,20 @@ on:
       - 'studio_next/capability_gateway.py'
       - 'studio_next/capability_mcp_session.py'
       - 'engines/velorn/unified-owner-e2e.py'
+      - 'engines/velorn/install-ci-dependencies.sh'
+      - 'scripts/test_velorn_ci_media_mirror.py'
+      - 'scripts/blender_archive_integrity.py'
+      - 'scripts/test_blender_archive_integrity.py'
       - 'studio_next/body_motion_project.py'
       - 'studio_next/body_motion_worker.py'
       - 'studio_next/body_motion_proof.py'
   workflow_dispatch:
+
+# A new exact-source commit replaces only its own obsolete installed Blender
+# proof. Do not cancel another PR's source+native evidence.
+concurrency:
+  group: zx7-owner-unified-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -44,7 +64,9 @@ jobs:
           python -m py_compile studio_next/native_editor_session.py \
             studio_next/studio_cli.py studio_next/test_owner_body_tools.py \
             studio_next/test_studio_cli.py
-          python -m unittest studio_next.test_owner_body_tools \
+          python -m unittest scripts.test_blender_archive_integrity \
+            scripts.test_velorn_ci_media_mirror \
+            studio_next.test_owner_body_tools \
             studio_next.test_studio_cli \
             studio_next.test_body_capability_adapter \
             studio_next.test_capability_mcp_session -v
@@ -91,36 +113,227 @@ jobs:
           test -f "$helper"
           sudo chown root:root "$helper"
           sudo chmod 4755 "$helper"
-          test "$(xvfb-run -a node_modules/electron/dist/electron --version)" = "v45.2.3"
+          # Official Electron archive SHA and distribution version were already
+          # checked by install-supported-electron.sh. Avoid a second headless
+          # --version smoke that can fail before this workflow executes its
+          # real Electron project-edit/reopen acceptance in the next step.
+          runtime_version=$(cat node_modules/electron/dist/version)
+          test "${runtime_version#v}" = "45.6.1"
       - name: Install exact native Blender 4.5 LTS and authenticate official archive bytes
         run: |
           set -euo pipefail
-          version=4.5.16
-          base="https://mirror.blender.org/release/Blender4.5"
+          version=4.5.17
+          # Prefer Blender's official download archive. The geo-selected mirror
+          # can redirect to a temporarily unreachable host (observed in CI).
+          primary="https://download.blender.org/release/Blender4.5"
+          fallback="https://mirror.blender.org/release/Blender4.5"
+          # These independent active mirrors are listed by the Blender
+          # Foundation at projects.blender.org/infrastructure/mirror/wiki,
+          # checked 7 Dec 2026. No new executable/version is substituted.
+          ocf="https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5"
+          dotsrc="https://mirror.dotsrc.org/blender/release/Blender4.5"
+          iu13="https://mirrors.iu13.net/blender/release/Blender4.5"
+          filename="blender-$version-linux-x64.tar.xz"
           temp="$RUNNER_TEMP/zx7-blender-lts"
-          mkdir -p "$temp"
-          curl --fail --location --retry 3 --connect-timeout 20 \
-            --output "$temp/blender-$version.sha256" "$base/blender-$version.sha256"
-          curl --fail --location --retry 3 --connect-timeout 20 \
-            --output "$temp/blender-$version-linux-x64.tar.xz" \
-            "$base/blender-$version-linux-x64.tar.xz"
-          checksum=$(awk -v file="blender-$version-linux-x64.tar.xz" \
-            '$2 == file || $2 == "*" file {print $1}' "$temp/blender-$version.sha256")
-          test "${#checksum}" = 64
-          printf '%s  %s\n' "$checksum" "$temp/blender-$version-linux-x64.tar.xz" \
-            | sha256sum --check --status
+          checks="$temp/checksums"
+          mkdir -p "$checks"
+          fetch_checksum() {
+            local label="$1" base="$2"
+            if curl --fail --location --retry 1 --connect-timeout 12 --max-time 60 \
+                --output "$checks/$label.sha256" "$base/blender-$version.sha256"; then
+              return 0
+            fi
+            rm -f "$checks/$label.sha256"
+            return 1
+          }
+          if ! fetch_checksum primary "$primary" && ! fetch_checksum router "$fallback"; then
+            # Observed Foundation CDN 403 and mirror redirect timeout.
+            # The exact official 4.5.16 Linux SHA-256 is independently
+            # SOURCE-PINNED in scripts/blender_archive_integrity.py.
+            # One listed mirror can supply its checksum; accepting actual
+            # bytes still requires matching that immutable source pin.
+            for mirror in ocf dotsrc iu13; do
+              if fetch_checksum "$mirror" "${!mirror}"; then
+                break
+              fi
+            done
+          fi
+          checksum=$(python -m scripts.blender_archive_integrity "$checks")
+          # Never accept a new upstream digest silently; source-pinned SHA
+          # and SHA-256 of the downloaded 360 MiB archive must BOTH match.
+          [[ "$checksum" =~ ^[0-9a-fA-F]{64}$ ]]
+          archive="$temp/$filename"
+          verified=false
+          for base in "$primary" "$fallback" "$ocf" "$dotsrc" "$iu13"; do
+            rm -f "$archive"
+            if curl --fail --location --retry 1 --connect-timeout 12 --max-time 360 \
+                 --output "$archive" "$base/$filename" &&
+               printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check --status; then
+              verified=true
+              break
+            fi
+            echo "::warning::Blender download unavailable or SHA-256 mismatch: $base"
+          done
+          test "$verified" = true
           tar -xJf "$temp/blender-$version-linux-x64.tar.xz" -C "$temp"
           binary="$temp/blender-$version-linux-x64/blender"
           test -x "$binary"
-          test "$("$binary" --version | head -n 1)" = "Blender 4.5.16 LTS"
+          test "$("$binary" --version | head -n 1)" = "Blender 4.5.17 LTS"
           echo "$temp/blender-$version-linux-x64" >> "$GITHUB_PATH"
+          echo "ZX7_PINNED_BLENDER_EXECUTABLE=$binary" >> "$GITHUB_ENV"
       - name: Verify same original Blender/graph/sound native timeline, source-safe A/V ripple, two exports and fresh reopen
         run: |
+          set -euo pipefail
+          # body_motion_project resolves Blender from PATH; never let a host
+          # preinstalled Blender silently replace the SHA-pinned 4.5.17 build.
+          test "$(command -v blender)" = "$ZX7_PINNED_BLENDER_EXECUTABLE"
+          test "$(blender --version | head -n 1)" = "Blender 4.5.17 LTS"
           python -m py_compile engines/velorn/unified-owner-e2e.py
           python -u engines/velorn/unified-owner-e2e.py \
             --source "$ZX7_UNIFIED_EDITOR" \
             --xvfb-binary /usr/bin/Xvfb \
-            --display 127.0.0.1:96 --with-blender --with-atomic-range
+            --display 127.0.0.1:96 --with-blender --with-atomic-range \
+            --evidence-out "$GITHUB_WORKSPACE/output/g1-native-synthetic"
+      - name: Independently rehash and structurally validate exact synthetic native delivery
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          root = Path("output/g1-native-synthetic")
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          assert manifest["schema"] == 2
+          assert manifest["kind"] == "zx7_synthetic_native_blender_graph_av_revision"
+          assert manifest["synthetic_only"] is True
+          assert manifest["scripted_engine_decisions_not_neural"] is True
+          assert manifest["genuine_model_artistry_verified"] is False
+          assert manifest["independent_professional_review"] is False
+          assert manifest["first_and_revised_render_snapshots_sha_verified"] is True
+          actual = set()
+          for item in manifest["files"]:
+              name = item["file"]
+              assert name not in actual and "\\" not in name and "\x00" not in name
+              parts = name.split("/")
+              assert all(part not in ("", ".", "..") for part in parts)
+              if len(parts) != 1:
+                  assert parts[0] == "portable-native-project" and len(parts) >= 2
+              actual.add(name)
+              target = root.joinpath(*parts)
+              assert not any(target.parents[i].is_symlink()
+                             for i in range(len(parts)))
+              assert target.is_file() and not target.is_symlink()
+              assert item["bytes"] == target.stat().st_size > 0
+              sha = hashlib.sha256()
+              with target.open("rb") as f:
+                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                      sha.update(chunk)
+              assert item["sha256"] == sha.hexdigest(), name
+          assert manifest["portable_native_project_source_closure_verified"] is True
+          assert manifest["portable_native_project_reopened_after_extraction"] is True
+          assert manifest["relocated_export_matches_revision_picture_and_audio"] is True
+          portable = root / "portable-native-project"
+          native_path = portable / "project.comfystudio"
+          assert "portable-native-project/project.comfystudio" in actual
+          final_path = root / "final-editable-project.comfystudio"
+          assert hashlib.sha256(native_path.read_bytes()).digest() == hashlib.sha256(
+              final_path.read_bytes()).digest()
+          native = json.loads(native_path.read_text(encoding="utf-8"))
+          assets = native.get("assets")
+          assert isinstance(assets, list) and len(assets) == 4
+          asset_ids = set()
+          for asset in assets:
+              assert isinstance(asset, dict)
+              ident, rel = asset.get("id"), asset.get("path")
+              assert isinstance(ident, str) and ident and ident not in asset_ids
+              asset_ids.add(ident)
+              assert isinstance(rel, str) and "\\" not in rel
+              parts = rel.split("/")
+              assert len(parts) >= 3 and parts[0] == "assets"
+              assert all(part not in ("", ".", "..") for part in parts)
+              leaf = portable.joinpath(*parts)
+              assert leaf.is_file() and not leaf.is_symlink()
+              assert "portable-native-project/" + rel in actual
+              assert leaf.stat().st_size > 0
+          timelines = native.get("timelines")
+          assert isinstance(timelines, list) and timelines
+          clips = [clip for t in timelines for clip in t.get("clips", [])]
+          assert len(clips) == 6 and all(c.get("assetId") in asset_ids for c in clips)
+          assert {a.get("name") for a in assets} == {
+              "original-art.png", "original-tone.wav",
+              "native-3d-original.mp4", "revised-art.png"}
+          revised_asset = next(a for a in assets if a["name"] == "revised-art.png")
+          revised_overlay = [c for c in clips if c.get("assetId") == revised_asset["id"]]
+          assert len(revised_overlay) == 1 and revised_overlay[0]["type"] == "image"
+          assert abs(revised_overlay[0]["startTime"] - .5) < 1e-6
+          assert abs(revised_overlay[0]["duration"] - 1) < 1e-6
+          assert "revised-graph-source.png" in actual
+          assert hashlib.sha256((root / "revised-graph-source.png").read_bytes()).digest() == (
+              hashlib.sha256((portable / revised_asset["path"]).read_bytes()).digest())
+          # Previous eleven evidence sources plus new revised-graph PNG,
+          # two portable/re-export witnesses and exactly four native assets.
+          assert len(actual) == 14 + len(assets)
+          assert "relocated-native-picture-sound.mp4" in actual
+          assert {p.name for p in root.iterdir()} == (
+              {name for name in actual if "/" not in name} | {"manifest.json", "portable-native-project"})
+          for name, expected_duration, expected_frames in (
+              ("first-native-picture-sound.mp4", 3.0, 72),
+              ("revised-native-picture-sound.mp4", 2.75, 66),
+              ("relocated-native-picture-sound.mp4", 2.75, 66),
+          ):
+              import subprocess
+              movie = root / name
+              probe = json.loads(subprocess.check_output([
+                  "ffprobe", "-v", "error", "-count_frames", "-show_entries",
+                  "stream=codec_type,width,height,duration,nb_read_frames",
+                  "-of", "json", str(movie)], timeout=30))
+              video = [row for row in probe["streams"]
+                       if row.get("codec_type") == "video"]
+              audio = [row for row in probe["streams"]
+                       if row.get("codec_type") == "audio"]
+              assert len(video) == len(audio) == 1
+              assert video[0]["width"] == 320 and video[0]["height"] == 180
+              assert int(video[0]["nb_read_frames"]) == expected_frames
+              assert abs(float(video[0]["duration"]) - expected_duration) < .02
+              subprocess.run(["ffmpeg", "-nostdin", "-v", "error",
+                  "-xerror", "-i", str(movie), "-map", "0:v:0", "-map", "0:a:0",
+                  "-f", "null", "-"], check=True, timeout=90)
+          # Independently examine archived physical frames, not merely
+          # accept the first workflow process's claim or changed MP4 length.
+          import subprocess
+          from PIL import Image
+          first = root / "first-native-picture-sound.mp4"
+          second = root / "revised-native-picture-sound.mp4"
+          def sampled_frame(movie):
+              rgb = subprocess.check_output([
+                  "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i",
+                  str(movie), "-map", "0:v:0", "-pix_fmt", "rgb24",
+                  "-f", "rawvideo", "-"], timeout=60)
+              frame_bytes = 320 * 180 * 3
+              assert len(rgb) >= 25 * frame_bytes
+              return rgb[24*frame_bytes:25*frame_bytes]
+          first_frame, second_frame = sampled_frame(first), sampled_frame(second)
+          with Image.open(root / "revised-graph-source.png") as image:
+              assert image.size == (320, 180)
+              revised_source = image.convert("RGB").tobytes()
+          def mean_absolute_difference(a, b):
+              assert len(a) == len(b) == 320 * 180 * 3
+              return sum(abs(x-y) for x, y in zip(a, b)) / len(a)
+          assert mean_absolute_difference(first_frame, second_frame) > 20
+          assert mean_absolute_difference(second_frame, revised_source) < 25, (
+              "Archived native film did not include the BODY-authored source revision")
+          print("ZX7_SYNTHETIC_NATIVE_PORTABLE_SOURCE_CLOSURE_VERIFIED",
+                len(assets), "retained source media; 3 movies physically decoded")
+          print("ZX7_NATIVE_DELIVERED_REVISION_SAME_TIME_PIXELS_VERIFIED")
+          PY
+      - name: Preserve verified synthetic source, editable project, and both physical A/V renders
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zx7-g1-native-editable-synthetic-${{ github.sha }}
+          path: output/g1-native-synthetic/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Never mutate original checked-out editor or pinned child
         if: always()
         run: |

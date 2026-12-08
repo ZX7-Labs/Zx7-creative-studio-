@@ -6,10 +6,65 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from studio_next.body_desktop import IndependentStudioDesktop
 from studio_next.test_body_controls import local_service
+
+
+class StudioDesktopJobSelectionTests(unittest.TestCase):
+    def setUp(self):
+        self.app = IndependentStudioDesktop.__new__(IndependentStudioDesktop)
+        self.app.current_job = "first"
+        self.app._jobs = [self.job("first"), self.job("second")]
+        self.app._artifacts = [{"path": "first.mp4"}]
+        self.app._artifact_job = "first"
+        self.app._job_refresh_id = 0
+        self.app.job_list = Mock()
+        self.app.artifact_list = Mock()
+        self.app.job_detail = Mock()
+        self.app.status_text = Mock()
+        self.app.client = Mock()
+        self.app._run = Mock()
+        self.app._display = Mock()
+
+    @staticmethod
+    def job(identifier):
+        return {"job_id": identifier, "status": "completed"}
+
+    def test_refresh_retains_visible_selection_by_identity_after_reorder(self):
+        self.app.refresh_jobs()
+        done = self.app._run.call_args.args[2]
+        done({"jobs": [self.job("second"), self.job("first")]})
+        self.app.job_list.selection_set.assert_called_once_with(1)
+        self.assertEqual(self.app.current_job, "first")
+        self.assertEqual(self.app._artifact_job, "first")
+
+    def test_newer_refresh_and_empty_selection_cannot_address_a_removed_job(self):
+        self.app.refresh_jobs()
+        stale = self.app._run.call_args.args[2]
+        self.app.refresh_jobs()
+        latest = self.app._run.call_args.args[2]
+        latest({"jobs": [self.job("second")]})
+        stale({"jobs": [self.job("first"), self.job("second")]})
+        self.assertEqual(self.app._jobs, [self.job("second")])
+        self.assertIsNone(self.app.current_job)
+        self.assertIsNone(self.app._artifact_job)
+        self.app.job_list.curselection.return_value = ()
+        self.app._run.reset_mock()
+        self.app.control("cancel")
+        self.app._run.assert_not_called()
+
+    def test_late_details_cannot_overwrite_a_different_selected_job(self):
+        self.app.job_list.curselection.return_value = (0,)
+        self.app.inspect_job()
+        done = self.app._run.call_args.args[2]
+        self.app.job_list.curselection.return_value = (1,)
+        self.app._selected_job()
+        done(self.job("first"))
+        self.assertEqual(self.app.current_job, "second")
+        self.app.job_detail.delete.assert_called_once()
+        self.app._display.assert_not_called()
 
 
 @unittest.skipUnless(os.environ.get('DISPLAY') and shutil.which('inkscape') and

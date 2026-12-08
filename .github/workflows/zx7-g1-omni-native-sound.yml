@@ -2,7 +2,7 @@ name: ZX7 G1 — Consent-Gated Original Sound to Omni (Offline)
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'workstream/**']
     paths:
       - 'studio_next/native_creative_control.py'
       - 'studio_next/native_editor_session.py'

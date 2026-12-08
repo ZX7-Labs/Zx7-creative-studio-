@@ -124,22 +124,85 @@ independent creative acceptance and support of realistic workloads.
    creative work; public repository contains source/essential docs, not media
    samples or personal assets.
 
+## First-principles AI-native sensory cognition — binding cross-domain capability (8 December 2026)
+
+**Owner-selected B, not a hierarchy of A-helper-model assistants.** The
+replaceable AI Brain is *natively attached to a perceptually alive BODY*, not
+an unprepared chatbot that must choose a picture/audio query before any
+perception exists. A Brain without native image, video or audio API input
+must still receive a useful, automatically integrated, grounded sensory-world
+state through a **tested model-compatible ingress**. No synthetic "eyes",
+dummy text captions, waveforms, histogram, single embedding, or tool
+catalog can substitute for learned detailed understanding.
+
+### Whole-system cognitive requirements
+
+| Function | Required live behavior and independent evidence |
+| --- | --- |
+| Sensory transduction | From rights-granted original source/native scene/research data through actual verified decoding, time/space/color/audio channel transforms and multi-resolution physical features. Measure complete declared coverage, gaps, precision and source SHA. |
+| Learned recognition | Distinguish source-grounded objects, spatial relations, continuous motion, occlusion, actual words, voice/speaker/prosody, non-speech sounds, music/timbre/harmony/rhythm, scenes and semantic meaning. Each learned claim retains exact grounded evidence, algorithm/weights and calibrated uncertainty or abstention. |
+| Multisensory meaning | Bind picture, sound, motion, dialogue, editable project state and source research at correct rational film frames and audio samples; detect contradictions, coincident events and missing modalities without inventing causal links. |
+| Natural attachment | Host-initiated sensors and persisted perceptual world state are ready/safely marked incomplete at Brain attach and updated automatically before every relevant decision. No compulsory `read_picture`, `discover` or query to obtain ordinary sensory awareness; optional selective attention is *additional*, not primary sensing. |
+| Memory and imagination | Durable, authorized episode and concept memory survives the absence of live stimulus and model-context truncation; predicts alternative editor changes with uncertainty; never promotes a prediction, old frame or hallucinated memory to present observation. |
+| Learned model ingress | For opaque text-only APIs, bounded source-grounded structured semantics + temporal relations + meaningful language that the model can parse; for compatible open-weight models, optionally trained/pinned sensory embedding interface. A random vector cannot simply be passed to untrained token embeddings. Model compatibility, training/weights and counterfactual accuracy are measured, never presumed. |
+| Native agency and correction | Actual independent model-selected editable action through host-authorized BODY; save/reopen original project; physically compare full relevant encoded picture/audio/scene state with predicted change; update perceptual memory and detect stale/uncertain writes. |
+| Human effect and craft | Audience emotional response, cultural effect, pace, audio expression and cinematic quality are learned hypotheses until actual qualified independent human/editorial evaluation. No claim that an AI has subjective human feelings or that objective PCM proves subjective emotion. |
+| Generalization | The same underlying interface can handle photo, video, voice/music, editing, 2D/3D, research documents, scientific plots and owner workspaces without distinct model-roster chats, a vendor monopoly or an unrelated second project owner. |
+
+**Critical full-system falsification (not optional demo polish):**
+
+- A cold authorized text-only Brain receives live, relevant, source-cited
+  visual/sound/scene understanding on its FIRST decision without requesting
+  picture/audio access. Verify bound memory and reconnect under rights changes.
+- A precisely matched same-picture/different-sound film must distinguish
+  dialogue meaning, prosody, music composition/timing and overlapping sources
+  even when simple audio levels match. Same-sound/different-picture must
+  distinguish fast motion, spatial and native-graphic changes behind the same
+  caption or sparse sampled image.
+- Unobserved, ambiguous or unsupported evidence must be **unknown**;
+  simulated/counterfactual possibilities must be **predicted**; only actual
+  host-observed source/frame/PCM/native state is **measured**. No assumed
+  semantic hearing from numerical envelopes, no inference from filename.
+- A genuine replaceable Brain must remember a previously verified scene,
+  predict a plausible creative change, make an original nontrivial editable
+  native change, observe the *actual* revised file and correct its prediction;
+  host provenance, permission grants, source rights, crash recovery, human
+  edits and independent blind professional quality checks remain intact.
+- Demonstrate effectiveness against the existing optional manual-query
+  baseline and a genuine direct-AV-input model on comparable source rights,
+  native workload, latency, device resources, context, cost and independent
+  human outcomes. Component technical passes cannot close cognition or A–L.
+
+No arbitrary numeric score threshold or vendor benchmark substitutes for
+held-out professional tasks and a valid human/reference baseline. Evaluate
+measured perception, learned semantic grounding, model-transfer,
+counterfactual prediction, real action, user experience and creative outcome
+**separately**. The full design and scientific caveats are in
+[8 December first-principles record](project-brain/EVIDENCE/2026-12-08-FIRST-PRINCIPLES-SENSORY-COGNITION.md).
+Its lifecycle, proposed types/module names and chosen implementation techniques
+are architectural proposals, not a claim that source already implements them.
+The current merged `body.perception_window` remains a physically checked
+low-level read capability only.
+
+### No sensory censorship, no BODY artistic attention — binding B correction
+
+**BODY is the faithful sensory/transduction layer; Brain chooses aesthetic and task importance.** For each authorized input, preserve original full-fidelity source and complete measurable visual, audio, spatial, temporal and documentary coverage. A small defect, anomalous shade, torn cloth, hole, offscreen voice, harsh cut, faint transient, unwanted note, marginal research table or contradicting paragraph must not be thrown away just because a preprocessing model judges it unimportant or unattractive. Enrich with exact measurements and learned recognition, but never replace the actual source with a terse caption, sparse frame sample, one RMS value, or classifier "good/bad" labels. Artistic ranking, interest, narrative impact, critique and editing actions belong to the Brain.
+
+**Physical capacity law:** Retinal output itself is encoded/processed, not an exact photon-by-photon dump; an unchanged finite-context text-only model cannot ingest an arbitrarily long lossless audiovisual stream in one call. Implement complete host-owned source retention, loss accounting, correct temporal/channel/spatial indexes, dynamic bounded transport and honest current coverage; preserve the model's ability to inspect any authorized detail. A transport incapable of conveying a materially distinguishing difference must NOT be called full understanding. Model curiosity/attention is a Brain decision; BODY may use mechanical resource limits but cannot select art on the model's behalf.
+
+**Acceptance discriminator:** For unannounced planted fine defects and identical short descriptions masking materially different pixels/PCM/research facts, prove the correct detail survives source->BODY->actual text-only Brain, without BODY choosing "important" regions. Verify that source detail remains retrievable and no editorial prefilter made the candidate silently invisible. Do not call a full source store equivalent to fully transmitted model knowledge.
+
+### Frozen-Brain / BODY-owned sensory understanding — explicit acceptance constraint (8 December 2026)
+
+**The Brain itself is immutable for this project goal.** No training, fine-tuning, weight changes, internal embedding projection into its layers, tokenizer modifications or required new audiovisual model API. Instead **BODY owns semantic sensory processing and automatic integration** and must translate real licensed visual/acoustic/motion/3D/research-world evidence into a verified representation that the selected capable model can comprehend via its *existing* native interface. BODY may operate separately trained, auditable signal/recognition/semantics machinery and versioned external translators as required; a trained BODY sensor is not a modified Brain.
+
+**Format conversion is necessary but not sufficient.** Pixels, spectrograms, compressed tokens, caption text, object names and LLM-ready JSON do not by themselves establish object identity, fast action, dialogue meaning, voice affect, music emotion or truth of scientific research. Establish for every processed modality (a) physical grounded content and precise timing, (b) actually learned or rule-justified semantic relationships, (c) what information is not available, (d) model-specific semantic legibility, and (e) what real source/control remains accessible inside BODY for full fidelity. A well-formed JSON document does NOT count as having understood a video.
+
+**Natural operation is mandatory:** given a rights-granted owner session, the relevant visual/sound/research/project scene must reach the Brain's first useful decision automatically, not only after model-initiated exploratory tools. The world state must update after source and edited-native changes and survive appropriate context churn without presenting stale thoughts as current. A user-visible outcome across all domains, genuine text-only Brain semantic discrimination and real human/professional outcome approval are required to claim completion. Do not label a data pipeline, summary or introspection endpoint a finished sense.
+
 ## Implementation focus after research and design
 
-**Video editing (C), together with its necessary B/A/F/G/I/J dependencies,
-is the first active completion field**, rather than shallow expansion into all
-domains. Native MLT editing, FFmpeg compositing, OTIO exchange, retiming,
-original-source audio and review need to form one coherent reversible
-artist-operated system. The engineering lead independently judges when this field has reached a
-defensible professional completion level, based on relevant creative, technical,
-safety, source-rights, usability and actual real-model evidence; there is no
-fixed owner-prescribed checklist or mandatory demo duration. **When choosing
-to transition to the next capability**, show the owner a concrete original
-video created with the capability now considered complete. Choose its length,
-creative approach and evidence autonomously. Then continue to the next field
-without unnecessary permission pauses. Short internal synthetic clips and CI
-exports are development evidence, not that transition showcase; green tests
-alone do not establish field completion.
+**Whole-studio integration across A–L is active (owner clarification, 26 November 2026).** Video/NLE is one important workload, not a prerequisite that blocks graphics, motion, CGI/3D, VFX, photography, typography, color or sound. Resolve shared and domain-specific dependencies by measured evidence. Reuse existing implementation and tests before adding work. Judge completion independently for each field from real editable native projects, physically verified outputs, model-controlled operation, rights, security, usability and professional quality; showcase completed capabilities with concrete original work, not scripted fixtures. Continue other independent work without unnecessary permission pauses.
 
 At the end of each engineering cycle, prefer concrete verified work and an
 honest unresolved gate over progress prose. Keep durable intent in this contract,
@@ -167,7 +230,7 @@ applications instead of recreating their capabilities from primitives.** The
 owner superseded the earlier research-only freeze and authorized implementation,
 redesign and repository updates. Make independent source-backed decisions;
 the owner's examples describe breadth, not a required library or fixed pipeline.
-Finish one creative field before expanding. A working short export is technical
+Integrate the full studio in dependency order; do not make one field a mandatory serial prerequisite for unrelated work. A working short export is technical
 evidence, not professional field completion or autonomous creative acceptance.
 
 ### 1. The actual product and its users
@@ -384,10 +447,9 @@ materially different briefs. Technical correctness, model competence and
 artistic acceptance are distinct. A six-second demonstration, a successful
 MP4 export or passing CI cannot certify an entire creative field.
 
-After research and design, complete one field with its necessary dependencies
-before declaring it accepted and advancing. Video editing remains the first
-implementation focus unless the evidence supports an explicitly reasoned
-change. No honest engineering process can promise that no future defect or
+After research and design, resolve shared and domain-specific dependencies
+across A–L and declare a field accepted only on its own evidence. The order of
+work is determined by measured dependencies, not a mandatory first field. No honest engineering process can promise that no future defect or
 revision will ever be needed; the requirement is rigorous completion against
 the full agreed gate, not knowingly leaving a prototype disguised as finished.
 

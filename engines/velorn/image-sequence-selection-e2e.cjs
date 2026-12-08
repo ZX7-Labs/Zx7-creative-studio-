@@ -36,7 +36,14 @@ const server = createServer((request, response) => {
 const digest = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 
 async function probe() {
-  assert.equal(process.versions.electron, '45.2.3')
+  // This real browser fixture runs with the already SHA256-attested source
+  // installer. Check the installed Electron binary against THAT pinned
+  // release, not against a stale date-specific literal in a second file.
+  // The separate offline release contract insists on official 45.6.1 + SHA.
+  const pinned = fs.readFileSync(path.join(__dirname, 'install-supported-electron.sh'), 'utf8')
+  const release = pinned.match(/^version=([0-9]+[.][0-9]+[.][0-9]+)$/m)
+  assert.ok(release, 'Signed source-installed Electron pin is missing')
+  assert.equal(process.versions.electron, release[1])
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=64x48:rate=24',
     '-frames:v', '3', '-threads', '1', path.join(scratch, 'shot.%04d.png')])
   const frames = [1, 2, 3].map(frame => path.join(scratch, `shot.000${frame}.png`))

@@ -1,10 +1,14 @@
-name: ZX7 Native Editorial Collaboration — Source-Pinned Runtime
+name: ZX7 Native Editorial Collaboration — Installed Save-Authoritative Source
 
 on:
   pull_request:
     paths:
       - 'engines/velorn/native-editorial-revision.patch'
       - 'engines/velorn/prepare-native-editorial-candidate.sh'
+      - 'engines/velorn/prepare-native-save-candidate.sh'
+      - 'engines/velorn/prepare-native-save-order-candidate.sh'
+      - 'engines/velorn/native-save-timestamp.patch'
+      - 'engines/velorn/native-save-ordering.patch'
       - 'studio_next/editor_runtime/source-lock.json'
       - 'studio_next/editor_runtime/launcher.mjs'
       - 'studio_next/native_editor_source_pin.py'
@@ -37,7 +41,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Verify editorial patch applies to exact clean source-pinned scene
+      - name: Verify installed editorial profile save-authority source chain
         run: |
           set -euo pipefail
           bash -n scripts/install-zx7-linux.sh
@@ -45,7 +49,9 @@ jobs:
           node --check studio_next/editor_runtime/mcp.mjs
           node --check studio_next/editor_runtime/launcher.mjs
           bash -n engines/velorn/prepare-native-editorial-candidate.sh
-          bash engines/velorn/prepare-native-editorial-candidate.sh \
+          bash -n engines/velorn/prepare-native-save-candidate.sh
+          bash -n engines/velorn/prepare-native-save-order-candidate.sh
+          bash engines/velorn/prepare-native-save-order-candidate.sh \
             "$GITHUB_WORKSPACE/third_party/velorn" \
             "$RUNNER_TEMP/zx7-native-editorial" --inspect
           test ! -e "$RUNNER_TEMP/zx7-native-editorial"
@@ -81,12 +87,12 @@ jobs:
             studio_next.test_native_crash_proof \
             studio_next.test_native_revision_fence \
             studio_next.test_native_scene_revision -v
-      - name: Install reviewed editorial Git source variant into isolated root
+      - name: Install current owner opt-in editorial source variant into isolated root
         run: |
           editor="$RUNNER_TEMP/zx7-native-editorial"
-          bash engines/velorn/prepare-native-editorial-candidate.sh \
+          bash engines/velorn/prepare-native-save-order-candidate.sh \
             "$GITHUB_WORKSPACE/third_party/velorn" "$editor" --install
-          expected=$(python -c 'import json;print(json.load(open("studio_next/editor_runtime/source-lock.json"))["collab_editorial_revision"])')
+          expected=$(python -c 'import json;print(json.load(open("studio_next/editor_runtime/source-lock.json"))["collab_save_order_revision"])')
           test "$(git -C "$editor" rev-parse HEAD)" = "$expected"
           git -C "$editor" diff --exit-code HEAD --
           echo "ZX7_EDITORIAL_EDITOR=$editor" >> "$GITHUB_ENV"
@@ -95,12 +101,31 @@ jobs:
           cd "$ZX7_EDITORIAL_EDITOR"
           bash "$GITHUB_WORKSPACE/engines/velorn/install-ci-dependencies.sh" supported-electron
           npm run build
-          test -s dist/index.html
+          # Fail closed with a bounded classification, not an anonymous exit 1.
+          if ! test -s dist/index.html; then
+            echo "::error title=Native editorial build::Missing nonempty dist/index.html"
+            exit 1
+          fi
           helper="$PWD/node_modules/electron/dist/chrome-sandbox"
-          test -f "$helper"
+          if ! test -f "$helper"; then
+            echo "::error title=Native editorial Electron::Pinned chrome-sandbox helper missing"
+            exit 1
+          fi
           sudo chown root:root "$helper"
           sudo chmod 4755 "$helper"
-          test "$(xvfb-run -a node_modules/electron/dist/electron --version)" = "v45.2.3"
+          if ! test -u "$helper"; then
+            echo "::error title=Native editorial Electron::chrome-sandbox SUID bit not set"
+            exit 1
+          fi
+          electron_version=""
+          if ! electron_version="$(xvfb-run -a node_modules/electron/dist/electron --version)"; then
+            echo "::error title=Native editorial Electron::Pinned Electron failed to launch under Xvfb"
+            exit 1
+          fi
+          if test "$electron_version" != "v45.6.1"; then
+            echo "::error title=Native editorial Electron::Electron version mismatch (expected v45.6.1)"
+            exit 1
+          fi
       - name: Real GUI/AI editorial coedit, original A/V, process SIGKILL and native crash recovery
         run: |
           python -u engines/velorn/mcp-e2e.py \

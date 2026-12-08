@@ -1,11 +1,14 @@
 """Admission-only local model budget checks; never load weights or start an editor."""
 import contextlib
+import hashlib
 import io
+import json
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 import unittest
 
-from scripts.run_native_model_trial import build_trial_parser, retain_safe_native_editor_logs
+from scripts.run_native_model_trial import RecordedModel, build_trial_parser, retain_safe_native_editor_logs
 from scripts.run_nvidia_native_trial import synthetic_trial_delivery_requirement
 
 
@@ -51,6 +54,28 @@ class NativeModelTrialBudgetTests(unittest.TestCase):
         self.assertIn("needs.pr-local-model-opt-in.outputs.requested == 'true'", job)
         self.assertIn("if: always()", job)
         self.assertIn("name: zx7-live-native-model-", job)
+
+    def test_local_model_native_editor_uses_exact_integrated_source_not_bare_upstream(self):
+        """The optional offline neural run must exercise actual ZX7 BODY, not old Velorn."""
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/zx7-live-native-model.yml").read_text()
+        job = workflow.split("  actual-local-model-and-native-editor:", 1)[1]
+        self.assertIn("prepare-native-loss-aware-extract-candidate.sh", job)
+        self.assertIn("loss_aware_extract_revision", job)
+        self.assertIn("ZX7_LOCAL_NATIVE_SOURCE", job)
+        self.assertIn('git -C "$editor" rev-parse HEAD', job)
+        self.assertIn('git -C "$editor" diff --exit-code HEAD --', job)
+        self.assertIn('cd "$editor"', job)
+        self.assertIn("npm run build", job)
+        self.assertIn('test -s dist/index.html', job)
+        self.assertIn('--source "$ZX7_LOCAL_NATIVE_SOURCE"', job)
+        self.assertNotIn('--source "$GITHUB_WORKSPACE/third_party/velorn"', job)
+        self.assertIn("Verify the pinned editor source remains unchanged", job)
+        self.assertIn('git -C "$ZX7_LOCAL_NATIVE_SOURCE" diff --exit-code HEAD --', job)
+        # No implicit local-neural run: source construction is inspected only
+        # when the existing owner-reviewed opt-in actually enables it.
+        self.assertIn("needs.pr-local-model-opt-in.outputs.requested == 'true'", job)
+        self.assertIn("if: always()", job)
 
     def test_real_native_diagnostics_never_copy_chromium_storage(self):
         # Reproduces archived real Qwen 4B run #42650208249, whose previous
@@ -120,6 +145,70 @@ class NativeModelTrialBudgetTests(unittest.TestCase):
             alias = root / "linked-editor-state"
             alias.symlink_to(session.parent, target_is_directory=True)
             self.assertEqual(retain_safe_native_editor_logs(alias, artifacts), 0)
+
+
+
+class RecordedNativeModelAudioHandoffTests(unittest.TestCase):
+    def test_audio_capable_local_model_receives_original_bytes_without_public_artifact_copy(self):
+        # A transport test, not proof of learned audio perception or artistic quality.
+        raw = b"synthetic-private-WAV-payload-" * 300
+        audio = [("audio/wav", raw)]
+        context = {"audio_evidence": {"wav_sha256": hashlib.sha256(raw).hexdigest()}}
+        class AudioCapableModel:
+            supports_source_bound_wav_input = True
+            settings = SimpleNamespace(model_id="synthetic-audio-fixture")
+            last_call_usage = {"prompt_tokens": 4}
+            def decide_with_audio(self, supplied_context, supplied_audio):
+                self.received = (supplied_context, supplied_audio)
+                return {"action": "finish", "arguments": {"summary": "Fixture transport only"}}
+
+        with tempfile.TemporaryDirectory() as temp:
+            model = AudioCapableModel()
+            recorder = RecordedModel(model, Path(temp))
+            self.assertEqual(recorder.decide_with_audio(context, audio)["action"], "finish")
+            self.assertTrue(recorder.supports_source_bound_wav_input)
+            model.allow_original_audio_upload = False
+            self.assertFalse(recorder.supports_source_bound_wav_input)
+            self.assertEqual(model.received, (context, audio))
+            record = json.loads((Path(temp) / "inference-transcript.jsonl").read_text())
+            self.assertEqual(record["audio_sha256"],
+                             [hashlib.sha256(raw).hexdigest()])
+            self.assertEqual(record["audio_mime"], ["audio/wav"])
+            self.assertEqual(record["server_reported_token_usage"], {"prompt_tokens": 4})
+            self.assertNotIn(raw.decode("ascii"),
+                             (Path(temp) / "inference-transcript.jsonl").read_text())
+            self.assertFalse((Path(temp) / "observations").exists())
+            self.assertEqual(recorder.turn, 1)
+
+    def test_audio_is_not_silently_replaced_with_text_for_incompatible_model(self):
+        class TextOnlyModel:
+            settings = SimpleNamespace(model_id="synthetic-text-only")
+            last_call_usage = None
+            def decide(self, context):
+                raise AssertionError("Original audio cannot fall back to text")
+
+        with tempfile.TemporaryDirectory() as temp:
+            recorder = RecordedModel(TextOnlyModel(), Path(temp))
+            with self.assertRaisesRegex(RuntimeError, "audio-capable"):
+                recorder.decide_with_audio(
+                    {"audio_evidence": {"wav_sha256": "a" * 64}},
+                    [("audio/wav", b"synthetic-audio")])
+            record = json.loads((Path(temp) / "inference-transcript.jsonl").read_text())
+            self.assertEqual(record["error_type"], "RuntimeError")
+            self.assertEqual(recorder.turn, 1)
+
+    def test_mixed_images_and_audio_cannot_pass_the_trial_recording_boundary(self):
+        class Model:
+            settings = SimpleNamespace(model_id="synthetic")
+            last_call_usage = None
+        with tempfile.TemporaryDirectory() as temp:
+            recorder = RecordedModel(Model(), Path(temp))
+            with self.assertRaisesRegex(ValueError, "Separate"):
+                recorder.infer({"task": "both"}, images=[("image/png", b"x")],
+                               audio=[("audio/wav", b"y")])
+            self.assertFalse((Path(temp) / "inference-transcript.jsonl").exists())
+
+
 
 
 if __name__ == "__main__":

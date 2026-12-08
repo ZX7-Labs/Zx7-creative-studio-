@@ -2,10 +2,12 @@ name: ZX7 G1 — Native Creative Revision and Collaboration Review
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'workstream/**']
     paths:
       - 'studio_next/native_creative_revision.py'
       - 'studio_next/test_native_creative_revision.py'
+      - 'studio_next/native_render_evidence.py'
+      - 'studio_next/test_native_render_evidence.py'
       - 'studio_next/studio_cli.py'
       - 'engines/velorn/mcp-e2e.py'
       - '.github/workflows/zx7-native-creative-revision.yml'
@@ -39,9 +41,9 @@ jobs:
         run: python -m pip install --no-cache-dir '.[editor]'
       - name: Check syntax and packaging
         run: |
-          python -m py_compile studio_next/native_creative_revision.py studio_next/studio_cli.py studio_next/test_native_creative_revision.py
+          python -m py_compile studio_next/native_creative_revision.py studio_next/native_render_evidence.py studio_next/studio_cli.py studio_next/test_native_creative_revision.py studio_next/test_native_render_evidence.py
           python -c 'from studio_next.native_creative_revision import review_native_collaboration'
       - name: Adversarial native-project identity, change, custody and human-AI conflict oracles
-        run: python -m unittest studio_next.test_native_creative_revision -v
+        run: python -m unittest studio_next.test_native_creative_revision studio_next.test_native_render_evidence -v
       - name: Existing owner CLI remains compatible with native session
         run: python -m unittest studio_next.test_studio_cli -v

@@ -1,6 +1,13 @@
 name: "ZX7 G1 — Physical Audiovisual Production Contract (Offline)"
 
 on:
+  # Existing physical source/audio verifier is reused for branch integration.
+  push:
+    branches: ["fix/g1-*"]
+    paths:
+      - "scripts/run_nvidia_native_trial.py"
+      - "scripts/test_run_nvidia_native_trial.py"
+      - ".github/workflows/zx7-g1-av-physical-contract.yml"
   pull_request:
     paths:
       - "scripts/run_nvidia_native_trial.py"

@@ -226,4 +226,78 @@ class OriginalFilmObservationIntegration(unittest.TestCase):
         (self.root/"review.zxreview").write_bytes(b"fake creative evidence")
         self.assertFalse(validate_witness("body.review",result))
 
+
+    def test_model_independent_perception_window_links_verified_picture_sound_and_clock(self):
+        """B architecture: timed source-grounded audiovisual observations are
+        readable by even a text-only Brain without a second media decoder.
+
+        A numeric-sound window is not a semantic-listening certificate; a
+        sampled PNG is not full motion/continuity understanding.
+        """
+        out=self.root/"perception-source.zxreview"
+        produce_review_bundle(self.plan_file,self.root,self.root/"vault",out)
+        before_source=sha256_file(self.original)
+        before_bundle=sha256_file(out)
+        catalog=body_catalog(self.root)
+        status={x["id"]:x for x in catalog.discover()}
+        self.assertEqual(status["body.perception_window"]["status"],"installed")
+        self.assertEqual(status["body.perception_window"]["access"],"read")
+        self.assertEqual(status["body.perception_window"]["schema"]["required"],
+                         ["bundle","bundle_sha256","start_seconds","end_seconds"])
+        selected=catalog.invoke("body.perception_window",{
+            "bundle":out.name,"bundle_sha256":before_bundle,
+            "start_seconds":0.65,"end_seconds":1.2},allowed_access={"read"})
+        self.assertEqual(selected["source_sha256"],before_source)
+        self.assertEqual(selected["review_sha256"],before_bundle)
+        self.assertEqual(selected["requested_seconds"],[0.65,1.2])
+        picture=[e for e in selected["observations"] if e["kind"]=="sampled_picture"]
+        audio=[e for e in selected["observations"] if e["kind"]=="metered_audio_window"]
+        self.assertEqual([e["at_seconds"] for e in picture],[0.7])
+        self.assertEqual([e["original_window_seconds"] for e in audio],
+                         [[0.0,0.8],[1.0,1.8]])
+        self.assertEqual([e["intersects_request_seconds"] for e in audio],
+                         [[0.65,0.8],[1.0,1.2]])
+        self.assertTrue(all(e["level_describes_full_original_window_not_intersection"]
+                            for e in audio))
+        self.assertTrue(all(e["source_sha256"]==before_source
+                            and e["review_sha256"]==before_bundle
+                            for e in selected["observations"]))
+        self.assertEqual(selected["picture_sample_count"],1)
+        self.assertEqual(selected["audio_meter_count"],2)
+        self.assertTrue(selected["not_continuous_picture_or_semantic_hearing"])
+        self.assertFalse(selected["creative_emotional_effect_verified"])
+        self.assertEqual(sha256_file(self.original),before_source)
+        self.assertEqual(sha256_file(out),before_bundle)
+
+    def test_perception_window_rejects_clock_spoof_stale_receipt_and_missing_coverage(self):
+        """Query absent evidence as ABSENT; never hallucinate an observation."""
+        out=self.root/"perception-guard.zxreview"
+        produce_review_bundle(self.plan_file,self.root,self.root/"vault",out)
+        digest=sha256_file(out)
+        catalog=body_catalog(self.root)
+        args={"bundle":out.name,"bundle_sha256":digest,
+              "start_seconds":0.65,"end_seconds":1.2}
+        for start,end in ((True,1.2),(0.0,float("nan")),(1.3,1.2),
+                          (-0.01,1.0),(0.0,999.0)):
+            with self.subTest(start=start,end=end):
+                # Typed BODY ABI rejects bool before the numeric clock reader.
+                # Both are correct fail-closed denials, with no media dispatch.
+                with self.assertRaises((ValueError,TypeError)):
+                    catalog.invoke("body.perception_window",{
+                        **args,"start_seconds":start,"end_seconds":end},
+                        allowed_access={"read"})
+        quiet=catalog.invoke("body.perception_window",{
+            **args,"start_seconds":1.85,"end_seconds":1.95},
+            allowed_access={"read"})
+        self.assertEqual(quiet["observations"],[])
+        self.assertEqual(quiet["picture_sample_count"],0)
+        self.assertEqual(quiet["audio_meter_count"],0)
+        self.assertTrue(quiet["no_evidence_observed_in_requested_interval"])
+        with self.assertRaises(ValueError):
+            catalog.invoke("body.perception_window",{
+                **args,"bundle_sha256":"0"*64},allowed_access={"read"})
+        out.write_bytes(b"corrupt")
+        with self.assertRaises(ValueError):
+            catalog.invoke("body.perception_window",args,allowed_access={"read"})
+
 if __name__=="__main__":unittest.main()

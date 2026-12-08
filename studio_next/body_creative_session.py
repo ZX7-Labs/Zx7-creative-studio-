@@ -6,6 +6,7 @@ Tests may inject a scripted client; those runs are explicitly not live-model
 creative acceptance. Audio semantics and professional quality remain unproven.
 """
 from concurrent.futures import ThreadPoolExecutor
+import copy
 import hashlib
 import json
 import threading
@@ -14,8 +15,9 @@ import uuid
 
 from .body_integration import body_catalog
 from .body_signal import BodyAuthority, LiveBodySignal
+from .body_sensory_ingress import sense_workspace_for_brain
 from .body_verified_delivery import verified_artifact_snapshot
-from .media_vault import MediaVault
+from .media_vault import MediaVault, MediaRightsWithdrawn
 
 SESSION_SYSTEM = """You are the single creative intelligence operating an actual studio BODY.
 The owner gives a creative brief, not a technical plan. Decide the story, medium,
@@ -59,9 +61,25 @@ def _wire(value):
 
 
 class CreativeSessions:
-    def __init__(self, coordinator, model, *, max_turns=64, seconds=3600):
+    def __init__(self, coordinator, model, *, max_turns=64, seconds=3600,
+                 semantic_perceptor=None):
         if type(max_turns) is not int or not 1<=max_turns<=128 or not 1<=seconds<=7200:
             raise ValueError("Creative session requires explicit finite host budgets")
+        if semantic_perceptor is not None:
+            from .body_semantic_ingress import LocalSemanticPerceptor
+            if type(semantic_perceptor) is not LocalSemanticPerceptor:
+                raise ValueError("BODY semantic perception must use the exact owner-configured local backend")
+            from .providers import LocalCreativeModel, LocalModelSettings
+            from .local_native_structured_model import LocalNativeStructuredCreativeModel
+            # A script or hosted adapter can self-label "local". Private
+            # semantic source descriptions may reach only audited loopback
+            # transport classes; any compatible text model weights remain
+            # usable behind their unchanged, standard text-only interface.
+            if (type(model) not in (LocalCreativeModel, LocalNativeStructuredCreativeModel)
+                    or type(getattr(model, "settings", None)) is not LocalModelSettings
+                    or model.uses_local_visual_transport is not True):
+                raise ValueError("Private BODY semantic evidence needs reviewed local Brain transport")
+        self.semantic_perceptor=semantic_perceptor
         self.coordinator=coordinator
         self.model=model
         self.max_turns=max_turns
@@ -78,7 +96,28 @@ class CreativeSessions:
         settings=getattr(self.model,"settings",None)
         provider=getattr(settings,"provider_id","local")
         endpoint=getattr(settings,"base_url",None)
+        # Persist a digest, not raw configuration (or credentials). Match the
+        # generation/transport limits and explicit egress policy on resume;
+        # a model name alone does not identify a comparable experiment.
+        config={name:getattr(settings,name,None) for name in (
+            "sampling","timeout_seconds","max_response_bytes","max_tokens")}
+        config.update({name:getattr(self.model,name,None) for name in (
+            "allow_image_upload","allow_original_audio_upload")})
+        if self.semantic_perceptor is not None:
+            # A resumed creative session must not silently substitute a new
+            # sensory engine for the one whose interpretations shaped prior
+            # artistic decisions. No extra hash fields when it is disabled:
+            # historical Brain-only session identities remain compatible.
+            perception = self.semantic_perceptor.settings
+            config["body_semantic_sensory_transport"] = {
+                "base_url": perception.base_url,
+                "model_id": perception.model_id,
+                "timeout_seconds": perception.timeout_seconds,
+                "max_response_bytes": perception.max_response_bytes,
+                "sampling": perception.sampling,
+            }
         return {"model_id":getattr(settings,"model_id",None),
+                "model_config_sha256":hashlib.sha256(_wire(config).encode()).hexdigest(),
                 "provider_id":provider,
                 "local_endpoint":endpoint if provider=="local" else None,
                 "remote_endpoint":endpoint if provider=="nvidia" else None,
@@ -86,6 +125,12 @@ class CreativeSessions:
                 "system_prompt_sha256":hashlib.sha256(
                     getattr(self.model,"system_prompt",SESSION_SYSTEM).encode()).hexdigest(),
                 "neural_weights_or_independent_creativity_verified":False}
+
+    def _require_model_identity(self,state):
+        if "model_config_sha256" not in state["model_identity"]:
+            raise RuntimeError("Legacy session has no original model configuration receipt; preserve it and start a new session")
+        if state["model_identity"]!=self._model_identity():
+            raise RuntimeError("Session requires the original configured model, protocol and media permissions")
 
     def create(self,workspace,brief,facts):
         self.coordinator._workspace(workspace)
@@ -96,7 +141,7 @@ class CreativeSessions:
         identity=uuid.uuid4().hex
         state={"id":identity,"workspace_id":workspace,"brief":brief,"facts":facts,
                "model_identity":self._model_identity(),
-               "status":"queued","events":[],"pending":None,"jobs":[],
+               "status":"queued","events":[],"pending":None,"pending_model_call":None,"jobs":[],
                "pictures":[],"elapsed_seconds":0,"turn_limit":self.max_turns,
                "expires_at":time.time()+self.seconds,
                "time_limit_seconds":self.seconds,"artistic_quality_approved":False,
@@ -156,7 +201,12 @@ class CreativeSessions:
             rows=db.execute("SELECT digest,attestation_id FROM attestations ORDER BY created_at LIMIT 201").fetchall()
         assets=[]
         for digest,attestation in rows[:200]:
-            record=vault.inspect(digest,attestation_id=attestation)
+            try:
+                record=vault.inspect(digest,attestation_id=attestation)
+            except MediaRightsWithdrawn:
+                # Revoked grants disappear from current available assets.
+                # They remain historically recorded by immutable custody.
+                continue
             assets.append({"source":"zx7:sha256:"+digest,"asset_id":digest,
                 "attestation_id":attestation,"mime":record["mime"],"bytes":record["size_bytes"],
                 "rights_attestations":record["rights_attestations"]})
@@ -188,6 +238,45 @@ class CreativeSessions:
             with verified_artifact_snapshot(media) as stream:
                 images.append((media["mime"],stream.read(3000001)))
         return images
+
+    def _text_picture_feedback(self, state, context, images):
+        """Map already verified job-picture bytes to BODY words, not Brain media.
+
+        _pictures() is the sole existing durable-workspace artifact admission;
+        its bytes and SHA are rechecked here at the final local sensor boundary.
+        The creative model does not need decide_with_images() and source text
+        has no authority to approve its own creative edits.
+        """
+        if self.semantic_perceptor is None:
+            return False
+        selected = state["pictures"]
+        if not isinstance(selected, list) or len(selected) != len(images):
+            raise ValueError("BODY text-picture review requires matching current job receipts")
+        from .body_semantic_ingress import LocalPerceptionUnavailable
+        feedback = []
+        for meta, item in zip(selected, images):
+            if (not isinstance(meta, dict) or
+                    any(not isinstance(meta.get(key), str) or not meta[key]
+                        for key in ("job_id", "path", "sha256")) or
+                    type(item) is not tuple or len(item) != 2 or
+                    item[0] not in ("image/png", "image/jpeg") or
+                    type(item[1]) is not bytes or
+                    hashlib.sha256(item[1]).hexdigest() != meta["sha256"]):
+                raise ValueError("BODY picture bytes do not match verified job identity")
+            try:
+                observed = self.semantic_perceptor.observe_verified_bytes(
+                    item[1], mime=item[0], source_sha256=meta["sha256"])
+            except LocalPerceptionUnavailable:
+                observed = {
+                    "source_sha256": meta["sha256"],
+                    "status": "local_semantic_model_unavailable_not_negative_observation",
+                    "model_output_not_independently_verified": True}
+            observed["job_id"] = meta["job_id"]
+            observed["path"] = meta["path"]
+            observed["native_media_origin"] = "verified_durable_job_artifact"
+            feedback.append(observed)
+        context["body_verified_picture_semantic_feedback"] = feedback
+        return True
 
     def _dispatch(self,state,signal,decision):
         if (not isinstance(decision,dict) or set(decision)!={"action","arguments","reason"} or
@@ -267,7 +356,9 @@ class CreativeSessions:
             # Validate *all* retained real pictures before committing selection.
             self._pictures({**state,"pictures":pictures})
             state["pictures"]=pictures
-            return {**args,"sha256":media["sha256"],"pixels_in_next_model_request":True,
+            return {**args,"sha256":media["sha256"],
+                    "pixels_in_next_model_request":self.semantic_perceptor is None,
+                    "body_sensory_picture_to_text_next_turn":self.semantic_perceptor is not None,
                     "selected_picture_count":len(pictures),
                     "evicted_previous_selections":[
                         {"job_id":p["job_id"],"path":p["path"]} for p in evicted],
@@ -288,8 +379,7 @@ class CreativeSessions:
     def _run(self,identity):
         state=self.inspect(identity); started=time.monotonic(); previous=state["elapsed_seconds"]
         try:
-            if state["model_identity"]!=self._model_identity():
-                raise RuntimeError("Resume requires the original configured model and protocol")
+            self._require_model_identity(state)
             state["status"]="running"; self._save(state)
             signal=LiveBodySignal(self.coordinator,authority=BodyAuthority(
                 workspace_ids=frozenset({state["workspace_id"]}),
@@ -304,23 +394,63 @@ class CreativeSessions:
                     context={"owner_brief":state["brief"],"owner_facts":state["facts"],
                              "workspace_id":state["workspace_id"],"submitted_jobs":state["jobs"],
                              "recent_events":state["events"][-8:],"picture_evidence":state["pictures"],
-                             "remaining_turns":state["turn_limit"]-len(state["events"])}
+                             "remaining_turns":state["turn_limit"]-len(state["events"]),
+                             "sensory_world":sense_workspace_for_brain(
+                                 self.coordinator,state["workspace_id"],
+                                 provider_id=state["model_identity"]["provider_id"],
+                                 semantic_perceptor=self.semantic_perceptor)}
+
+                    # Model adapters consume a snapshot, never mutable owner facts,
+                    # job identities or historical receipts owned by this session.
+                    context=copy.deepcopy(context)
                     images=self._pictures(state)
-                    if images:decision=self.model.decide_with_images(context,images)
-                    else:decision=self.model.decide(context)
+                    self._require_model_identity(state)
+                    semantic_started=time.monotonic_ns()
+                    text_picture_feedback=(bool(images) and self._text_picture_feedback(
+                        state,context,images))
+                    measured_semantic_ms=(round((time.monotonic_ns()-semantic_started)/1_000_000,3)
+                                          if text_picture_feedback else None)
+                    model_started=time.monotonic_ns()
+                    returned=False
+                    try:
+                        if images and not text_picture_feedback:
+                            decision=self.model.decide_with_images(context,images)
+                        else:
+                            decision=self.model.decide(context)
+                        returned=True
+                    finally:
+                        elapsed=round((time.monotonic_ns()-model_started)/1_000_000,3)
+                        usage=getattr(self.model,"last_call_usage",None) if returned else None
+                        reported=({key:usage[key] for key in
+                                   ("prompt_tokens","completion_tokens","total_tokens")
+                                   if type(usage.get(key)) is int and 0<=usage[key]<=1_000_000_000}
+                                  if isinstance(usage,dict) else None)
+                        state["pending_model_call"]={
+                            "measured_model_wall_ms":elapsed,
+                            "measured_body_picture_semantic_wall_ms":measured_semantic_ms,
+                            "provider_reported_token_usage":reported or None,
+                            "token_usage_independently_verified":False,
+                            "model_response_returned":returned}
                     if len(_wire(decision))>262144:
                         raise ValueError("Model action exceeds the session response budget")
-                    state["pending"]=decision
-                    self._save(state) # Commit intent before any BODY mutation.
+                    state["pending"]=copy.deepcopy(decision)
+                    self._save(state) # Commit intent and its measured call together.
                 if self._stopped(identity):
                     state["status"]="stopped";return
                 if time.time()>=state["expires_at"]:break
+                self._require_model_identity(state)
                 decision=state["pending"]
+                dispatch_started=time.monotonic_ns()
                 try:result=self._dispatch(state,signal,decision)
                 except (ValueError,TypeError,RuntimeError,OSError,KeyError) as exc:
                     result={"error":type(exc).__name__+": "+str(exc)[:1600]}
-                state["events"].append({"decision":decision,"result":result})
+                state["events"].append({"decision":decision,"result":result,
+                    # A legacy pending decision has no known measurement. On
+                    # resume retain the saved call receipt, never re-infer it.
+                    "model_call":state.get("pending_model_call"),
+                    "measured_dispatch_wall_ms":round((time.monotonic_ns()-dispatch_started)/1_000_000,3)})
                 state["pending"]=None
+                state["pending_model_call"]=None
                 state["elapsed_seconds"]=previous+time.monotonic()-started
                 self._save(state)
                 if state["status"]!="running":return

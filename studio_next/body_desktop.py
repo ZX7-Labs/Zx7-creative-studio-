@@ -79,6 +79,7 @@ class IndependentStudioDesktop:
         self.pending=0
         self.current_job=None
         self._jobs=[]
+        self._job_refresh_id=0
         self._artifacts=[]
         self._artifact_job=None
         self._closed=False
@@ -214,36 +215,64 @@ class IndependentStudioDesktop:
             self.status_text.set("Choose an original Film IR and workspace.")
             return
         def saved(receipt):
-            self.refresh_jobs()
-            self.current_job=receipt["job_id"]
-            self._display(self.job_detail,receipt)
+            self.refresh_jobs(submitted=receipt)
         self._run("Submitting immutable original Film IR…",
-                  lambda:self.client.submit(source,workspace),saved)
+                  lambda: self.client.submit(source, workspace), saved)
 
-    def refresh_jobs(self):
+    def refresh_jobs(self, *, submitted=None):
+        self._job_refresh_id += 1
+        refresh_id = self._job_refresh_id
+        prior_selection = self.current_job
+
         def done(raw):
-            self._jobs=raw["jobs"]
-            self.job_list.delete(0,"end")
-            for job in self._jobs:self.job_list.insert("end",compact_job_status(job))
-        self._run("Reading saved original jobs…",self.client.jobs,done)
+            if refresh_id != self._job_refresh_id:
+                return
+            selected = self.current_job
+            if submitted is not None and selected == prior_selection:
+                selected = submitted["job_id"]
+            self._jobs = raw["jobs"]
+            self.job_list.delete(0, "end")
+            selected_index = None
+            for index, job in enumerate(self._jobs):
+                self.job_list.insert("end", compact_job_status(job))
+                if job["job_id"] == selected:
+                    selected_index = index
+            if selected_index is None:
+                self._set_current_job(None)
+            else:
+                self.job_list.selection_set(selected_index)
+                self.job_list.see(selected_index)
+                self._set_current_job(selected)
+                if submitted is not None and submitted["job_id"] == selected:
+                    self._display(self.job_detail, submitted)
+
+        self._run("Reading saved original jobs…", self.client.jobs, done)
+
+    def _set_current_job(self, selected):
+        if self.current_job == selected:
+            return
+        self.current_job = selected
+        self._artifacts = []
+        self._artifact_job = None
+        self.artifact_list.delete(0, "end")
+        self.job_detail.delete("1.0", "end")
 
     def _selected_job(self):
-        choice=self.job_list.curselection()
-        if choice and choice[0]<len(self._jobs):
-            selected=self._jobs[choice[0]]["job_id"]
-            if selected!=self.current_job:
-                self._artifacts=[]
-                self._artifact_job=None
-                self.artifact_list.delete(0,"end")
-            self.current_job=selected
+        choice = self.job_list.curselection()
+        selected = self._jobs[choice[0]]["job_id"] if choice and choice[0] < len(self._jobs) else None
+        self._set_current_job(selected)
+
+    def _show_job_result(self, job, result):
+        if self.current_job == job:
+            self._display(self.job_detail, result)
 
     def inspect_job(self):
         self._selected_job()
         if self.current_job:
-            job=self.current_job
+            job = self.current_job
             self._run("Reading factual persisted job status…",
-                      lambda:self.client.status(job),
-                      lambda result:self._display(self.job_detail,result))
+                      lambda: self.client.status(job),
+                      lambda result: self._show_job_result(job, result))
 
     def retry(self):
         from tkinter import messagebox
@@ -256,7 +285,7 @@ class IndependentStudioDesktop:
         job=self.current_job
         self._run("Resuming previously saved original film…",
             lambda:self.client.retry(job),
-            lambda result:(self._display(self.job_detail,result),self.refresh_jobs()))
+            lambda result: (self._show_job_result(job, result), self.refresh_jobs()))
 
     def control(self,action):
         self._selected_job()
@@ -265,7 +294,7 @@ class IndependentStudioDesktop:
         job=self.current_job
         self._run(action.capitalize()+" original production at a safe tool boundary…",
             lambda:getattr(self.client,action)(job),
-            lambda result:(self._display(self.job_detail,result),self.refresh_jobs()))
+            lambda result: (self._show_job_result(job, result), self.refresh_jobs()))
 
     def load_artifacts(self):
         self._selected_job()
@@ -293,7 +322,7 @@ class IndependentStudioDesktop:
         if destination:
             self._run("Downloading SHA-verified original media…",
                 lambda:self.client.download(job,relative,destination),
-                lambda x:self._display(self.job_detail,x))
+                lambda result: self._show_job_result(job, result))
 
     def refresh_tools(self):
         def done(raw):

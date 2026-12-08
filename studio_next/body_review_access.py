@@ -59,6 +59,87 @@ def read_verified_review(archive,expected_sha256,workspace):
         "no_actor_continuity_or_narrative_understanding_claimed":True,
         "human_artistic_quality_approved":False}
 
+
+def read_verified_perception_window(archive, expected_sha256, workspace,
+                                    start_seconds, end_seconds):
+    """One model-independent time query over *existing* physical A/V evidence.
+
+    This is a queryable sensory-evidence bridge, not a scene recognizer.
+    No model, silent transcript, feeling, continuity, or native edit is
+    manufactured. A dBFS meter value belongs to its entire ORIGINAL measured
+    window, never to an arbitrary intersection selected by the Brain.
+    """
+    import math
+
+    if (type(start_seconds) not in (int, float) or
+            type(end_seconds) not in (int, float) or
+            not math.isfinite(start_seconds) or not math.isfinite(end_seconds)):
+        raise ValueError("Perception window needs finite numeric timestamps")
+    source_archive, manifest = _verified_review(archive, expected_sha256, workspace)
+    start, end = float(start_seconds), float(end_seconds)
+    duration = manifest["source_original_duration_seconds"]
+    if not 0 <= start < end <= duration:
+        raise ValueError("Perception window escaped the original movie clock")
+
+    source_sha = manifest["source_sha256"]
+    observations = []
+    for frame_index, item in enumerate(manifest["frames"], 1):
+        time = item["time_seconds"]
+        if start <= time < end:
+            observations.append({
+                "kind": "sampled_picture",
+                "at_seconds": time,
+                "frame_index": frame_index,
+                "original_decoded_png_sha256": item["sha256"],
+                "mean_rgb_8bit": list(item["mean_rgb_8bit"]),
+                "mean_luma_8bit": item["mean_luma_8bit"],
+                # The difference may be to a sampled frame OUTSIDE this
+                # request; it is not per-frame motion or story continuity.
+                "previous_sample_at_seconds": (
+                    manifest["frames"][frame_index - 2]["time_seconds"]
+                    if frame_index > 1 else None),
+                "sample_to_previous_luma_difference": item[
+                    "sample_pair_mean_absolute_luma_difference"],
+                "source_sha256": source_sha,
+                "review_sha256": expected_sha256,
+                "pixel_sample_not_complete_motion": True,
+            })
+    for window in manifest["audio_window_evidence"]:
+        audio_start, audio_end = window["start_seconds"], window["end_seconds"]
+        overlap_start, overlap_end = max(start, audio_start), min(end, audio_end)
+        if overlap_start < overlap_end:
+            observations.append({
+                "kind": "metered_audio_window",
+                "original_window_seconds": [audio_start, audio_end],
+                "intersects_request_seconds": [overlap_start, overlap_end],
+                "mean_dbfs": window["mean_dbfs"],
+                "peak_dbfs": window["peak_dbfs"],
+                "source_sha256": source_sha,
+                "review_sha256": expected_sha256,
+                "level_describes_full_original_window_not_intersection": True,
+                "no_transcript_voice_identity_music_or_emotion_inferred": True,
+            })
+    observations.sort(key=lambda event: (
+        event["at_seconds"] if event["kind"] == "sampled_picture"
+        else event["intersects_request_seconds"][0],
+        0 if event["kind"] == "metered_audio_window" else 1))
+    return {
+        "schema": "zx7.source_bound_perception_window.v1",
+        "requested_seconds": [start, end],
+        "source_original_duration_seconds": duration,
+        "source_sha256": source_sha,
+        "review_sha256": expected_sha256,
+        "picture_sample_count": sum(event["kind"] == "sampled_picture"
+                                    for event in observations),
+        "audio_meter_count": sum(event["kind"] == "metered_audio_window"
+                                 for event in observations),
+        "observations": observations,
+        "no_evidence_observed_in_requested_interval": not observations,
+        "not_continuous_picture_or_semantic_hearing": True,
+        "creative_emotional_effect_verified": False,
+        "observations_are_from_verified_existing_archive_not_live_source_redecode": True,
+    }
+
 def extract_verified_review_frame(archive,expected_sha256,workspace,
                                   frame_index,output):
     """Publish a selected original picture, never a guessed/AI-made mockup."""

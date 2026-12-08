@@ -2,6 +2,23 @@ name: "ZX7 NVIDIA — Genuine Native Editor Creative Revision Trial"
 # The former visual one-shot request was already used and FAILED.
 # Do not attach paid provider access to ordinary pushes or PRs.
 on:
+  # Cheap isolated source checks on focused G1 branches; no provider secret.
+  push:
+    branches: ["fix/g1-*"]
+    paths:
+      - ".github/workflows/zx7-nvidia-native-editor-trial.yml"
+      - "scripts/nvidia_av_trial_request.py"
+      - "scripts/test_nvidia_av_trial_request.py"
+      - "scripts/run_nvidia_native_trial.py"
+      - "scripts/offline_nvidia_full_matrix.py"
+      - "scripts/test_offline_nvidia_full_matrix.py"
+      - "studio_next/native_*.py"
+      - "studio_next/test_native_*.py"
+      - "studio_next/body_editor_*.py"
+      - "studio_next/editor_runtime/**"
+      - "engines/velorn/**"
+      - "scripts/audit_native_av_trial.py"
+      - "scripts/test_audit_native_av_trial.py"
   workflow_dispatch:
     inputs:
       trial_mode:
@@ -13,10 +30,24 @@ on:
         description: "Exact new reviewed ID in research/nvidia-native-audiovisual-request.json"
         required: true
         type: string
+      trial_profile:
+        description: "Full 48-turn revision or bounded 20-turn first-export qualification"
+        required: true
+        type: choice
+        options: [revision, first_export, resume_first_export, resume_revision]
+        default: revision
+      resume_artifact_id:
+        description: "For resume_first_export or resume_revision; synthetic Actions artifact ID"
+        required: false
+        type: string
+      resume_bundle_sha256:
+        description: "For either resume mode; reviewed exact ZIP SHA-256"
+        required: false
+        type: string
   # Pull requests only validate the reviewed request. They never execute a
   # cloud neural trial, upload frames or access the NVIDIA credential.
   pull_request:
-    branches: [main]
+    branches: [main, workstream/g1-existing-owner-project-av-snapshot-20261115]
     paths:
       - "research/nvidia-native-trial-request.json"
       - "research/nvidia-native-audiovisual-request.json"
@@ -24,23 +55,33 @@ on:
       - "scripts/nvidia_av_trial_request.py"
       - "scripts/test_nvidia_av_trial_request.py"
       - "scripts/run_nvidia_native_trial.py"
+      - "scripts/offline_nvidia_full_matrix.py"
+      - "scripts/test_offline_nvidia_full_matrix.py"
       - "scripts/nvidia_native_trial_request.py"
       - "scripts/test_run_nvidia_native_trial.py"
       - "studio_next/nvidia_model.py"
       - "studio_next/nvidia_native_tool_model.py"
       - "studio_next/test_nvidia_model.py"
+      - "studio_next/native_*.py"
+      - "studio_next/test_native_*.py"
+      - "studio_next/body_editor_*.py"
+      - "studio_next/editor_runtime/**"
+      - "engines/velorn/**"
+      - "scripts/audit_native_av_trial.py"
+      - "scripts/test_audit_native_av_trial.py"
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   # Offline PR admission never waits on or preempts the one real cloud slot.
-  group: ${{ github.event_name == 'pull_request' && format('zx7-nvidia-offline-{0}', github.ref) || 'zx7-nvidia-native-creative-acceptance' }}
+  group: ${{ github.event_name != 'workflow_dispatch' && format('zx7-nvidia-offline-{0}', github.ref) || 'zx7-nvidia-native-creative-acceptance' }}
   cancel-in-progress: false
 
 jobs:
   request-admission-contract:
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -52,9 +93,57 @@ jobs:
         run: python -m scripts.nvidia_native_trial_request research/nvidia-native-trial-request.json
       - name: Verify new A/V mode is DENIED until new source approval and exact dispatch ID
         run: python -m unittest -v scripts.test_nvidia_av_trial_request
+      - name: Reject non-integrated editor source and require exact trial route offline
+        run: |
+          python -m unittest -v \
+            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_integrated_trial_uses_exact_cumulative_native_source_not_bare_upstream \
+            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_bounded_history_exposes_revoked_audiovisual_pair_without_reaccepting_it \
+            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_hosted_model_run_requires_broad_offline_native_av_gates_before_secret \
+            scripts.test_run_nvidia_native_trial.RealNvidiaTrialBootstrapTests.test_full_native_av_preflight_is_executed_offline_on_pr_before_any_cloud_trial \
+            scripts.test_offline_nvidia_full_matrix
+
+  offline-native-av-preflight:
+    # An actionable PRE-approval gate: exact same deterministic suites as
+    # the guarded hosted dispatch, but always on PR/push with no provider key.
+    # These are real native-controller/physical-decoder unit regressions,
+    # not a mocked acceptance of professional art or a real neural run.
+    if: github.event_name != 'workflow_dispatch'
+    needs: [request-admission-contract]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - name: Checkout exact candidate source without retained credentials
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install real offline decoder and declared production source dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          python -m pip install --no-cache-dir '.[editor,production]'
+      - name: Reject hosted secrets and execute full model-independent native AV preflight
+        run: |
+          set -euo pipefail
+          test -z "${NVIDIA_API_KEY:-}"
+          test -z "${OPENAI_API_KEY:-}"
+          test -z "${ANTHROPIC_API_KEY:-}"
+          python -m unittest -v \
+            studio_next.test_native_creative_control \
+            studio_next.test_native_render_evidence \
+            studio_next.test_native_editor_diagnostics \
+            studio_next.test_native_revision_window \
+            studio_next.test_native_export_audio_preflight \
+            studio_next.test_native_audio_model_input \
+            studio_next.test_native_creative_audit \
+            scripts.test_audit_native_av_trial
 
   real-model-native-editor-and-export:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.trial_mode == 'audiovisual'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/workstream/g1-existing-owner-project-av-snapshot-20261115' && inputs.trial_mode == 'audiovisual'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -72,11 +161,107 @@ jobs:
       - name: Require a newly approved synthetic picture+sound experiment BEFORE building or exposing credentials
         env:
           APPROVAL_REQUEST_ID: ${{ inputs.approval_request_id }}
+          TRIAL_PROFILE: ${{ inputs.trial_profile }}
+          RESUME_ARTIFACT_ID: ${{ inputs.resume_artifact_id }}
+          RESUME_BUNDLE_SHA256: ${{ inputs.resume_bundle_sha256 }}
         run: |
           set -euo pipefail
           python -m scripts.nvidia_av_trial_request \
             research/nvidia-native-audiovisual-request.json \
-            --dispatch-request-id "$APPROVAL_REQUEST_ID"
+            --dispatch-request-id "$APPROVAL_REQUEST_ID" \
+            --trial-profile "$TRIAL_PROFILE" \
+            --resume-artifact-id "$RESUME_ARTIFACT_ID" \
+            --resume-bundle-sha256 "$RESUME_BUNDLE_SHA256"
+          # The archived Super VL source ledger and native asset links contain
+          # the original absolute workspace. Use the same isolated RUNNER_TEMP
+          # path for that exact source class, or fail closed before inference.
+          trial_workspace="$RUNNER_TEMP/zx7-nvidia-native-trial"
+          if [[ "$TRIAL_PROFILE" == resume_first_export || "$TRIAL_PROFILE" == resume_revision ]]; then
+            trial_workspace="$RUNNER_TEMP/zx7-omni-native-trial"
+          fi
+          echo "ZX7_TRIAL_WORKSPACE=$trial_workspace" >> "$GITHUB_ENV"
+      - name: Require entire exact-source offline G1 matrix before hosted inference and secrets
+        # This is a GitHub CI read, NOT a provider/model request. Even an
+        # approved new request cannot run when any one of the 30 independent
+        # offline, installed or original-source workflows is missing/pending.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          # Never dispatch from an obsolete snapshot when G1 has advanced.
+          current_tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/workstream/g1-existing-owner-project-av-snapshot-20261115" --jq '.object.sha')
+          test "$current_tip" = "$GITHUB_SHA"
+          # The live dispatch cannot certify itself; only exact-SHA
+          # pull_request offline workflows are admissible evidence.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?event=pull_request&head_sha=$GITHUB_SHA&per_page=100" > "$RUNNER_TEMP/zx7-full-offline-g1-matrix.json"
+          # Before querying 30 individual job receipts, reject an incomplete
+          # exact-head workflow matrix without extra GitHub API requests.
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          from scripts.offline_nvidia_full_matrix import load_offline_matrix
+
+          root = Path(os.environ["RUNNER_TEMP"])
+          matrix_path = root / "zx7-full-offline-g1-matrix.json"
+          load_offline_matrix(matrix_path, head_sha=os.environ["GITHUB_SHA"])
+          runs = json.loads(matrix_path.read_text(encoding="utf-8"))["workflow_runs"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          receipts = []
+          for run in runs:
+              run_id = run["id"]
+              raw = subprocess.check_output([
+                  "gh", "api",
+                  f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+              ], text=True)
+              data = json.loads(raw)
+              receipts.append({
+                  "run_id": run_id,
+                  "total_count": data.get("total_count"),
+                  "jobs": [
+                      {key: job.get(key) for key in (
+                          "id", "run_id", "head_sha", "run_attempt", "name",
+                          "status", "conclusion")}
+                      for job in data.get("jobs", [])
+                  ],
+              })
+          (root / "zx7-offline-g1-jobs.json").write_text(
+              json.dumps({"jobs_by_run": receipts}, separators=(",", ":")),
+              encoding="utf-8")
+          PY
+          python -m scripts.offline_nvidia_full_matrix \
+            "$RUNNER_TEMP/zx7-full-offline-g1-matrix.json" \
+            --job-evidence-json "$RUNNER_TEMP/zx7-offline-g1-jobs.json" \
+            --head-sha "$GITHUB_SHA"
+      - name: Fetch only the exact reviewed synthetic resume artifact
+        if: inputs.trial_profile == 'resume_first_export' || inputs.trial_profile == 'resume_revision'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESUME_ARTIFACT_ID: ${{ inputs.resume_artifact_id }}
+          RESUME_BUNDLE_SHA256: ${{ inputs.resume_bundle_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$RESUME_ARTIFACT_ID" =~ ^[1-9][0-9]{0,19}$ ]] || exit 2
+          [[ "$RESUME_BUNDLE_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 2
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$RESUME_ARTIFACT_ID" > "$RUNNER_TEMP/zx7-resume-artifact-metadata.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          meta = json.loads((Path(os.environ['RUNNER_TEMP']) / 'zx7-resume-artifact-metadata.json').read_text())
+          if (meta.get('id') != int(os.environ['RESUME_ARTIFACT_ID']) or
+                  meta.get('expired') is not False or
+                  not isinstance(meta.get('name'), str) or
+                  not meta['name'].startswith('zx7-oneuse-super-vl-') or
+                  meta.get('digest') != 'sha256:' + os.environ['RESUME_BUNDLE_SHA256'] or
+                  type(meta.get('size_in_bytes')) is not int or
+                  not 0 < meta['size_in_bytes'] <= 32 * 1024 * 1024):
+              raise SystemExit('Refusing unreviewed or expired synthetic source artifact')
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$RESUME_ARTIFACT_ID/zip" > "$RUNNER_TEMP/zx7-synthetic-resume.zip"
+          printf '%s  %s\n' "$RESUME_BUNDLE_SHA256" "$RUNNER_TEMP/zx7-synthetic-resume.zip" | sha256sum -c --status
       - name: Install original-media codec, sandbox and real MCP dependencies
         run: |
           sudo apt-get update -qq
@@ -98,29 +283,66 @@ jobs:
             scripts.test_nvidia_smoke_request \
             scripts.test_nvidia_av_trial_request \
             scripts.test_run_nvidia_native_trial -v
+      - name: Preflight offline native model, picture, sound and revision contracts
+        # Real model calls cost many turns. Fail BEFORE credential exposure if
+        # source-locked native state, graphics, original audio or verification
+        # contracts break. No external API, NVIDIA key, automatic edits,
+        # private owner media or invented artistic acceptance in these tests.
+        run: |
+          python -m unittest \
+            studio_next.test_native_creative_control \
+            studio_next.test_native_render_evidence \
+            studio_next.test_native_editor_diagnostics \
+            studio_next.test_native_revision_window \
+            studio_next.test_native_export_audio_preflight \
+            studio_next.test_native_audio_model_input \
+            studio_next.test_native_creative_audit \
+            scripts.test_audit_native_av_trial -v
       - name: Revalidate the exact newly admitted A/V consent and fixed provider model
+        id: grant
         env:
           APPROVAL_REQUEST_ID: ${{ inputs.approval_request_id }}
+          TRIAL_PROFILE: ${{ inputs.trial_profile }}
+          RESUME_ARTIFACT_ID: ${{ inputs.resume_artifact_id }}
+          RESUME_BUNDLE_SHA256: ${{ inputs.resume_bundle_sha256 }}
         run: |
-          python -m scripts.nvidia_av_trial_request \
+          model=$(python -m scripts.nvidia_av_trial_request --print-model \
             research/nvidia-native-audiovisual-request.json \
-            --dispatch-request-id "$APPROVAL_REQUEST_ID"
-      - name: Build actual existing source editor with no provider credential available
-        working-directory: third_party/velorn
+            --dispatch-request-id "$APPROVAL_REQUEST_ID" \
+            --trial-profile "$TRIAL_PROFILE" \
+            --resume-artifact-id "$RESUME_ARTIFACT_ID" \
+            --resume-bundle-sha256 "$RESUME_BUNDLE_SHA256")
+          echo "model=$model" >> "$GITHUB_OUTPUT"
+      - name: Rebuild exact source-pinned cumulative ZX7 native editor before provider access
         run: |
-          bash ../../engines/velorn/install-ci-dependencies.sh
+          set -euo pipefail
+          editor="$RUNNER_TEMP/zx7-cumulative-native-editor"
+          bash engines/velorn/prepare-native-loss-aware-extract-candidate.sh \
+            "$GITHUB_WORKSPACE/third_party/velorn" "$editor" --install
+          expected=$(python -c 'import json;print(json.load(open("studio_next/editor_runtime/source-lock.json"))["loss_aware_extract_revision"])')
+          test "$(git -C "$editor" rev-parse HEAD)" = "$expected"
+          git -C "$editor" diff --exit-code HEAD --
+          echo "ZX7_INTEGRATED_NATIVE_EDITOR=$editor" >> "$GITHUB_ENV"
+      - name: Build actual cumulative source editor with no provider credential available
+        run: |
+          set -euo pipefail
+          cd "$ZX7_INTEGRATED_NATIVE_EDITOR"
+          bash "$GITHUB_WORKSPACE/engines/velorn/install-ci-dependencies.sh" supported-electron
           npm run build
           test -s dist/index.html
       - name: Preserve real Chromium sandbox
-        working-directory: third_party/velorn
         run: |
-          helper="$PWD/node_modules/electron/dist/chrome-sandbox"
+          set -euo pipefail
+          helper="$ZX7_INTEGRATED_NATIVE_EDITOR/node_modules/electron/dist/chrome-sandbox"
           test -f "$helper"
           sudo chown root:root "$helper"
           sudo chmod 4755 "$helper"
           test "$(stat -c '%u:%a' "$helper")" = "0:4755"
       - name: Real NVIDIA creative decisions -> native A/V edit -> timed review -> revised output
         env:
+          APPROVED_MODEL: ${{ steps.grant.outputs.model }}
+          TRIAL_PROFILE: ${{ inputs.trial_profile }}
+          RESUME_BUNDLE_SHA256: ${{ inputs.resume_bundle_sha256 }}
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         shell: bash
         run: |
@@ -129,15 +351,33 @@ jobs:
             echo "No NVIDIA_API_KEY Actions secret. Refusing cloud trial."
             exit 2
           fi
-          python -u -m scripts.run_nvidia_native_trial \
-            --workspace "$RUNNER_TEMP/zx7-nvidia-native-trial" \
+          audio_flags=()
+          if [[ "$APPROVED_MODEL" == nvidia/nemotron-3-nano-omni-30b-a3b-reasoning ]]; then
+            audio_flags+=(--allow-cloud-synthetic-wav)
+          fi
+          profile_flags=()
+          if [[ "$TRIAL_PROFILE" == first_export || "$TRIAL_PROFILE" == resume_first_export ]]; then
+            profile_flags+=(--qualification --indexed-catalog)
+          fi
+          if [[ "$TRIAL_PROFILE" == resume_first_export || "$TRIAL_PROFILE" == resume_revision ]]; then
+            profile_flags+=(--resume-bundle "$RUNNER_TEMP/zx7-synthetic-resume.zip")
+            profile_flags+=(--resume-bundle-sha256 "$RESUME_BUNDLE_SHA256")
+          fi
+          python -u -m scripts.run_nvidia_native_trial --model-id "$APPROVED_MODEL" "${audio_flags[@]}" "${profile_flags[@]}" \
+            --integrated-editor-source "$ZX7_INTEGRATED_NATIVE_EDITOR" \
+            --workspace "$ZX7_TRIAL_WORKSPACE" \
             --xvfb-binary /usr/bin/Xvfb --display 127.0.0.1:95 \
             --audiovisual-trial --allow-cloud-audio-diagnostics
-      - name: Independently confirm pinned editor code was never modified
+      - name: Independently confirm original and cumulative editor code unchanged
         if: always()
         run: |
           test "$(git -C third_party/velorn rev-parse HEAD)" = "b3c02adbd5c0779feb8abf34978299e9502cc0e7"
           git -C third_party/velorn diff --exit-code HEAD --
+          if [[ -n "${ZX7_INTEGRATED_NATIVE_EDITOR:-}" ]]; then
+            expected=$(python -c 'import json;print(json.load(open("studio_next/editor_runtime/source-lock.json"))["loss_aware_extract_revision"])')
+            test "$(git -C "$ZX7_INTEGRATED_NATIVE_EDITOR" rev-parse HEAD)" = "$expected"
+            git -C "$ZX7_INTEGRATED_NATIVE_EDITOR" diff --exit-code HEAD --
+          fi
       - name: Preserve only allowed synthetic media, editable native projects and redacted journal
         if: always()
         uses: actions/upload-artifact@v4
@@ -149,20 +389,20 @@ jobs:
           # could contain browsing/session data in a real owner environment.
           # The only cloud-approved source is this trial's generated footage.
           path: |
-            ${{ runner.temp }}/zx7-nvidia-native-trial/host-grants.json
-            ${{ runner.temp }}/zx7-nvidia-native-trial/brief.txt
-            ${{ runner.temp }}/zx7-nvidia-native-trial/source-ledger.json
-            ${{ runner.temp }}/zx7-nvidia-native-trial/native-evaluation.json
-            ${{ runner.temp }}/zx7-nvidia-native-trial/native-journal.jsonl
-            ${{ runner.temp }}/zx7-nvidia-native-trial/native-client-stdout.txt
-            ${{ runner.temp }}/zx7-nvidia-native-trial/native-client-stderr.txt
-            ${{ runner.temp }}/zx7-nvidia-native-trial/staging/original-neutral-gradient.mp4
-            ${{ runner.temp }}/zx7-nvidia-native-trial/staging/original-synthetic-sound.wav
-            ${{ runner.temp }}/zx7-nvidia-native-trial/outputs/*.mp4
-            ${{ runner.temp }}/zx7-nvidia-native-trial/projects/**/*.comfystudio
-            ${{ runner.temp }}/zx7-nvidia-native-trial/projects/**/assets/video/*.mp4
-            ${{ runner.temp }}/zx7-nvidia-native-trial/projects/**/assets/audio/*.wav
-            ${{ runner.temp }}/zx7-nvidia-native-trial/projects/**/project.thumbnail.webp
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/host-grants.json
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/brief.txt
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/source-ledger.json
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/native-evaluation.json
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/native-journal.jsonl
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/native-client-stdout.txt
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/native-client-stderr.txt
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/staging/original-neutral-gradient.mp4
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/staging/original-synthetic-sound.wav
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/outputs/*.mp4
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/projects/**/*.comfystudio
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/projects/**/assets/video/*.mp4
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/projects/**/assets/audio/*.wav
+            ${{ env.ZX7_TRIAL_WORKSPACE }}/projects/**/project.thumbnail.webp
           include-hidden-files: false
           if-no-files-found: warn
           retention-days: 7

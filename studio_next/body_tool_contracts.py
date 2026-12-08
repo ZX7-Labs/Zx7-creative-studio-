@@ -7,7 +7,7 @@ sound, timing and editorial structures in its own project.
 from __future__ import annotations
 
 _ARG_TYPES={
-    "source":"string","source_svg":"string","source_film":"string",
+    "source":"string","source_svg":"string","bins":"integer","source_film":"string",
     "asset_id":"string","attestation_id":"string",
     "scene_json":"string","original_film_ir":"string","voice_assets":"string",
     "assets_root":"string","edit":"string","plan":"string","operation":"string","video_job":"string","out":"string",
@@ -16,7 +16,8 @@ _ARG_TYPES={
     "bundle":"string","bundle_sha256":"string","frame_index":"integer",
     "before_bundle":"string","before_sha256":"string",
     "after_bundle":"string","after_sha256":"string",
-    "time_seconds":"number","expected":"object","source_witness":"object",
+    "time_seconds":"number","start_seconds":"number","end_seconds":"number",
+    "expected":"object","source_witness":"object",
     "gap_color":"string","before_edit":"string","after_edit":"string","focus":"string",
     "numerator":"integer","denominator":"integer","drop_frame":"boolean",
     "timecode":"string",
@@ -35,7 +36,9 @@ def real_operation_schema(tool_id,required):
         kind=_ARG_TYPES[name]
         meta={"type":kind}
         if kind=="integer":
-            meta["minimum"]=0 if name=="frame_index" else 1
+            meta["minimum"]=8 if name=="bins" else (0 if name=="frame_index" else 1)
+            if name=="bins":
+                meta["maximum"]=64
         if kind=="number":
             meta["minimum"]=0
         props[name]=meta
@@ -45,6 +48,7 @@ def real_operation_schema(tool_id,required):
         "body.blender3d":("assets_root",),
         "body.exr_passes":("assets_root",),
         "body.full_decode":("expected",),
+        "body.reference_graph":("bins",),
         "body.mlt_owned_render":("gap_color",),
         "body.mlt_owned_compare":("focus",),
     }.get(tool_id,())
@@ -55,6 +59,8 @@ def real_operation_schema(tool_id,required):
                      if name=="gap_color" else
                      {"type":"string","pattern":"^(?:summary|all|picture:[0-7]|sound:[0-3])$"}
                      if name=="focus" else {"type":_ARG_TYPES[name]})
+    if tool_id=="body.cgi_shot":
+        props["out"]["description"]="New .mp4 movie or .zip 32-bit linear EXR passes (OpenEXR required; no imported GLB)."
     return {"type":"object",
             "additionalProperties":False,
             "required":list(required),

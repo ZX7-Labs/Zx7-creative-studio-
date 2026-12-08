@@ -115,6 +115,31 @@ class NativeCrossHostRecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"missing source custody"):self.run_relink()
         self.assertFalse(database.exists());self.assertFalse(self.target.exists())
 
+    def test_final_mlt_link_rejects_same_size_original_cas_substitution(self):
+        """Physical media can change inside the last publication syscall."""
+        from studio_next import body_mlt_relink as links
+        reference=inspect_relocated_mlt(self.source,self.new,self.old)["references"][0]
+        media=reference["path"]
+        initial=media.read_bytes()
+        native_link=os.link
+        changed=False
+
+        def mutate_at_publication(private,public,*args,**kwargs):
+            nonlocal changed
+            result=native_link(private,public,*args,**kwargs)
+            if Path(public)==self.target:
+                media.write_bytes(bytes([initial[0]^1])+initial[1:])
+                self.assertEqual(media.stat().st_size,len(initial))
+                changed=True
+            return result
+
+        with patch.object(links.os,"link",side_effect=mutate_at_publication):
+            with self.assertRaisesRegex(RuntimeError,"source changed at publication"):
+                self.run_relink()
+        self.assertTrue(changed)
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.source.read_bytes(),self.original)
+
     def test_last_moment_edit_change_and_competing_publication_preserve_existing_work(self):
         from studio_next import body_mlt_relink as links
         recover=links.recover_original_mlt_plan

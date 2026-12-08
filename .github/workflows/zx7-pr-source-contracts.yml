@@ -1,5 +1,13 @@
 name: ZX7 Pull Request Source and Native Project Gate
 on:
+  # Integration candidate must prove the complete existing source/native gate
+  # without rebasing work into main or invoking any hosted model.
+  push:
+    branches: ["fix/g1-*"]
+    paths:
+      - "scripts/**"
+      - "studio_next/**"
+      - ".github/workflows/zx7-pr-source-contracts.yml"
   pull_request:
     paths:
       - "studio_next/**"
@@ -30,6 +38,8 @@ jobs:
         run: python -m pip install --no-cache-dir '.[production,editor]'
       - name: Compile shared capability/runtime source
         run: python -m compileall -q studio_next
+      - name: Reproduce bounded G1 silent-export recovery on trusted native receipts
+        run: python -m unittest studio_next.test_native_failed_read_recovery -v
       - name: Test cross-domain capability admission without media installs
         run: |
           python -m unittest \
@@ -43,6 +53,7 @@ jobs:
             studio_next.test_capability_fabric \
             studio_next.test_native_capability_audit \
             studio_next.test_body_capability_adapter \
+            studio_next.test_body_shared_revision \
             studio_next.test_durable_graph \
             studio_next.test_body_stage_lease \
             studio_next.test_body_project_revision \
@@ -59,12 +70,41 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install declared production-contract and audit parser dependencies
-        run: python -m pip install --no-cache-dir '.[production,editor]' 'PyYAML>=6,<7' 'setuptools>=77'
+      - name: Install declared production, optional visual engines and audit parser dependencies
+        run: python -m pip install --no-cache-dir '.[production,editor,vfx_tracking,visual_acceleration]' 'PyYAML>=6,<7' 'setuptools>=77'
       - name: Install actual native FFmpeg encoder for decoder-backed output check
         run: |
+          # This runner's regional Ubuntu mirror timed out while downloading
+          # FFmpeg recommended speech data, before any native contract ran.
+          # Use the same signed official archive and exact mandatory codec set
+          # as the already-passing Python 3.11 original-WAV sibling job.
+          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
+            sudo sed -i 's#http://us-east-2.ec2.archive.ubuntu.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' /etc/apt/apt-mirrors.txt
+          fi
           sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Verify source-bound text-only Brain picture and sound perception windows
+        run: |
+          python -c "import PIL, shutil; assert shutil.which('ffmpeg') and shutil.which('ffprobe')"
+          python -m unittest \
+            studio_next.test_body_observation.OriginalFilmObservationIntegration.test_model_independent_perception_window_links_verified_picture_sound_and_clock \
+            studio_next.test_body_observation.OriginalFilmObservationIntegration.test_perception_window_rejects_clock_spoof_stale_receipt_and_missing_coverage -v
+      - name: Verify natural first-turn frozen-Brain retina and cochlea without model media calls
+        run: python -m unittest studio_next.test_body_native_senses -v
+      - name: Prove generic text-only Brain receives BODY-owned local learned perception
+        run: python -m unittest studio_next.test_body_semantic_ingress -v
+      - name: Prove real planar VFX tracks and preserves encoded BT.709 picture and sound
+        run: |
+          python -c "import shutil; from studio_next.test_cgi_tracking import TRACKING_READY; assert TRACKING_READY and shutil.which('ffprobe'), 'Physical planar VFX dependencies unavailable'"
+          python -m unittest studio_next.test_cgi_tracking -v
+      - name: Prove restored OTIO original media cannot change before publication
+        run: |
+          python -c "import opentimelineio, shutil; assert shutil.which('ffmpeg') and shutil.which('ffprobe')"
+          python -m unittest studio_next.test_body_asset_links -v
+      - name: Prove existing opt-in SciPy backend is equivalent to native NumPy and real PNG
+        run: |
+          python -c "import scipy, numpy; print(scipy.__version__, numpy.__version__)"
+          python -m unittest studio_next.test_visual_scipy_reuse studio_next.test_body_visual_graph -v
       - name: Verify actual owner-custody recovery uses a live stage lease (Python 3.12)
         run: |
           python -m unittest studio_next.test_body_owned_edit.TrueOwnerAttestedGenericEditorTests.test_exact_owned_cas_render_recovery_reuses_physical_original_without_reencoding -v
@@ -77,11 +117,11 @@ jobs:
       - name: Verify offline synthetic audiovisual trial evidence
         run: python -m unittest scripts.test_audit_native_av_trial -v
       - name: Native editor transport, BODY grants and unchanged native schemas
-        run: python -m unittest studio_next.test_body_editor_client studio_next.test_body_editor_catalog studio_next.test_body_editor_policy studio_next.test_body_editor_mcp studio_next.test_body_editor_split_guard studio_next.test_body_editor_extract_guard studio_next.test_body_editor_export studio_next.test_body_editor_frame studio_next.test_body_editor_audio studio_next.test_body_editor_audio_timeline studio_next.test_native_render_evidence studio_next.test_native_creative_control studio_next.test_native_audio_model_input studio_next.test_native_creative_audit studio_next.test_delivery_audit -v
+        run: python -m unittest studio_next.test_body_editor_client studio_next.test_body_editor_catalog studio_next.test_body_editor_policy studio_next.test_body_editor_mcp studio_next.test_body_editor_split_guard studio_next.test_body_editor_extract_guard studio_next.test_body_editor_export studio_next.test_body_editor_frame studio_next.test_body_editor_audio studio_next.test_body_editor_audio_timeline studio_next.test_native_render_evidence studio_next.test_native_revision_window studio_next.test_native_creative_control studio_next.test_native_export_audio_preflight studio_next.test_native_audio_model_input studio_next.test_native_creative_audit studio_next.test_delivery_audit -v
       - name: Installed native runtime and owner workflow
         run: python -m unittest studio_next.test_installed_native_runtime studio_next.test_studio_cli studio_next.test_native_editor_diagnostics studio_next.test_native_editor_project -v
       - name: Verify bounded CI Electron recovery never bypasses an unrelated failure
-        run: python -m unittest scripts.test_electron_ci_rebuild -v
+        run: python -m unittest scripts.test_electron_ci_rebuild scripts.test_supported_electron_release -v
       - name: Local editor adapter path and tool policy
         run: node --test engines/velorn/*.test.mjs
       - name: Fast exact source-frame algebra and model-authored NLE ABI regression
@@ -134,6 +174,12 @@ jobs:
           python-version: "3.11"
       - name: Install original-audio source inspection and real decoders
         run: |
+          # The GitHub-hosted regional Ubuntu mirror exhausted CI timeout before
+          # any product tests ran. The official Ubuntu archive uses the same
+          # signed package Release metadata; preserve every physical test.
+          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
+            sudo sed -i 's#http://us-east-2.ec2.archive.ubuntu.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' /etc/apt/apt-mirrors.txt
+          fi
           sudo apt-get update -qq
           # The cancelled public run spent its bounded budget fetching optional
           # speech datasets (pocketsphinx-en-us) from Ubuntu mirrors. FFmpeg

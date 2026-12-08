@@ -1,0 +1,30 @@
+name: ZX7 G1 — Exact Source Visual-Revision Window Preflight (Offline)
+on:
+  push:
+    branches: ["fix/g1-native-visual-window-*"]
+    paths:
+      - "studio_next/native_revision_window.py"
+      - "studio_next/test_native_revision_window.py"
+      - "studio_next/native_creative_control.py"
+      - ".github/workflows/zx7-g1-visual-revision-window-contract.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-real-source-revision-window:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install existing BODY source contracts with no hosted inference
+        run: python -m pip install --no-cache-dir '.[editor,production]'
+      - name: Verify exact saved-native visual window and strict G1 source-audio regressions
+        run: |
+          set -euo pipefail
+          test -z "${NVIDIA_API_KEY:-}"
+          python -m unittest -v studio_next.test_native_revision_window studio_next.test_native_export_audio_preflight

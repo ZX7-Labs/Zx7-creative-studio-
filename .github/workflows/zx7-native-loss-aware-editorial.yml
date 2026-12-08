@@ -110,7 +110,7 @@ jobs:
           test -f "$helper"
           sudo chown root:root "$helper"
           sudo chmod 4755 "$helper"
-          test "$(xvfb-run -a node_modules/electron/dist/electron --version)" = "v45.2.3"
+          test "$(xvfb-run -a node_modules/electron/dist/electron --version)" = "v45.6.1"
       - name: Actual native razor, human/AI state, save/reopen and independently decoded A/V
         run: |
           python -u engines/velorn/mcp-e2e.py \

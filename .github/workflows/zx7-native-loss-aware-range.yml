@@ -5,6 +5,7 @@ on:
       - 'engines/velorn/zx7-loss-aware-extract*'
       - 'engines/velorn/native-loss-aware-extract.patch'
       - 'engines/velorn/prepare-native-loss-aware-extract-candidate.sh'
+      - 'engines/velorn/install-supported-electron.sh'
       - 'studio_next/editor_runtime/source-lock.json'
       - 'studio_next/native_editor_source_pin.py'
       - 'studio_next/editor_runtime/launcher.mjs'
@@ -20,7 +21,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: zx7-native-range-proof
+  # Preserve exact-head native proof across unrelated PRs. Only a newer
+  # run for the same PR (or workflow_dispatch branch) supersedes its own run.
+  group: zx7-native-range-proof-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   editorial-planner:
@@ -115,12 +118,30 @@ jobs:
           cd "$editor"
           bash "$GITHUB_WORKSPACE/engines/velorn/install-ci-dependencies.sh" supported-electron
           npm run build
-          test -s dist/index.html
+          test -s dist/index.html || { echo 'Atomic range build: missing or empty dist/index.html' >&2; exit 1; }
           helper="$PWD/node_modules/electron/dist/chrome-sandbox"
-          test -f "$helper"
+          test -f "$helper" || { echo 'Atomic range build: missing Electron sandbox helper' >&2; exit 1; }
+          echo 'Atomic range build: configure root-owned setuid sandbox helper'
           sudo chown root:root -- "$helper"
           sudo chmod 4755 -- "$helper"
-          test "$(xvfb-run -a node_modules/electron/dist/electron --version)" = "v45.2.3"
+          echo 'Atomic range build: verify exact Electron executable under Xvfb with isolated D-Bus session'
+          # A real 7 Dec 2026 run (#47849760579) returned exit 0 and the
+          # pinned Electron version, but Chromium's uninitialized D-Bus error
+          # was mixed into its captured stdout. Give Electron an actual
+          # session bus, per freedesktop dbus-run-session, instead of hiding
+          # stderr, accepting arbitrary extra output, or disabling sandbox.
+          command -v dbus-run-session >/dev/null || {
+            echo 'Atomic range build: session bus launcher is required' >&2
+            exit 1
+          }
+          if version=$(dbus-run-session -- xvfb-run -a node_modules/electron/dist/electron --version); then
+            printf 'Electron version stdout: %q\n' "$version"
+          else
+            status=$?
+            printf 'Electron version probe failed (exit %s, stdout %q)\n' "$status" "$version" >&2
+            exit "$status"
+          fi
+          test "$version" = "v45.6.1" || { echo 'Atomic range build: unexpected Electron version' >&2; exit 1; }
       - name: Actual native linked A/V ripple, source revision refusal, reopen and decoded media
         run: |
           python -u engines/velorn/mcp-e2e.py \

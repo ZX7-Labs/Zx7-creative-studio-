@@ -19,6 +19,9 @@ from studio_next.native_creative_control import (
 
 
 class ScriptedModel:
+    # In-process scripted fixture has explicit positive image transport admission.
+    # This is not permission for a hosted or unknown production model.
+    allow_image_upload = True
     settings = SimpleNamespace(model_id="scripted-fixture-NOT-A-REAL-MODEL")
 
     def __init__(self, actions):
@@ -76,6 +79,72 @@ class FakeSession:
 
 
 class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
+    async def test_unpaired_unicode_model_decisions_raise_bounded_native_error(self):
+        # A valid JSON escape may decode to a string that is not UTF-8.
+        # No raw UnicodeEncodeError, accidental tool dispatch or log contents.
+        session = FakeSession()
+        ctl = NativeCreativeControl(session, ScriptedModel([]), max_turns=1)
+        malformed = [
+            {"action": "discover", "arguments": {}, "reason": "inspect\ud800"},
+            {"action": "search", "arguments": {"query": "timeline\ud800"},
+             "reason": "find tools"},
+            {"action": "finish", "arguments": {"summary": "done\ud800"},
+             "reason": "finish"},
+        ]
+        for raw in malformed:
+            with self.subTest(action=raw["action"]):
+                with self.assertRaisesRegex(NativeCreativeControlError, "UTF-8"):
+                    ctl._decision(raw)
+        self.assertEqual(session.calls, [])
+
+    async def test_source_bound_graphics_refuse_overwrite_and_allow_overlay(self):
+        from studio_next.native_render_evidence import (
+            AUDIO_ENVELOPE, REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES,
+        )
+
+        session = FakeSession()
+        session.tools[0].input_schema["properties"]["limit"] = {"type": "integer"}
+        session.tools.extend(SimpleNamespace(name=name, description=name,
+            input_schema={"type": "object", "properties": {
+                "previewOnly": {"type": "boolean"}, "trackId": {"type": "string"},
+                "startSeconds": {"type": "number"}, "durationSeconds": {"type": "number"}}})
+            for name in ("add_shape_clip", "save_project", "export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE))
+        writes = {"update_text_clip", "add_shape_clip", "save_project", "export_timeline"}
+        grants = {tool.name: "write" if tool.name in writes else "read" for tool in session.tools}
+        timelines = iter((False, True, False))
+
+        async def invoke(name, args):
+            session.calls.append((name, args))
+            if name == "get_timeline":
+                payload = {"id": "actual-timeline", "fps": 24, "playheadPosition": 0,
+                    "trackCount": 2, "clipCount": 1,
+                    "tracks": [{"id": name, "type": "video", "locked": False}
+                               for name in ("source", "overlay")],
+                    "clips": [{"id": "original", "assetId": "media-1", "trackId": "source",
+                               "startTime": 0, "duration": 6}],
+                    "clipLimitApplied": next(timelines)}
+            else:
+                payload = {"success": True, "editable": True}
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(payload))])
+
+        session.call_tool = invoke
+        model = ScriptedModel([decision("invoke", tool="add_shape_clip", inputs=inputs)
+            for inputs in ({"durationSeconds": 6}, {"trackId": "overlay"}, {"trackId": "overlay"})])
+        await NativeCreativeControl(
+            session, model, max_turns=3, host_tool_access=grants,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("add_shape_clip",),
+            host_verified_top_level_preview_tools=("add_shape_clip",),
+            host_capture_render_project=lambda *_: ("1" * 64, "2" * 64, "3" * 64),
+        ).run("Add a graphic while retaining the original source")
+        self.assertEqual([args for tool, args in session.calls if tool == "add_shape_clip"],
+                         [{"trackId": "overlay"}])
+        self.assertEqual(model.observed[1]["last_rejected_native_action_feedback"]
+                         ["overlapping_source_clip_ids"], ["original"])
+        self.assertEqual(model.observed[2]["last_rejected_native_action_feedback"]
+                         ["validation_keyword"], "native_graphic_placement_unverified")
+
     @staticmethod
     def preview_failure_session(tool="add_asset_to_timeline"):
         session = FakeSession()
@@ -85,6 +154,229 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
         session.custom_response = SimpleNamespace(is_error=True, content=[
             SimpleNamespace(type="text", text='No placeable asset matched "not-imported.mp4".')])
         return session
+
+    @staticmethod
+    def _live_clip_style_session(*, complete=True):
+        session = FakeSession()
+        session.tools = [
+            SimpleNamespace(name="get_project", description="Real native state",
+                            input_schema={"type": "object", "properties": {}}),
+            SimpleNamespace(name="get_timeline", description="Real native clips",
+                            input_schema={"type": "object", "properties": {
+                                "includeClips": {"type": "boolean"},
+                                "limit": {"type": "integer"}}}),
+            SimpleNamespace(name="set_clip_style", description="Pinned clip style edit",
+                            input_schema={"type": "object", "properties": {
+                                "clipId": {"type": "string"}, "positionX": {"type": "number"},
+                                "labelColor": {"type": "string"},
+                                "filter": {"type": "string"},
+                                "previewOnly": {"type": "boolean"}}}),
+        ]
+
+        async def native_call(name, arguments):
+            session.calls.append((name, arguments))
+            if name == "get_project":
+                result = {"mcp": {"hasProject": True},
+                          "project": {"currentTimelineId": "timeline-native"},
+                          "currentTimeline": {"id": "timeline-native", "clipCount": 2}}
+            elif name == "get_timeline":
+                result = {"id": "timeline-native", "clipLimitApplied": not complete,
+                          "trackCount": 2, "clipCount": 2,
+                          "tracks": [{"id": "video-1", "type": "video"},
+                                     {"id": "audio-1", "type": "audio"}],
+                          "selectedClipIds": [], "selectedClipCount": 0,
+                          "clips": [{"id": "clip-1", "type": "video",
+                                     "trackId": "video-1", "enabled": True,
+                                     "labelColor": ""},
+                                    {"id": "clip-2", "type": "audio",
+                                     "trackId": "audio-1", "enabled": True,
+                                     "labelColor": ""}]}
+            elif name == "set_clip_style":
+                # The genuine pinned editor returns an error when an explicit
+                # clip target does not exist. Never trust a fake success for it.
+                assert arguments.get("clipId") == "clip-1"
+                result = {"success": True, "clipCount": 1}
+            else:
+                raise AssertionError("Unknown native test tool")
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(result))])
+        session.call_tool = native_call
+        return session
+
+    async def test_nvidia_retry_unknown_style_clip_is_rejected_before_write(self):
+        """Actual trial #43855560474 terminated on exact no-matching-clips."""
+        session = self._live_clip_style_session()
+        model = ScriptedModel([
+            decision("invoke", tool="set_clip_style",
+                     inputs={"clipId": "clip-not-in-real-editor",
+                             "positionX": 40, "previewOnly": False}),
+            decision("invoke", tool="set_clip_style",
+                     inputs={"clipId": "clip-1", "positionX": 40,
+                             "previewOnly": False}),
+            decision("finish", summary="Technical fixture, not approved art"),
+        ])
+        grants = {"get_project": "read", "get_timeline": "read",
+                  "set_clip_style": "write"}
+        with tempfile.TemporaryDirectory() as root:
+            journal = Path(root) / "native.jsonl"
+            result = await NativeCreativeControl(
+                session, model, host_tool_access=grants, max_turns=3,
+                receipt_path=journal).run("Edit the real source footage")
+            self.assertEqual(result["status"], "model_finished_unverified")
+            self.assertEqual(sum(name == "set_clip_style" for name, _ in session.calls), 1)
+            self.assertEqual(next(a for name, a in session.calls
+                                  if name == "set_clip_style")["clipId"], "clip-1")
+            rejected = [event for event in result["events"]
+                        if event["kind"] == "model_action_rejected"]
+            self.assertEqual(len(rejected), 1)
+            self.assertEqual(rejected[0]["validation_keyword"],
+                             "host_clip_style_no_matching_clip")
+            self.assertTrue(rejected[0]["no_native_dispatch"])
+            feedback = model.observed[1]["last_rejected_native_action_feedback"]
+            self.assertEqual(feedback["host_observed_clip_ids"], ["clip-1", "clip-2"])
+            self.assertTrue(feedback["no_automatic_retry"])
+            self.assertNotIn("clip-not-in-real-editor", journal.read_text())
+            self.assertTrue(any(x["kind"] == "native_tool_result" and
+                                x["tool"] == "set_clip_style"
+                                for x in result["events"]))
+
+    async def test_pinned_style_label_color_filter_cannot_fake_target(self):
+        session = self._live_clip_style_session()
+        model = ScriptedModel([
+            decision("invoke", tool="set_clip_style",
+                     inputs={"clipId": "clip-1", "labelColor": "#ff0000",
+                             "previewOnly": False}),
+            decision("finish", summary="Missing target is not a write"),
+        ])
+        grants = {"get_project": "read", "get_timeline": "read",
+                  "set_clip_style": "write"}
+        result = await NativeCreativeControl(
+            session, model, host_tool_access=grants, max_turns=2).run(
+                "Change a model-chosen native clip style")
+        self.assertFalse(any(name == "set_clip_style" for name, _ in session.calls))
+        self.assertEqual(model.observed[1]["last_rejected_native_action_feedback"][
+            "validation_keyword"], "host_clip_style_no_matching_clip")
+        self.assertTrue(model.observed[1]["last_rejected_native_action_feedback"][
+            "label_color_is_also_a_selector_in_pinned_editor"])
+        self.assertEqual(result["status"], "model_finished_unverified")
+
+    async def test_incomplete_clip_inventory_cannot_authorize_style_write(self):
+        session = self._live_clip_style_session(complete=False)
+        model = ScriptedModel([
+            decision("invoke", tool="set_clip_style",
+                     inputs={"clipId": "clip-1", "positionX": 40,
+                             "previewOnly": False}),
+            decision("finish", summary="Incomplete read cannot prove a target"),
+        ])
+        grants = {"get_project": "read", "get_timeline": "read",
+                  "set_clip_style": "write"}
+        result = await NativeCreativeControl(
+            session, model, host_tool_access=grants, max_turns=2).run(
+                "Do not guess with an incomplete real clip inventory")
+        self.assertFalse(any(name == "set_clip_style" for name, _ in session.calls))
+        self.assertEqual(model.observed[1]["last_rejected_native_action_feedback"][
+            "validation_keyword"], "host_clip_style_target_unconfirmed")
+        self.assertEqual(result["status"], "model_finished_unverified")
+
+    async def test_human_selected_native_clip_can_receive_model_chosen_style(self):
+        """Actual source selection, not clip order, authorizes a native write."""
+        session = self._live_clip_style_session()
+        original_call = session.call_tool
+
+        async def native_selected_call(name, arguments):
+            if name == "get_timeline":
+                response = await original_call(name, arguments)
+                snapshot = json.loads(response.content[0].text)
+                snapshot["selectedClipIds"] = ["clip-1"]
+                snapshot["selectedClipCount"] = 1
+                response.content[0].text = json.dumps(snapshot)
+                return response
+            if name == "set_clip_style":
+                session.calls.append((name, arguments))
+                self.assertEqual(arguments, {
+                    "filter": "selected", "positionX": 40, "previewOnly": False})
+                return SimpleNamespace(is_error=False, content=[
+                    SimpleNamespace(type="text", text=json.dumps({
+                        "success": True, "clipCount": 1}))])
+            return await original_call(name, arguments)
+
+        session.call_tool = native_selected_call
+        model = ScriptedModel([
+            decision("invoke", tool="set_clip_style",
+                     inputs={"filter": "selected", "positionX": 40,
+                             "previewOnly": False}),
+            decision("finish", summary="Host-bound selection was edited"),
+        ])
+        grants = {"get_project": "read", "get_timeline": "read",
+                  "set_clip_style": "write"}
+        result = await NativeCreativeControl(
+            session, model, host_tool_access=grants, max_turns=2).run(
+            "Change the human-selected original clip, retaining all others")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        self.assertEqual(sum(name == "set_clip_style" for name, _ in session.calls), 1)
+        self.assertTrue(any(e.get("tool") == "set_clip_style" and
+                            e["kind"] == "native_tool_result"
+                            for e in result["events"]))
+
+    async def test_style_batch_over_native_default_100_requires_model_chosen_limit(self):
+        """The actual pinned renderer defaults to a maximum 100 style targets."""
+        session = self._live_clip_style_session()
+        session.tools[2].input_schema["properties"]["limit"] = {"type": "integer"}
+        original_call = session.call_tool
+
+        async def bounded_native_call(name, arguments):
+            if name == "get_project":
+                response = await original_call(name, arguments)
+                receipt = json.loads(response.content[0].text)
+                receipt["currentTimeline"]["clipCount"] = 101
+                response.content[0].text = json.dumps(receipt)
+                return response
+            if name == "get_timeline":
+                response = await original_call(name, arguments)
+                receipt = json.loads(response.content[0].text)
+                receipt["clipCount"] = 101
+                receipt["trackCount"] = 1
+                receipt["tracks"] = [{"id": "video-1", "type": "video"}]
+                receipt["clips"] = [
+                    {"id": f"original-{i}", "trackId": "video-1",
+                     "type": "video", "enabled": True}
+                    for i in range(101)]
+                response.content[0].text = json.dumps(receipt)
+                return response
+            if name == "set_clip_style":
+                session.calls.append((name, arguments))
+                # The original native renderer refuses any attempted write
+                # with 101 matches unless the model itself increases limit.
+                self.assertEqual(arguments.get("limit"), 101,
+                                 "Host dispatched a predictably rejected native batch")
+                return SimpleNamespace(is_error=False, content=[
+                    SimpleNamespace(type="text", text=json.dumps({
+                        "success": True, "clipCount": 101}))])
+            return await original_call(name, arguments)
+
+        session.call_tool = bounded_native_call
+        model = ScriptedModel([
+            decision("invoke", tool="set_clip_style",
+                     inputs={"filter": "enabled", "positionX": 15,
+                             "previewOnly": False}),
+            decision("invoke", tool="set_clip_style",
+                     inputs={"filter": "enabled", "positionX": 15,
+                             "limit": 101, "previewOnly": False}),
+            decision("finish", summary="Model chose a safe native batch limit"),
+        ])
+        grants = {"get_project": "read", "get_timeline": "read",
+                  "set_clip_style": "write"}
+        result = await NativeCreativeControl(
+            session, model, host_tool_access=grants, max_turns=3).run(
+            "Apply the model's chosen style to one hundred and one original clips")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        writes = [args for name, args in session.calls if name == "set_clip_style"]
+        self.assertEqual(len(writes), 1)
+        self.assertEqual(writes[0]["limit"], 101)
+        self.assertEqual(model.observed[1]["last_rejected_native_action_feedback"][
+            "validation_keyword"], "host_clip_style_target_limit_exceeded")
+        self.assertTrue(model.observed[1]["last_rejected_native_action_feedback"][
+            "no_native_dispatch"])
 
     async def test_source_attested_failed_preview_allows_only_a_new_model_decision(self):
         for preview in (None, True):
@@ -120,6 +412,36 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(feedback["no_renderer_write_dispatch"])
                     self.assertFalse(any(e["kind"] == "native_tool_result" for e in result["events"]))
                     self.assertNotIn("not-imported.mp4", path.read_text())
+
+    async def test_trusted_silent_export_failure_guides_model_and_stops_repeated_reads(self):
+        from studio_next.body_editor_client import native_input_digest
+        from studio_next.body_editor_export import HOST_EXPORT_FAILURE_META
+
+        class FailedExportSession(FakeSession):
+            async def call_tool(self, name, arguments):
+                self.calls.append((name, arguments))
+                return SimpleNamespace(is_error=True, content=[
+                    SimpleNamespace(type="text", text="arbitrary bridge error text")],
+                    meta={HOST_EXPORT_FAILURE_META: {
+                        "inputs_sha256": native_input_digest(arguments),
+                        "export_sha256": "a" * 64, "missing_required_audio": True,
+                        "unchanged_already_inspected": len(self.calls) > 1}})
+
+        session = FailedExportSession()
+        tool = "zx7_verify_native_export"
+        session.tools = [spec for spec in session.tools if spec.name == tool]
+        model = ScriptedModel([decision("invoke", tool=tool, inputs={
+            "path": "/bound/export.mp4", "expected": {"require_audio": True}})
+            for _ in range(6)])
+        result = await NativeCreativeControl(
+            session, model, host_tool_access={tool: "read"},
+            host_pre_dispatch_rejections=True, max_turns=6).run("Deliver audible native A/V")
+        self.assertEqual(result["status"], "native_export_recovery_required")
+        self.assertEqual(len(session.calls), 3)
+        feedback = model.observed[1]["last_rejected_native_action_feedback"]
+        self.assertEqual(feedback["validation_keyword"], "required_export_audio_missing")
+        self.assertNotIn("arbitrary bridge error text", json.dumps(model.observed))
+        self.assertFalse(any(event["kind"] == "native_tool_result" for event in result["events"]))
 
     async def test_unverified_frame_failure_exposes_trusted_next_prerequisite(self):
         # A real CPU Qwen trial attempted frame review five times without
@@ -205,6 +527,23 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(grammar.is_valid(implicit))
         self.assertTrue(grammar.is_valid(explicit))
         self.assertTrue(grammar.is_valid(decision("invoke", tool=tool, inputs={"previewOnly": False})))
+        self.assertNotIn("required", session.tools[0].input_schema)
+
+    async def test_indexed_provider_requires_explicit_preview_or_commit(self):
+        tool = "create_timeline"
+        session = self.preview_failure_session(tool)
+        implicit = decision("invoke", tool=tool, inputs={})
+        explicit = decision("invoke", tool=tool, inputs={"previewOnly": True})
+        model = ScriptedModel([decision("search", query=tool, limit=1), implicit,
+                               explicit, decision("finish", summary="Preview only")])
+        model.requires_native_function_contracts = True
+        result = await NativeCreativeControl(session, model, max_turns=4,
+            catalog_mode="indexed", host_tool_access={tool: "write"},
+            host_verified_top_level_preview_tools=(tool,)).run("Inspect native timeline")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        self.assertEqual(session.calls, [(tool, {"previewOnly": True})])
+        schemas = model.observed[1]["host_native_tool_contracts"]
+        self.assertEqual(schemas[0]["input_schema"]["required"], ["previewOnly"])
         self.assertNotIn("required", session.tools[0].input_schema)
 
     async def test_preview_failure_without_attestation_or_with_apply_intent_remains_uncertain(self):
@@ -351,7 +690,8 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             journal = Path(root) / "native.jsonl"
             result = await NativeCreativeControl(
                 session, model, max_turns=5, catalog_mode="indexed",
-                receipt_path=journal, host_tool_access=grants).run(
+                receipt_path=journal, host_tool_access=grants,
+                host_verified_top_level_preview_tools=(tool,)).run(
                     "After seeing real picture, independently improve typography")
             self.assertEqual(result["status"], "model_finished_unverified")
             self.assertEqual([name for name, _ in session.calls].count(tool), 1)
@@ -362,6 +702,11 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(observed["active_timeline_id"], "timeline-real")
             self.assertEqual([track["id"] for track in observed["tracks"]], ["video-1"])
             self.assertIs(observed["read_only"], True)
+            self.assertEqual(model.observed[1]["native_insert_overlap_behavior"], {
+                tool: "trims_or_replaces_overlapping_clips_on_target_track"})
+            spec = next(item for item in model.observed[1]["host_native_tool_contracts"]
+                        if item["name"] == tool)
+            self.assertIn("Use a separate track", spec["description"])
             feedback = model.observed[2]["last_rejected_native_action_feedback"]
             self.assertEqual(feedback["validation_keyword"], "host_observed_video_track_id")
             self.assertEqual(feedback["verified_active_video_track_ids"], ["video-1"])
@@ -665,6 +1010,41 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                                              host_tool_access=grants)["journal_chain_structurally_valid"])
         self.assertFalse(result["native_editing_capability_complete"])
 
+    async def test_remaining_budget_and_current_checkpoint_do_not_force_finish(self):
+        """A technically ready cut can be independently revised, never auto-finished."""
+        session = FakeSession()
+        grants = {tool.name: ("write" if tool.name == "update_text_clip" else "read")
+                  for tool in session.tools}
+        model = ScriptedModel([
+            decision("invoke", tool="update_text_clip", inputs={"clipId": "one"}),
+            decision("invoke", tool="zx7_verify_native_export", inputs={}),
+            decision("invoke", tool="update_text_clip", inputs={"clipId": "one", "text": "Revision"}),
+            decision("invoke", tool="zx7_verify_native_export", inputs={}),
+            decision("finish", summary="Technical fixture, not artistic approval"),
+        ])
+        required = ("native_write_acknowledged", "physical_export_verified")
+        result = await NativeCreativeControl(
+            session, model, host_tool_access=grants, required_evidence=required,
+            max_turns=5).run("Independently review and revise the original edit")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        self.assertEqual([name for name, _ in session.calls], [
+            "update_text_clip", "zx7_verify_native_export", "update_text_clip",
+            "zx7_verify_native_export"])
+        for i, context in enumerate(model.observed):
+            self.assertEqual(context["decision_turn_budget"], {
+                "maximum": 5, "remaining_including_current": 5-i})
+            self.assertEqual(context["current_required_host_evidence_satisfied"], i in (2, 4))
+            self.assertEqual("finish" in context["available_actions"], i in (2, 4))
+            self.assertTrue(context["completion_does_not_certify_artistic_quality"])
+        self.assertEqual(model.observed[3]["missing_completion_evidence"], ["physical_export_verified"])
+        self.assertEqual([ctx.get("delivery_decision") for ctx in model.observed], [
+            None, None,
+            {"state": "ready_to_finish", "ready_since_turn": 2},
+            {"state": "verification_required_again", "ready_since_turn": 2},
+            {"state": "ready_to_finish", "ready_since_turn": 4},
+        ])
+        self.assertFalse(result["native_editing_capability_complete"])
+
     async def test_stale_export_cannot_certify_a_later_native_edit(self):
         from studio_next.native_creative_audit import audit_native_journal
         png = b"\x89PNG\r\n\x1a\n" + b"bounded-fixture"
@@ -861,6 +1241,549 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             result["events"], host_tool_access=grants,
             expected_required_evidence=required)["journal_chain_structurally_valid"])
 
+    async def test_full_native_catalog_surfaces_only_source_verified_combined_av_read(self):
+        """Reproduce direct-21 real G1 tool-turn waste without native dispatch.
+
+        Existing targeted A/V observer already combines picture and numeric
+        sound. Only advertise that real read after an exact verified source
+        and only while neither modality has been observed for that export.
+        No auto-review, raw-WAV permission, scripted edit or art approval.
+        """
+        from studio_next.native_render_evidence import (
+            ACTIVE_AV_WINDOW, AUDIO_ENVELOPE, TIMED_FRAMES,
+            REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR,
+        )
+        from studio_next.test_native_render_evidence import ReviewedAVPairTests
+
+        events = ReviewedAVPairTests().events()
+        states = (
+            ("unverified", events[:1], False, True),
+            ("verified_both_unread", events[:2], True, True),
+            ("already_read_timed_picture", events[:3], False, True),
+            ("already_read_numeric_audio",
+             [events[0], events[1], events[3]], False, True),
+            ("fresh_content_write_invalidates_old_review",
+             [*events[:2], events[4]], False, True),
+            ("not_host_granted", events[:2], False, False),
+        )
+        for state, current, expected, grant_combined in states:
+            with self.subTest(state=state):
+                session = FakeSession()
+                extra = ("export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE)
+                extra += (ACTIVE_AV_WINDOW,) if grant_combined else ()
+                session.tools.extend(SimpleNamespace(
+                    name=name, description="Source-bound installed tool",
+                    input_schema={"type": "object", "properties": {}},
+                ) for name in extra)
+                grants = {
+                    item.name: ("write" if item.name in
+                                {"export_timeline", "update_text_clip"} else "read")
+                    for item in session.tools
+                }
+                model = ScriptedModel([decision("discover")])
+                control = NativeCreativeControl(
+                    session, model, max_turns=1, catalog_mode="full",
+                    host_tool_access=grants,
+                    required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+                    host_content_revision_tools=("update_text_clip",),
+                )
+                control.events.extend(dict(e) for e in current)
+                control._verified_exports.add("a" * 64)
+                await control.run("Independently choose what to inspect")
+                progress = model.observed[0]["host_verified_execution_progress"]
+                self.assertEqual(
+                    progress["current_combined_av_review_read_selectable"],
+                    [ACTIVE_AV_WINDOW] if expected else [],
+                )
+                self.assertTrue(progress["audio_observation_not_automatically_executed"])
+                self.assertTrue(progress["audio_observation_is_numeric_not_semantic_hearing"])
+                self.assertEqual(session.calls, [])
+
+    async def test_real_120b_full_catalog_gets_same_time_audiovisual_revision_hint(self):
+        """Real #43991467485 chose disjoint before/after picture sample
+        timestamps. A host-verified, same-timeline timestamp reference is
+        factual feedback, not a generated creative edit or a weaker gate.
+        """
+        from studio_next.native_render_evidence import (
+            AUDIO_ENVELOPE, REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES)
+        from studio_next.test_native_render_evidence import ReviewedAVPairTests
+        events = ReviewedAVPairTests().events()
+        events[7]["native_av_review"] = [0.5, 4.5]
+        model = ScriptedModel([decision("discover")])
+        session = FakeSession()
+        for name in ("export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE):
+            session.tools.append(SimpleNamespace(
+                name=name, description="Trusted existing native tool",
+                input_schema={"type": "object", "properties": {}}))
+        grants = {tool.name: ("write" if tool.name in (
+            "export_timeline", "update_text_clip") else "read")
+            for tool in session.tools}
+        control = NativeCreativeControl(session, model,
+            max_turns=1, catalog_mode="full", host_tool_access=grants,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_text_clip",))
+        control.events.extend(events)
+        control._verified_exports.update(("a" * 64, "b" * 64))
+        result = await control.run("Review current verified picture and sound")
+        progress = model.observed[0]["host_verified_execution_progress"]
+        self.assertEqual(progress["previous_source_review_seconds_for_matching_frames"], [1, 4])
+        self.assertTrue(progress["matching_picture_seconds_are_read_only_and_not_auto_dispatched"])
+        self.assertIn(REVIEWED_AV_PAIR, model.observed[0]["missing_completion_evidence"])
+        self.assertEqual(result["status"], "turn_budget_exhausted")
+        self.assertFalse(any(call[0] in {"export_timeline", "update_text_clip", TIMED_FRAMES,
+                                         AUDIO_ENVELOPE} for call in session.calls))
+        self.assertNotIn("/private/", json.dumps(result["events"]))
+
+    async def test_duplicate_verified_revision_feedback_does_not_grant_completion(self):
+        from studio_next.native_render_evidence import (
+            AUDIO_ENVELOPE, REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES)
+        from studio_next.test_native_render_evidence import ReviewedAVPairTests
+        for duplicate in (True, False):
+            with self.subTest(duplicate=duplicate):
+                events = ReviewedAVPairTests().events()[:7]
+                if duplicate:
+                    events[6]["independently_verified_export_sha256"] = "a" * 64
+                session = FakeSession()
+                session.tools.extend(SimpleNamespace(name=name,
+                    description="Existing granted native operation",
+                    input_schema={"type": "object", "properties": {}})
+                    for name in ("export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE))
+                grants = {tool.name: ("write" if tool.name in
+                    {"export_timeline", "update_text_clip"} else "read")
+                    for tool in session.tools}
+                model = ScriptedModel([decision("search", query="unrelated native action")])
+                control = NativeCreativeControl(session, model, max_turns=1,
+                    catalog_mode="indexed", host_tool_access=grants,
+                    host_content_revision_tools=("update_text_clip",),
+                    required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR))
+                control.events.extend(events)
+                control._verified_exports.update(("a" * 64, "b" * 64))
+                await control.run("Choose your own next creative action")
+                context = model.observed[0]
+                progress = context["host_verified_execution_progress"]
+                self.assertEqual(progress["current_av_export_matches_prior_reviewed_bytes"],
+                                 duplicate)
+                self.assertIn(REVIEWED_AV_PAIR, context["missing_completion_evidence"])
+                self.assertIn(TIMED_FRAMES, context["selectable_native_tools"])
+                self.assertEqual(session.calls, [])
+
+    async def test_indexed_same_time_av_comparison_keeps_verified_native_reader_visible(self):
+        """Failed real 120B G1 had two physically verified, already-observed
+        cuts at incompatible times. The indexed Brain must be able to choose
+        a new same-time *read* without rediscovering the actual native tool.
+        This is a scripted contract test, NOT proof of neural creative review.
+        """
+        from studio_next.native_render_evidence import (
+            AUDIO_ENVELOPE, REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES)
+        from studio_next.test_native_render_evidence import ReviewedAVPairTests
+
+        for scenario, expected in (
+                ("disjoint", True), ("already_comparable", False),
+                ("invalidated_by_write", False)):
+            with self.subTest(scenario=scenario):
+                events = ReviewedAVPairTests().events()
+                if scenario != "already_comparable":
+                    events[7]["native_av_review"] = [0.5, 4.5]
+                if scenario == "invalidated_by_write":
+                    events.append({
+                        "kind": "native_tool_result", "tool": "update_text_clip",
+                        "host_application_write_acknowledged": True})
+                session = FakeSession()
+                session.tools.extend([
+                    SimpleNamespace(name=name,
+                        description="Existing real native engine capability",
+                        input_schema={"type": "object", "properties": {}})
+                    for name in ("export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE)])
+                grants = {tool.name: (
+                    "write" if tool.name in {"export_timeline", "update_text_clip"}
+                    else "read") for tool in session.tools}
+                model = ScriptedModel([
+                    decision("search", query="unrelated native action")])
+                control = NativeCreativeControl(
+                    session, model, max_turns=1, catalog_mode="indexed",
+                    host_tool_access=grants,
+                    host_content_revision_tools=("update_text_clip",),
+                    required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR))
+                control.events.extend(events)
+                control._verified_exports.update(("a" * 64, "b" * 64))
+                result = await control.run("Inspect real revisions; choose your own next step")
+                context = model.observed[0]
+                progress = context["host_verified_execution_progress"]
+                self.assertEqual(
+                    progress.get("previous_source_review_seconds_for_matching_frames"),
+                    [1, 4] if expected else None)
+                # A disjoint time set is still separated timed evidence; only
+                # common-time comparison is pending. An admitted later write
+                # invalidates both current verification and timed readiness.
+                self.assertFalse(progress["verified_export_still_needs_separated_timed_frames"])
+                evidence = control._current_export_evidence()
+                expected_current = set() if scenario == "invalidated_by_write" else {"b" * 64}
+                self.assertEqual(evidence["current_verified"], expected_current)
+                self.assertEqual(evidence["current_timed_frames"], expected_current)
+                self.assertEqual(TIMED_FRAMES in context["selectable_native_tools"],
+                                 expected)
+                self.assertEqual(
+                    progress["current_same_time_picture_comparison_read_selectable"],
+                    [TIMED_FRAMES] if expected else [])
+                self.assertEqual(session.calls, [])
+                self.assertEqual(result["status"], "turn_budget_exhausted")
+                self.assertIn(REVIEWED_AV_PAIR, context["missing_completion_evidence"]
+                              ) if expected else None
+
+    async def test_av_still_and_full_audio_keep_separated_timed_reader_selectable(self):
+        """A still plus full PCM is not the paired gate's timed picture proof.
+
+        Source-bound synthetic receipts exercise the actual controller frontier,
+        not an independent model or decoder. No host-selected read/write.
+        """
+        from studio_next.native_render_evidence import (
+            ACTIVE_AV_WINDOW, AUDIO_ENVELOPE, AV_PCM_FIELD, AV_REVIEW_FIELD,
+            AV_WINDOW_AUDIO_FIELD, DESTINATION_FIELD, REVIEWED_AV_PAIR,
+            REVIEWED_RENDER_PAIR, TIMED_FRAMES,
+        )
+        session = FakeSession()
+        single_frame = "zx7_observe_verified_export_frame"
+        existing = {tool.name for tool in session.tools}
+        for name in ("export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE,
+                     ACTIVE_AV_WINDOW, single_frame):
+            if name not in existing:
+                session.tools.append(SimpleNamespace(
+                    name=name, description="Host-granted native operation",
+                    input_schema={"type": "object", "properties": {}}))
+        grants = {tool.name: ("write" if tool.name in
+                  {"update_text_clip", "export_timeline"} else "read")
+                  for tool in session.tools}
+        model = ScriptedModel([decision("search", query="not_a_real_native_tool")])
+        control = NativeCreativeControl(
+            session, model, catalog_mode="indexed", max_turns=1,
+            host_tool_access=grants,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_text_clip",))
+        sha, dest = "a" * 64, "b" * 64
+        control._verified_exports.add(sha)
+        control.events.extend([
+            {"kind": "native_tool_result", "tool": "zx7_verify_native_export",
+             DESTINATION_FIELD: dest, "independently_verified_export_sha256": sha,
+             AV_REVIEW_FIELD: [6]},
+            {"kind": "native_tool_result", "tool": AUDIO_ENVELOPE,
+             DESTINATION_FIELD: dest, "observed_export_sha256": sha,
+             AV_REVIEW_FIELD: [0, 6], AV_PCM_FIELD: "c" * 64},
+            {"kind": "native_tool_result", "tool": single_frame,
+             DESTINATION_FIELD: dest, "observed_export_sha256": sha,
+             "image_sha256": ["d" * 64]},
+        ])
+        result = await control.run("Review the actual audiovisual output")
+        progress = model.observed[0]["host_verified_execution_progress"]
+        self.assertFalse(progress["verified_export_still_needs_model_visible_frame"])
+        self.assertFalse(progress["verified_export_still_needs_full_duration_audio"])
+        self.assertTrue(progress["verified_export_still_needs_separated_timed_frames"])
+        self.assertIn(TIMED_FRAMES, progress["current_timed_picture_read_selectable"])
+        self.assertIn(TIMED_FRAMES, model.observed[0]["selectable_native_tools"])
+        self.assertNotIn("finish", model.observed[0]["available_actions"])
+        self.assertEqual(session.calls, [])
+        self.assertEqual(result["status"], "turn_budget_exhausted")
+
+        def read(tool, times, hashes, **extra):
+            return {"kind": "native_tool_result", "tool": tool,
+                    DESTINATION_FIELD: dest, "observed_export_sha256": sha,
+                    AV_REVIEW_FIELD: times, "image_sha256": hashes, **extra}
+
+        valid = read(TIMED_FRAMES, [1, 4], ["d" * 64, "e" * 64])
+        for invalid in (
+            read(TIMED_FRAMES, [1, 1.01], ["d" * 64, "e" * 64]),
+            read(TIMED_FRAMES, [1, 6], ["d" * 64, "e" * 64]),
+            read(TIMED_FRAMES, [1, 4], ["d" * 64]),
+            read(TIMED_FRAMES, [1, 4], ["d" * 64, "not-a-sha"]),
+            {**valid, "observed_export_sha256": "f" * 64},
+            {**valid, DESTINATION_FIELD: "f" * 64},
+            read(ACTIVE_AV_WINDOW, [1, 4], ["d" * 64, "e" * 64],
+                 **{AV_WINDOW_AUDIO_FIELD: [0, 2], AV_PCM_FIELD: "c" * 64}),
+        ):
+            with self.subTest(invalid=invalid):
+                control.events.append(invalid)
+                self.assertEqual(control._current_export_evidence()["current_timed_frames"], set())
+                control.events.pop()
+        control.events.append(valid)
+        self.assertEqual(control._current_export_evidence()["current_timed_frames"], {sha})
+        control.events.append(read(TIMED_FRAMES, [1, 1.01], ["d" * 64, "e" * 64]))
+        self.assertEqual(control._current_export_evidence()["current_timed_frames"], set())
+        control.events.append(read(ACTIVE_AV_WINDOW, [1, 4], ["d" * 64, "e" * 64],
+                                   **{AV_WINDOW_AUDIO_FIELD: [0, 6], AV_PCM_FIELD: "c" * 64}))
+        self.assertEqual(control._current_export_evidence()["current_timed_frames"], {sha})
+        control.events.append({"kind": "native_read_tool_reported_error",
+                               "tool": TIMED_FRAMES, DESTINATION_FIELD: dest})
+        self.assertEqual(control._current_export_evidence()["current_timed_frames"], set())
+        control.events.extend([
+            {"kind": "native_tool_result", "tool": "zx7_verify_native_export",
+             DESTINATION_FIELD: dest, "independently_verified_export_sha256": sha,
+             AV_REVIEW_FIELD: [6]}, valid])
+        self.assertEqual(control._current_export_evidence()["current_timed_frames"], {sha})
+        control.events.append({"kind": "native_tool_result", "tool": "update_text_clip",
+                               "host_application_write_acknowledged": True})
+        self.assertEqual(control._current_export_evidence()["current_timed_frames"], set())
+
+    async def test_real_neural_av_missing_audio_surfaces_granted_read_without_dispatch(self):
+        """Regression for failed real model #43883369538: its first export was
+        visually reviewed but not audio-reviewed before its creative edit.
+        A verified export must expose the *existing* read-only audio affordance;
+        the host must never fetch sound, choose an edit, or change acceptance.
+        """
+        from studio_next.native_render_evidence import (
+            AUDIO_ENVELOPE, AV_PCM_FIELD, AV_REVIEW_FIELD, DESTINATION_FIELD,
+            REVIEWED_AV_PAIR, TIMED_FRAMES, destination_digest,
+        )
+        path, sha = "/private/outputs/verified-first.mp4", "a" * 64
+        destination = destination_digest(path)
+        model = ScriptedModel([decision("search", query="not_a_real_native_tool")])
+        session = FakeSession()
+        session.tools.extend([
+            SimpleNamespace(name=name, description="Actual host-native reader",
+                            input_schema={"type": "object", "properties": {}})
+            for name in ("export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE)])
+        grants = {tool.name: ("write" if tool.name in
+                  {"update_text_clip", "export_timeline"} else "read")
+                  for tool in session.tools}
+        control = NativeCreativeControl(
+            session, model, catalog_mode="indexed", max_turns=1,
+            host_tool_access=grants, required_evidence=("reviewed_native_render_pair_verified", REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_text_clip",))
+        verified_events = [
+            {"kind": "native_tool_result", "tool": "export_timeline",
+             "host_application_write_acknowledged": True, DESTINATION_FIELD: destination},
+            {"kind": "native_tool_result", "tool": "zx7_verify_native_export",
+             DESTINATION_FIELD: destination,
+             "independently_verified_export_sha256": sha, AV_REVIEW_FIELD: [6]},
+            {"kind": "native_tool_result", "tool": TIMED_FRAMES,
+             DESTINATION_FIELD: destination, "observed_export_sha256": sha,
+             "image_sha256": ["b" * 64, "c" * 64], AV_REVIEW_FIELD: [1, 4]},
+        ]
+        control.events.extend(verified_events)
+        control._verified_exports.add(sha)
+        result = await control.run("Observe real A/V evidence")
+        progress = model.observed[0]["host_verified_execution_progress"]
+        self.assertTrue(progress["verified_export_still_needs_full_duration_audio"])
+        self.assertIn(AUDIO_ENVELOPE, progress["current_audio_observation_read_selectable"])
+        self.assertIn(AUDIO_ENVELOPE, model.observed[0]["selectable_native_tools"])
+        self.assertNotIn("finish", model.observed[0]["available_actions"])
+        self.assertEqual(session.calls, [])  # no automatic read or edit
+        self.assertEqual(result["status"], "turn_budget_exhausted")
+        self.assertNotIn("/private/", json.dumps(result["events"]))
+
+        good_audio = {"kind": "native_tool_result", "tool": AUDIO_ENVELOPE,
+                      DESTINATION_FIELD: destination, "observed_export_sha256": sha,
+                      AV_PCM_FIELD: "d" * 64, AV_REVIEW_FIELD: [0, 6]}
+        for bad_audio in (
+            {**good_audio, AV_REVIEW_FIELD: [0, 1]},
+            {**good_audio, AV_REVIEW_FIELD: [0, 6.1]},
+            {**good_audio, AV_PCM_FIELD: "not-a-verified-sha"},
+            {**good_audio, "observed_export_sha256": "e" * 64},
+        ):
+            control.events.append(bad_audio)
+            self.assertEqual(control._current_export_evidence()["current_full_audio"], set())
+            control.events.pop()
+        control.events.append(good_audio)
+        current = control._current_export_evidence()
+        self.assertEqual(current["current_full_audio"], {sha})
+        control.events.append({**good_audio, "observed_export_sha256": "e" * 64})
+        self.assertEqual(control._current_export_evidence()["current_full_audio"], {sha})
+        control.events.append({"kind": "native_read_tool_reported_error",
+                               "tool": AUDIO_ENVELOPE, DESTINATION_FIELD: destination})
+        self.assertEqual(control._current_export_evidence()["current_full_audio"], set())
+        control.events.append({"kind": "native_tool_result", "tool": "update_text_clip",
+                               "host_application_write_acknowledged": True})
+        self.assertEqual(control._current_export_evidence()["current_full_audio"], set())
+
+    async def test_real_verified_sound_is_model_selectable_only_for_audio_capable_brain(self):
+        """Source-bound native raw-WAV is already installed, but the previous
+        indexed frontier buried it behind discovery after verifying A/V.
+        Never fetch sound, infer musical semantics or create a new grant.
+        """
+        from studio_next.native_render_evidence import (
+            AUDIO_ENVELOPE, DESTINATION_FIELD, REVIEWED_AV_PAIR,
+            destination_digest,
+        )
+        path, sha = "/private/outputs/source-verified.mp4", "a" * 64
+        source = destination_digest(path)
+        raw = "zx7_observe_verified_export_audio"
+
+        class AudioCapableModel(ScriptedModel):
+            # This explicitly admitted in-process technical fixture is not a
+            # cloud adapter. Missing consent on UNKNOWN models stays denied.
+            supports_source_bound_wav_input = True
+            allow_original_audio_upload = True
+            def decide_with_audio(self, context, sounds):
+                raise AssertionError("The host may not fetch WAV or call model audio proactively")
+
+        for capable, granted, physical, already_observed, egress_allowed, expected in (
+            (True, True, True, False, None, True),
+            (True, False, True, False, None, False),
+            (False, True, True, False, None, False),
+            (True, True, False, False, None, False),
+            (True, True, True, True, None, False),
+            (True, True, True, False, False, False),
+            (True, True, True, False, True, True),
+        ):
+            with self.subTest(audio_capable=capable, host_grant=granted,
+                              verified=physical, heard=already_observed):
+                session = FakeSession()
+                session.tools.append(SimpleNamespace(
+                    name=raw, description="Host-verified original WAV excerpt",
+                    input_schema={"type":"object","properties":{
+                        "path":{"type":"string"},
+                        "start_seconds":{"type":"number"},
+                        "duration_seconds":{"type":"number"}}}))
+                session.tools.extend([SimpleNamespace(
+                    name="export_timeline",description="Real native export",
+                    input_schema={"type":"object", "properties":{}}),
+                    SimpleNamespace(name="zx7_observe_verified_export_samples",
+                    description="Source verified timed decoded picture",
+                    input_schema={"type":"object", "properties":{}})])
+                session.tools.append(SimpleNamespace(
+                    name=AUDIO_ENVELOPE,description="Only numeric full audio envelope",
+                    input_schema={"type":"object", "properties":{}}))
+                grants = {tool.name:"read" for tool in session.tools}
+                grants["update_text_clip"] = "write"
+                grants["export_timeline"] = "write"
+                if not granted:
+                    session.tools = [tool for tool in session.tools if tool.name != raw]
+                    grants.pop(raw)
+                model = (AudioCapableModel if capable else ScriptedModel)([
+                    decision("search",query="nothing here")])
+                if egress_allowed is not None:
+                    model.allow_original_audio_upload = egress_allowed
+                ctl = NativeCreativeControl(session, model, max_turns=1,
+                    catalog_mode="indexed", host_tool_access=grants,
+                    required_evidence=("reviewed_native_render_pair_verified", REVIEWED_AV_PAIR),
+                    host_content_revision_tools=("update_text_clip",))
+                if physical:
+                    ctl._verified_exports.add(sha)
+                    ctl.events.extend([
+                        {"kind":"native_tool_result", "tool":"export_timeline",
+                         "host_application_write_acknowledged":True,
+                         DESTINATION_FIELD:source},
+                        {"kind":"native_tool_result", "tool":"zx7_verify_native_export",
+                         "independently_verified_export_sha256":sha,
+                         DESTINATION_FIELD:source, "native_av_review":[6]},
+                    ])
+                    if already_observed:
+                        ctl.events.append({
+                            "kind":"native_tool_result", "tool":raw,
+                            "observed_export_sha256":sha,
+                            "audio_sha256":"b"*64,
+                            "audio_sent_to_model_for_next_decision":True,
+                        })
+                result = await ctl.run("Inspect actual original audiovisual sources")
+                observed = model.observed[0]
+                choices = observed["selectable_native_tools"]
+                progress = observed["host_verified_execution_progress"]
+                self.assertEqual(raw in choices, expected)
+                self.assertEqual(raw in progress["current_source_audio_excerpt_read_selectable"],
+                                 expected)
+                self.assertFalse(observed["audio_semantically_reviewed"])
+                self.assertFalse(progress["audio_excerpt_was_automatically_dispatched"])
+                self.assertEqual(session.calls, [],
+                    "A read-only affordance must not dispatch audio or editing")
+                self.assertEqual(result["status"], "turn_budget_exhausted")
+                self.assertNotIn("/private/", json.dumps(result["events"]))
+
+    async def test_actual_local_omni_and_visual_only_adapters_advertise_only_supported_wav(self):
+        """The real visual-only NVIDIA subclass inherits an audio method which
+        deliberately raises, so callable(decide_with_audio) is NOT capability.
+        A model may see the real native WAV observer only when its adapter
+        declares implemented transport and explicit egress (if hosted).
+        No native or provider operation is dispatched in this fixture.
+        """
+        from studio_next.nvidia_native_tool_model import (
+            NvidiaNativeToolCreativeModel, NvidiaOmniNativeToolCreativeModel,
+            NVIDIA_OMNI_AUDIO_MODEL_ID,
+        )
+        from studio_next.nvidia_model import NvidiaModelSettings
+        from studio_next.local_native_structured_model import LocalNativeStructuredCreativeModel
+        from studio_next.providers import LocalModelSettings
+        from studio_next.native_render_evidence import (
+            REVIEWED_AV_PAIR, DESTINATION_FIELD, destination_digest,
+        )
+        variants = [
+            ("visual_only_nvidia", NvidiaNativeToolCreativeModel(
+                NvidiaModelSettings(model_id="nvidia/test-visual-only"),
+                system_prompt="Use only native host-authorized tools"), False),
+            ("unconsented_omni", NvidiaOmniNativeToolCreativeModel(
+                NvidiaModelSettings(model_id=NVIDIA_OMNI_AUDIO_MODEL_ID),
+                system_prompt="Use only native host-authorized tools",
+                allow_original_audio_upload=False), False),
+            ("consented_omni", NvidiaOmniNativeToolCreativeModel(
+                NvidiaModelSettings(model_id=NVIDIA_OMNI_AUDIO_MODEL_ID),
+                system_prompt="Use only native host-authorized tools",
+                allow_original_audio_upload=True), True),
+            ("local_native_audio_transport", LocalNativeStructuredCreativeModel(
+                LocalModelSettings(model_id="compatible-local-multimodal"),
+                system_prompt="Use only native host-authorized tools"), True),
+        ]
+        raw = "zx7_observe_verified_export_audio"
+        for label, model, expected in variants:
+            with self.subTest(adapter=label):
+                session = FakeSession()
+                session.tools.extend([
+                    SimpleNamespace(name=raw, description="Source-verified WAV reader",
+                        input_schema={"type": "object", "properties": {
+                            "path": {"type": "string"},
+                            "start_seconds": {"type": "number"},
+                            "duration_seconds": {"type": "number"}}}),
+                    SimpleNamespace(name="export_timeline", description="Real native renderer",
+                        input_schema={"type": "object", "properties": {}}),
+                    SimpleNamespace(name="zx7_observe_verified_export_samples",
+                        description="Verified timed picture frames",
+                        input_schema={"type": "object", "properties": {}}),
+                    SimpleNamespace(name="zx7_observe_verified_export_audio_timeline",
+                        description="Source-bound numerical PCM envelope",
+                        input_schema={"type": "object", "properties": {}}),
+                ])
+                grants = {tool.name: "read" for tool in session.tools}
+                grants.update({"update_text_clip": "write", "export_timeline": "write"})
+                model_observations = []
+                model.decide = lambda context: (
+                    model_observations.append(context),
+                    decision("search", query="real available source tools"))[1]
+                self.assertTrue(callable(getattr(model, "decide_with_audio", None)),
+                    "Inherited NVIDIA audio stub must be distinguished from real support")
+                controller = NativeCreativeControl(session, model,
+                    max_turns=1, catalog_mode="indexed", host_tool_access=grants,
+                    required_evidence=("reviewed_native_render_pair_verified", REVIEWED_AV_PAIR),
+                    host_content_revision_tools=("update_text_clip",))
+                sha = "a" * 64
+                controller._verified_exports.add(sha)
+                controller.events.append({
+                    "kind": "native_tool_result", "tool": "zx7_verify_native_export",
+                    "independently_verified_export_sha256": sha,
+                    DESTINATION_FIELD: destination_digest("/private/exports/film.mp4"),
+                    "native_av_review": [6],
+                })
+                result = await controller.run("Review original source picture and sound")
+                self.assertEqual(result["status"], "turn_budget_exhausted")
+                self.assertTrue(model_observations)
+                self.assertEqual(raw in model_observations[0]["selectable_native_tools"], expected)
+                self.assertFalse(model_observations[0]["audio_semantically_reviewed"])
+                self.assertEqual(session.calls, [],
+                    "A read-only capability hint must never invoke native tools or cloud model")
+
+    def test_visual_only_session_does_not_lose_valid_export_from_failed_audio_probe(self):
+        """Non-A/V contracts must not retroactively require an audio proof."""
+        from studio_next.native_render_evidence import DESTINATION_FIELD, destination_digest, AUDIO_ENVELOPE
+        session = FakeSession()
+        grants = {tool.name: ("write" if tool.name == "update_text_clip" else "read")
+                  for tool in session.tools}
+        control = NativeCreativeControl(
+            session, ScriptedModel([]), host_tool_access=grants,
+            required_evidence=("physical_export_verified",))
+        sha, destination = "a" * 64, destination_digest("/private/movie.mp4")
+        control._verified_exports.add(sha)
+        control.events = [{"kind": "native_tool_result", "tool": "zx7_verify_native_export",
+                           DESTINATION_FIELD: destination, "independently_verified_export_sha256": sha}]
+        self.assertEqual(control._current_export_evidence()["current_verified"], {sha})
+        control.events.append({"kind": "native_read_tool_reported_error", "tool": AUDIO_ENVELOPE,
+                               DESTINATION_FIELD: destination})
+        self.assertEqual(control._current_export_evidence()["current_verified"], {sha})
+
     async def test_current_verified_bytes_offer_real_frame_read_without_rescanning(self):
         """Actual 4B transcript: once the same export is verified, an observer
         must be selectable without a new catalog search. This scripted model
@@ -1049,6 +1972,809 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(NativeJournalError):
             audit_native_journal(forged, **kwargs)
 
+    async def test_reviewed_native_av_cannot_render_without_explicit_saved_project_revision(self):
+        """Reproduce real 120B G1: three rendered/decoded exports, zero
+        source-bound immutable render snapshots because the model never
+        invoked save_project. Reject before native RPC, never save for it.
+        """
+        from studio_next.native_render_evidence import (
+            REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES, AUDIO_ENVELOPE)
+        session = FakeSession()
+        session.tools.extend([
+            SimpleNamespace(name=name, description="Source-bound A/V reader",
+                            input_schema={"type": "object", "properties": {}})
+            for name in (TIMED_FRAMES, AUDIO_ENVELOPE)])
+        session.tools.extend([
+            SimpleNamespace(
+                name="save_project", description="Save native project",
+                input_schema={"type": "object", "properties": {
+                    "previewOnly": {"type": "boolean"}}}),
+            SimpleNamespace(
+                name="export_timeline", description="Render native A/V",
+                input_schema={"type": "object", "properties": {
+                    "outputPath": {"type": "string"}}, "required": ["outputPath"],
+                    "additionalProperties": False}),
+        ])
+        model = ScriptedModel([
+            decision("invoke", tool="export_timeline",
+                     inputs={"outputPath": "/synthetic/outputs/revised.mp4"}),
+            decision("finish", summary="Unverified source cannot pass"),
+        ])
+        captures = []
+        control = NativeCreativeControl(
+            session, model, max_turns=2,
+            host_tool_access={name.name: (
+                "write" if name.name in ("export_timeline", "save_project", "update_text_clip")
+                else "read") for name in session.tools},
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_text_clip",),
+            host_capture_render_project=lambda *a: captures.append(a),
+        )
+        result = await control.run("Original editable media with trusted source")
+        self.assertEqual(session.calls, [])
+        self.assertEqual(captures, [])
+        self.assertIs(model.observed[0]["host_verified_execution_progress"][
+            "source_bound_render_save_current"], False)
+        self.assertIs(model.observed[1]["host_verified_execution_progress"][
+            "source_bound_render_save_current"], False)
+        refusal = next(e for e in result["events"] if e["kind"] == "model_action_rejected")
+        self.assertEqual(refusal["validation_keyword"],
+                         "native_export_needs_acknowledged_save")
+        self.assertTrue(refusal["no_native_dispatch"])
+        self.assertEqual(model.observed[1]["last_rejected_native_action_feedback"][
+            "required_prior_native_tool"], "save_project")
+        self.assertFalse(any(e.get("host_application_write_acknowledged")
+                             for e in result["events"]))
+
+    async def test_split_av_review_across_separate_exports_does_not_block_recovery(self):
+        """A real sound read on B and real frames on A are NOT a complete
+        source-bound A/V review of either film. A model may independently
+        choose a new export; the host must not misreport one common film.
+        This tests the source-consistent review frontier, not artistic merit.
+        """
+        from studio_next.native_render_evidence import (
+            REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES,
+            AUDIO_ENVELOPE, DESTINATION_FIELD, AV_REVIEW_FIELD, AV_PCM_FIELD,
+        )
+        session = FakeSession()
+        for name in ("save_project", "export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE):
+            session.tools.append(SimpleNamespace(
+                name=name, description="Trusted native action",
+                input_schema={"type": "object", "properties": {
+                    "outputPath": {"type": "string"}}}))
+        grants = {tool.name: ("write" if tool.name in
+                             ("save_project", "export_timeline", "update_text_clip")
+                             else "read") for tool in session.tools}
+        model = ScriptedModel([decision(
+            "invoke", tool="export_timeline",
+            inputs={"outputPath": "/synthetic/recovery.mp4"})])
+        control = NativeCreativeControl(
+            session, model, max_turns=1, host_tool_access=grants,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_text_clip",),
+            host_capture_render_project=lambda *_: ("1"*64, "2"*64, "3"*64))
+        control._explicit_render_save_identity = ("/synthetic/project", "saved")
+        a, b, dest_a, dest_b = "a"*64, "b"*64, "c"*64, "d"*64
+        control._verified_exports.update((a, b))
+        control._append({"kind": "native_tool_result", "tool": "save_project",
+                         "host_application_write_acknowledged": True})
+        for dest in (dest_a, dest_b):
+            control._append({"kind": "native_tool_result", "tool": "export_timeline",
+                             "host_application_write_acknowledged": True,
+                             DESTINATION_FIELD: dest,
+                             "native_export_timeline_sha256": "e"*64,
+                             "native_render_saved_project_sha256": "f"*64})
+        for dest, sha in ((dest_a, a), (dest_b, b)):
+            control._append({"kind": "native_tool_result",
+                             "tool": "zx7_verify_native_export",
+                             DESTINATION_FIELD: dest,
+                             "independently_verified_export_sha256": sha,
+                             AV_REVIEW_FIELD: [6.0]})
+        control._append({"kind": "native_tool_result", "tool": TIMED_FRAMES,
+                         DESTINATION_FIELD: dest_a,
+                         "observed_export_sha256": a,
+                         "image_sha256": ["1"*64],
+                         AV_REVIEW_FIELD: [0.0, 2.0, 4.0]})
+        control._append({"kind": "native_tool_result", "tool": AUDIO_ENVELOPE,
+                         DESTINATION_FIELD: dest_b,
+                         "observed_export_sha256": b,
+                         AV_REVIEW_FIELD: [0.0, 6.0],
+                         AV_PCM_FIELD: "2"*64})
+        evidence = control._current_export_evidence()
+        self.assertEqual(evidence["current_verified"], {a, b})
+        self.assertEqual(evidence["current_frames"], {a})
+        self.assertEqual(evidence["current_full_audio"], {b})
+        self.assertEqual(evidence["current_verified"] &
+                         evidence["current_frames"] &
+                         evidence["current_full_audio"], set())
+        outcome = await control.run("Do not mistake disjoint picture and sound for a common A/V review")
+        self.assertIn("export_timeline", [name for name, _ in session.calls])
+        self.assertFalse(any(e.get("validation_keyword") ==
+                             "native_second_export_needs_content_revision"
+                             for e in outcome["events"]))
+
+    async def test_reviewed_av_second_export_cannot_skip_model_chosen_content_revision(self):
+        """Real Super VL G1 #45632856001: the first export was genuinely
+        verified and both actual frame and full sound were observed. The model
+        then chose a second export with no native content edit. Do not dispatch
+        another export with the same source and claim a reviewed revision.
+        Scripted fixture verifies the boundary, NOT independent creativity.
+        """
+        from studio_next.native_render_evidence import (
+            REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR, TIMED_FRAMES, AUDIO_ENVELOPE,
+            DESTINATION_FIELD, AV_REVIEW_FIELD, AV_PCM_FIELD,
+        )
+        session = FakeSession()
+        for name, schema in (
+            ("save_project", {"type": "object", "properties": {
+                "previewOnly": {"type": "boolean"}}}),
+            ("export_timeline", {"type": "object", "properties": {
+                "outputPath": {"type": "string"}}, "required": ["outputPath"]}),
+            (TIMED_FRAMES, {"type": "object", "properties": {}}),
+            (AUDIO_ENVELOPE, {"type": "object", "properties": {}}),
+        ):
+            session.tools.append(SimpleNamespace(
+                name=name, description="Actually host-granted native operation",
+                input_schema=schema))
+        grants = {
+            tool.name: ("write" if tool.name in (
+                "save_project", "export_timeline", "update_text_clip") else "read")
+            for tool in session.tools}
+        model = ScriptedModel([
+            decision("invoke", tool="export_timeline",
+                     inputs={"outputPath": "/synthetic/second.mp4"}),
+            decision("finish", summary="Cannot finish without an actual revision"),
+        ])
+        controller = NativeCreativeControl(
+            session, model, max_turns=2, host_tool_access=grants,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_text_clip",),
+            host_capture_render_project=lambda *_: ("1"*64, "2"*64, "3"*64))
+        controller._explicit_render_save_identity = ("/synthetic/project", "saved-revision")
+        destination = "f"*64
+        observed = "a"*64
+        controller._verified_exports.add(observed)
+        controller._append({"kind": "native_tool_result", "tool": "save_project",
+                            "host_application_write_acknowledged": True})
+        controller._append({"kind": "native_tool_result", "tool": "export_timeline",
+                            "host_application_write_acknowledged": True,
+                            DESTINATION_FIELD: destination,
+                            "native_export_timeline_sha256": "e"*64,
+                            "native_render_saved_project_sha256": "1"*64})
+        controller._append({"kind": "native_tool_result",
+                            "tool": "zx7_verify_native_export",
+                            DESTINATION_FIELD: destination,
+                            "independently_verified_export_sha256": observed,
+                            AV_REVIEW_FIELD: [6.0]})
+        controller._append({"kind": "native_tool_result", "tool": TIMED_FRAMES,
+                            DESTINATION_FIELD: destination,
+                            "observed_export_sha256": observed,
+                            "image_sha256": ["b"*64],
+                            AV_REVIEW_FIELD: [0.0, 2.0, 4.0]})
+        controller._append({"kind": "native_tool_result", "tool": AUDIO_ENVELOPE,
+                            DESTINATION_FIELD: destination,
+                            "observed_export_sha256": observed,
+                            AV_REVIEW_FIELD: [0.0, 6.0],
+                            AV_PCM_FIELD: "c"*64})
+        observed_evidence = controller._current_export_evidence()
+        self.assertEqual(observed_evidence["current_verified"], {observed})
+        self.assertEqual(observed_evidence["current_frames"], {observed})
+        self.assertEqual(observed_evidence["current_full_audio"], {observed})
+        self.assertFalse(observed_evidence["post_review_write_acknowledged"])
+        self.assertTrue(controller._source_bound_render_save_current())
+        result = await controller.run(
+            "Produce an original revision only after genuine observation")
+        self.assertEqual(result["status"], "turn_budget_exhausted")
+        self.assertFalse(session.calls)
+        refusal = next(e for e in result["events"]
+                       if e["kind"] == "model_action_rejected")
+        self.assertEqual(refusal["validation_keyword"],
+                         "native_second_export_needs_content_revision")
+        self.assertTrue(refusal["no_native_dispatch"])
+        # Next model decision sees factual refusal; no host-synthesized edit.
+        self.assertEqual(model.observed[1]["last_rejected_native_action_feedback"][
+            "validation_keyword"], "native_second_export_needs_content_revision")
+        self.assertTrue(model.observed[1]["last_rejected_native_action_feedback"][
+            "no_automatic_edit"])
+        self.assertTrue(any(e["kind"] == "model_finish_rejected"
+                            for e in result["events"]))
+
+    async def test_confirmed_creative_write_invalidates_native_saved_render_readiness(self):
+        """The host never mistakes a previously saved revision for a newer edit.
+
+        This is a receipt-state unit test; real physical media is established
+        independently by the installed editor workflow, not this fixture.
+        """
+        from studio_next.native_render_evidence import REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR
+        session = FakeSession()
+        session.tools.extend([
+            SimpleNamespace(name=name, description="Native source-bound action",
+                            input_schema={"type": "object"})
+            for name in ("save_project", "export_timeline")])
+        grants = {tool.name: ("write" if tool.name in
+                  ("save_project", "export_timeline", "update_text_clip") else "read")
+                  for tool in session.tools}
+        control = NativeCreativeControl(
+            session, ScriptedModel([]), max_turns=2,
+            host_tool_access=grants,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_text_clip",),
+            host_capture_render_project=lambda *_: ("a" * 64, "b" * 64, "c" * 64))
+        self.assertIs(control._source_bound_render_save_current(), False)
+        # Genuine Omni run #45553253460 burned 42 identical successful
+        # native saves after one genuine visual import/placement. The host must
+        # fence only a CURRENT confirmed save; a new content edit reopens save.
+        self.assertFalse(control._host_write_already_acknowledged("save_project"))
+        control._explicit_render_save_identity = ("/verified/saved-project", "saved-revision")
+        control._append({"kind": "native_tool_result", "tool": "save_project",
+                         "host_application_write_acknowledged": True})
+        self.assertIs(control._source_bound_render_save_current(), True)
+        self.assertTrue(control._host_write_already_acknowledged("save_project"))
+        self.assertFalse(control._host_write_already_acknowledged("update_text_clip"))
+        control._append({"kind": "native_tool_result", "tool": "export_timeline",
+                         "host_application_write_acknowledged": True})
+        self.assertIs(control._source_bound_render_save_current(), True)
+        self.assertTrue(control._host_write_already_acknowledged("save_project"))
+        control._append({"kind": "native_tool_result", "tool": "update_text_clip",
+                         "host_application_write_acknowledged": True})
+        self.assertIs(control._source_bound_render_save_current(), False)
+        self.assertFalse(control._host_write_already_acknowledged("save_project"))
+        # A failed or read-only call never invents a new edit or resets the
+        # last confirmed content write; only a fresh acknowledged save can.
+        control._append({"kind": "native_read_tool_reported_error", "tool": "get_timeline"})
+        self.assertIs(control._source_bound_render_save_current(), False)
+        self.assertFalse(control._host_write_already_acknowledged("save_project"))
+        control._append({"kind": "native_tool_result", "tool": "save_project",
+                         "host_application_write_acknowledged": True})
+        self.assertIs(control._source_bound_render_save_current(), True)
+        self.assertTrue(control._host_write_already_acknowledged("save_project"))
+        control._explicit_render_save_identity = ("/verified/saved-project", None)
+        self.assertIs(control._source_bound_render_save_current(), False)
+        self.assertFalse(control._host_write_already_acknowledged("save_project"))
+        # Ordinary native sessions can intentionally save more than once:
+        # no synthetic G1 policy is silently imposed on general workspaces.
+        ordinary = NativeCreativeControl(session, ScriptedModel([]), max_turns=2,
+                                         host_tool_access=grants)
+        ordinary._append({"kind": "native_tool_result", "tool": "save_project",
+                          "host_application_write_acknowledged": True})
+        self.assertFalse(ordinary._host_write_already_acknowledged("save_project"))
+
+    async def test_verified_save_anchor_survives_read_only_autosaves_before_render(self):
+        from studio_next.native_render_evidence import REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR
+        class SaveSession(FakeSession):
+            def __init__(self):
+                super().__init__()
+                self.tools += [SimpleNamespace(name=name, description="Pinned host native",
+                    input_schema={"type": "object", "properties": {
+                        "previewOnly": {"type": "boolean"},
+                        "outputPath": {"type": "string"}}})
+                    for name in ("save_project", "export_timeline",
+                                 "zx7_observe_verified_export_samples",
+                                 "zx7_observe_verified_export_audio_timeline")]
+            async def call_tool(self, name, inputs):
+                self.calls.append((name, inputs))
+                if name == "save_project":
+                    result = {"success": True, "action": name, "result": {
+                        "project": {"path": "/owner/project", "modified": "t1"}}}
+                elif name == "export_timeline":
+                    result = {"success": True, "action": name,
+                              "projectPath": "/owner/project",
+                              "timeline": {"id": "timeline-one"},
+                              "outputPath": inputs["outputPath"],
+                              "result": {"started": True,
+                                         "outputPath": inputs["outputPath"]}}
+                else:
+                    return await super().call_tool(name, inputs)
+                return SimpleNamespace(is_error=False, content=[
+                    SimpleNamespace(type="text", text=json.dumps(result))])
+        session = SaveSession()
+        grants = {item.name: ("write" if item.name in (
+            "save_project", "export_timeline", "update_text_clip") else "read")
+            for item in session.tools}
+        captures = []
+        def witness(saved):
+            captures.append(("save", saved))
+            return ("/owner/project", "t1", "a" * 64, "b" * 64)
+        def render(result, binding, identity):
+            captures.append(("render", identity))
+            return ("c" * 64, "d" * 64, "b" * 64)
+        model = ScriptedModel([
+            decision("invoke", tool="save_project", inputs={"previewOnly": False}),
+            decision("invoke", tool="export_timeline",
+                     inputs={"outputPath": "/owner/export/first.mp4"}),
+            decision("finish", summary="Not a complete paired revision"),
+        ])
+        control = NativeCreativeControl(
+            session, model, max_turns=3, host_tool_access=grants,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_text_clip",),
+            host_capture_render_project=render,
+            host_capture_saved_project_identity=witness)
+        result = await control.run("Actual source-bound owner audiovisual project")
+        self.assertEqual(captures, [
+            ("save", {"path": "/owner/project", "modified": "t1"}),
+            ("render", ("/owner/project", "t1", "a" * 64, "b" * 64))])
+        self.assertIn("export_timeline", [name for name, _ in session.calls])
+        self.assertEqual(
+            next(e for e in result["events"] if e.get("tool") == "export_timeline"
+                 and e["kind"] == "native_tool_result").get(
+                     "native_render_saved_project_sha256"), "c" * 64)
+        self.assertFalse(result["native_editing_capability_complete"])
+
+        refused = NativeCreativeControl(
+            SaveSession(), ScriptedModel([
+                decision("invoke", tool="save_project", inputs={"previewOnly": False}),
+                decision("invoke", tool="export_timeline",
+                         inputs={"outputPath": "/owner/export/untrusted.mp4"})]),
+            max_turns=2, host_tool_access=grants,
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_text_clip",),
+            host_capture_render_project=render,
+            host_capture_saved_project_identity=lambda saved: (
+                "/untrusted/project", "t1", "a" * 64, "b" * 64))
+        rejected = await refused.run("Reject a mismatched save witness")
+        self.assertEqual(rejected["status"], "native_save_checkpoint_failed")
+        self.assertNotIn("export_timeline", [
+            name for name, _ in refused.session.calls])
+
+    async def test_source_bound_delivery_frontier_avoids_mechanical_rediscovery(self):
+        """Real Super VL #45731089541 saved a native project, then searched
+        again for export. Keep only evidenced, granted delivery choices visible.
+        The matched fixture selects all operations; it does not prove creativity.
+        """
+        from studio_next.native_render_evidence import (
+            REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES, AUDIO_ENVELOPE,
+            DESTINATION_FIELD, SAVED_RENDER_FIELD, SAVED_RENDER_MEDIA_FIELD)
+        from studio_next.native_creative_audit import audit_native_journal
+        path = "/synthetic/delivery.mp4"
+
+        class DeliverySession(FakeSession):
+            def __init__(self, clip_count):
+                super().__init__()
+                self.clip_count = clip_count
+                self.tools.extend(SimpleNamespace(name=name, description=name,
+                    input_schema={"type": "object"}) for name in (
+                        "get_project", "save_project", "export_timeline",
+                        TIMED_FRAMES, AUDIO_ENVELOPE))
+
+            async def call_tool(self, name, arguments):
+                self.calls.append((name, arguments))
+                if name == "get_project":
+                    value = {"mcp": {"hasProject": True},
+                             "project": {"currentTimelineId": "film"},
+                             "currentTimeline": {"id": "film", "clipCount": self.clip_count}}
+                elif name == "save_project":
+                    value = {"success": True, "action": name,
+                             "result": {"project": {"path": "/synthetic/native", "modified": "t1"}}}
+                elif name == "export_timeline":
+                    value = {"success": True, "action": name, "projectPath": "/synthetic/native",
+                             "timeline": {"id": "film"}, "outputPath": arguments["outputPath"],
+                             "result": {"started": True, "outputPath": arguments["outputPath"]}}
+                elif name == "zx7_verify_native_export":
+                    value = {"physical_export_verified": True, "native_export_sha256": "a" * 64,
+                             "observation": {"duration_seconds": 6, "audio_present": True,
+                                             "full_picture_and_sound_decoder_completed": True}}
+                else:
+                    raise AssertionError("Unexpected dispatch " + name)
+                return SimpleNamespace(is_error=False, content=[
+                    SimpleNamespace(type="text", text=json.dumps(value))])
+
+        actions = [("save_project", {"previewOnly": False}),
+                   ("export_timeline", {"outputPath": path}),
+                   ("zx7_verify_native_export", {"path": path})]
+
+        class ChoosingModel(ScriptedModel):
+            requires_native_function_contracts = True
+            def __init__(self):
+                super().__init__([])
+                self.pending = list(actions)
+            def decide(self, context):
+                self.observed.append(context)
+                if not self.pending:
+                    return decision("search", query="unrelated creative technique")
+                name, args = self.pending[0]
+                if name not in context["selectable_native_tools"]:
+                    return decision("search", query=name, limit=1)
+                self.pending.pop(0)
+                return decision("invoke", tool=name, inputs=args)
+
+        def make_control(session, model, *, capture=True, turns=4):
+            grants = {t.name: ("write" if t.name in ("update_text_clip", "save_project",
+                "export_timeline") else "read") for t in session.tools}
+            return NativeCreativeControl(session, model, max_turns=turns, catalog_mode="indexed",
+                host_tool_access=grants, required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+                host_content_revision_tools=("update_text_clip",),
+                host_capture_render_project=(lambda *_: ("b" * 64, "c" * 64, "d" * 64)) if capture else None,
+                host_capture_saved_project_identity=(lambda *_: ("/synthetic/native", "t1",
+                    "e" * 64, "f" * 64)) if capture else None)
+
+        session, model = DeliverySession(2), ChoosingModel()
+        control = make_control(session, model)
+        result = await control.run("Choose your own native delivery")
+        # With ready choices the Brain needs exactly 3 decisions, no searches
+        # to discover already-installed delivery operations, and no hidden writes.
+        self.assertEqual([item for item in session.calls if item[0] != "get_project"], actions)
+        self.assertFalse(model.pending)
+        self.assertTrue(all(name in model.observed[i]["selectable_native_tools"]
+                            for i, (name, _) in enumerate(actions)))
+        self.assertTrue(all(name in {t["name"] for t in model.observed[i]["host_native_tool_contracts"]}
+                            for i, (name, _) in enumerate(actions)))
+        self.assertNotIn("zx7_verify_native_export", model.observed[3]["selectable_native_tools"])
+        self.assertEqual(sum(e["kind"] == "capability_searched" for e in result["events"]), 1)
+        self.assertEqual(result["status"], "turn_budget_exhausted")
+        self.assertTrue(audit_native_journal(result["events"],
+            host_tool_access=control.host_tool_access,
+            expected_required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_text_clip",))["journal_chain_structurally_valid"])
+        render = next(e for e in result["events"] if e.get("tool") == "export_timeline"
+                      and e["kind"] == "native_tool_result")
+        self.assertEqual(render[SAVED_RENDER_FIELD], "b" * 64)
+        self.assertEqual(render[SAVED_RENDER_MEDIA_FIELD], "d" * 64)
+        self.assertTrue(render[DESTINATION_FIELD])
+
+        # Matched control: disable only the new affordance, preserving identical
+        # model choices, schemas, native reads/writes, source capture and audit.
+        from unittest.mock import patch
+        baseline_session, baseline_model = DeliverySession(2), ChoosingModel()
+        with patch.object(NativeCreativeControl, "_source_bound_delivery_affordance", return_value=None):
+            baseline = await make_control(baseline_session, baseline_model, turns=7).run(
+                "Choose your own native delivery")
+        self.assertEqual(baseline_session.calls, session.calls)
+        self.assertFalse(baseline_model.pending)
+        self.assertEqual(sum(e["kind"] == "capability_searched" for e in baseline["events"]), 4)
+        self.assertEqual(len(baseline_model.observed) - len(model.observed), 3)
+        self.assertEqual(baseline["status"], result["status"])
+
+        # No stale verification offer, no grant widening, no invented capture.
+        control.events.append({"kind": "native_read_tool_reported_error",
+                               "tool": "zx7_verify_native_export", DESTINATION_FIELD: render[DESTINATION_FIELD]})
+        self.assertEqual(control._source_bound_delivery_affordance(control._current_export_evidence()),
+                         "zx7_verify_native_export")
+        control.host_tool_access["zx7_verify_native_export"] = "write"
+        self.assertIsNone(control._source_bound_delivery_affordance(control._current_export_evidence()))
+        control.host_tool_access["zx7_verify_native_export"] = "read"
+        render = next(e for e in control.events if e.get("tool") == "export_timeline"
+                      and e["kind"] == "native_tool_result")
+        render[SAVED_RENDER_MEDIA_FIELD] = "not-a-digest"
+        self.assertIsNone(control._source_bound_delivery_affordance(control._current_export_evidence()))
+        render[SAVED_RENDER_MEDIA_FIELD] = "d" * 64
+        control.events.append({"kind": "native_tool_result", "tool": "update_text_clip",
+                               "host_application_write_acknowledged": True})
+        self.assertEqual(control._source_bound_delivery_affordance(control._current_export_evidence()), "save_project")
+
+        for count, capture in ((0, True), (None, True), (2, False)):
+            with self.subTest(count=count, capture=capture):
+                other = DeliverySession(count)
+                brain = ScriptedModel([decision("search", query="unrelated")])
+                await make_control(other, brain, capture=capture, turns=1).run("Choose a creative method")
+                self.assertFalse(set(name for name, _ in actions) & set(brain.observed[0]["selectable_native_tools"]))
+                self.assertEqual(other.calls, [("get_project", {})])
+
+    async def test_owner_delivery_offer_is_available_after_save_and_model_selects_exact_args(self):
+        from studio_next.body_editor_policy import EditorConfig, OwnerExportOffer
+        from studio_next.native_render_evidence import (
+            REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR, TIMED_FRAMES, AUDIO_ENVELOPE)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("projects", "staging", "outputs"):
+                (root / name).mkdir()
+            class ScopedDelivery(FakeSession):
+                def __init__(self):
+                    super().__init__()
+                    self.tools.extend(SimpleNamespace(name=name, description=name,
+                        input_schema={"type": "object"}) for name in (
+                            "get_project", "save_project", TIMED_FRAMES, AUDIO_ENVELOPE))
+                    self.tools.append(SimpleNamespace(name="check_export_readiness", description="Read only",
+                        input_schema={"type": "object", "properties": {
+                            "target": {"enum": ["h264_project"]}, "resolution": {"enum": ["project"]},
+                            "fps": {"type": "number"}, "range": {"enum": ["full", "custom"]},
+                            "startSeconds": {"type": "number"}, "endSeconds": {"type": "number"}}}))
+                    self.host_reads = []
+                    self.width = 640
+                    self.duration = 6
+                    self.range_offset = 0
+                    self.tools.append(SimpleNamespace(name="export_timeline", description="Native export",
+                        input_schema={"type": "object", "properties": {
+                            "outputPath": {"type": "string"}, "target": {"enum": ["h264_project"]},
+                            "resolution": {"enum": ["project"]}, "fps": {"type": "number"},
+                            "range": {"enum": ["full", "custom"]},
+                            "startSeconds": {"type": "number"}, "endSeconds": {"type": "number"},
+                            "previewOnly": {"type": "boolean"}}, "required": ["outputPath"]}))
+                async def call_tool(self, name, arguments):
+                    self.calls.append((name, arguments))
+                    if name == "get_project":
+                        value = {"mcp": {"hasProject": True},
+                            "project": {"currentTimelineId": "film"},
+                            "currentTimeline": {"id": "film", "clipCount": 2}}
+                    elif name == "save_project":
+                        value = {"success": True, "action": name,
+                            "result": {"project": {"path": "/synthetic/native", "modified": "t1"}}}
+                    elif name == "export_timeline":
+                        self.assert_path(arguments)
+                        value = {"success": True, "action": name, "projectPath": "/synthetic/native",
+                            "timeline": {"id": "film"}, "outputPath": arguments["outputPath"],
+                            "result": {"started": True, "outputPath": arguments["outputPath"]}}
+                    else:
+                        raise AssertionError("Unexpected dispatch " + name)
+                    return SimpleNamespace(is_error=False, content=[
+                        SimpleNamespace(type="text", text=json.dumps(value))])
+                async def call_host_read(self, name, arguments):
+                    if name != "check_export_readiness":
+                        return await self.call_tool(name, arguments)
+                    self.host_reads.append((name, arguments))
+                    custom = arguments.get("range") == "custom"
+                    start = self.range_offset if custom else 0
+                    duration = arguments["endSeconds"] - arguments["startSeconds"] if custom else self.duration
+                    value = {"ready": True, "blockers": [], "deliveryTarget": {
+                        "container": "mp4", "videoCodec": "h264", "width": self.width,
+                        "height": 360, "fps": 24, "duration": duration,
+                        "rangeStart": start, "rangeEnd": start + duration}}
+                    return SimpleNamespace(is_error=False, content=[
+                        SimpleNamespace(type="text", text=json.dumps(value))])
+                def assert_path(self, arguments):
+                    if not config._policy("export_timeline", arguments, "write"):
+                        raise AssertionError("Unscoped output")
+            session = ScopedDelivery()
+            grants = {t.name: ("write" if t.name in ("update_text_clip", "save_project",
+                "export_timeline") else "read") for t in session.tools}
+            config = EditorConfig("http://127.0.0.1:19790/mcp", root / "projects",
+                root / "staging", root / "outputs", grants, frozenset({"read", "write"}),
+                required_export_delivery={"width": 640, "height": 360, "fps": 24,
+                    "max_duration": 6, "video_codec": "h264"})
+            offer = OwnerExportOffer(config)
+            class ChoosingModel(ScriptedModel):
+                requires_native_function_contracts = True
+                def __init__(self):
+                    super().__init__([])
+                def decide(self, context):
+                    self.observed.append(context)
+                    if len(self.observed) == 1:
+                        return decision("invoke", tool="save_project", inputs={"previewOnly": False})
+                    if len(self.observed) == 3 and "host_owner_delivery_candidate" in context:
+                        candidate = context["host_owner_delivery_candidate"]
+                        return decision("invoke", tool=candidate["tool"], inputs=candidate["arguments"])
+                    return decision("search", query="creative choice")
+            model = ChoosingModel()
+            def make_control(native, brain, candidate_offer, *, host_preflight=False):
+                return NativeCreativeControl(native, brain, max_turns=4, catalog_mode="indexed",
+                    host_tool_access=grants, required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+                    host_content_revision_tools=("update_text_clip",),
+                    host_capture_render_project=lambda *_: ("b"*64, "c"*64, "d"*64),
+                    host_capture_saved_project_identity=lambda *_: ("/synthetic/native", "t1", "e"*64, "f"*64),
+                    host_owner_delivery_offer=candidate_offer,
+                    host_pre_dispatch_rejections=host_preflight)
+            control = make_control(session, model, offer)
+            result = await control.run("Choose a native export or another creative action")
+            self.assertNotIn("host_owner_delivery_candidate", model.observed[0])
+            candidate = model.observed[1]["host_owner_delivery_candidate"]
+            self.assertTrue(candidate["native_readiness_verified"])
+            self.assertEqual(model.observed[2]["host_owner_delivery_candidate"], candidate)
+            self.assertIn("export_timeline", model.observed[2]["selectable_native_tools"])
+            self.assertEqual(session.host_reads, [("check_export_readiness", {
+                "target": "h264_project", "resolution": "project", "fps": 24})])
+            self.assertEqual([item for item in session.calls if item[0] != "get_project"], [
+                ("save_project", {"previewOnly": False}), ("export_timeline", candidate["arguments"])])
+            self.assertNotIn("host_owner_delivery_candidate", model.observed[3])
+            self.assertEqual(list((root / "outputs").iterdir()), [])
+            self.assertIsNone(offer._path)  # retire even before async native file appears
+            from studio_next.native_creative_audit import audit_native_journal, NativeJournalError
+            audit_args = {"host_tool_access": grants,
+                "expected_required_evidence": (REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+                "host_content_revision_tools": ("update_text_clip",)}
+            self.assertTrue(audit_native_journal(result["events"], **audit_args)["journal_chain_structurally_valid"])
+            import copy
+            tampered = copy.deepcopy(result["events"])
+            read = next(e for e in tampered if e["kind"] == "host_owner_delivery_readiness_observation")
+            read["host_attested_read_only"] = False
+            with self.assertRaises(NativeJournalError):
+                audit_native_journal(tampered, **audit_args)
+
+            # Actual mismatching native target must NOT become an offered call.
+            wrong, other = ScopedDelivery(), ChoosingModel()
+            wrong.width = 1920
+            await make_control(wrong, other, OwnerExportOffer(config)).run("Do not guess a profile")
+            self.assertEqual(len(wrong.host_reads), 1)
+            for context in other.observed[1:]:
+                self.assertNotIn("host_owner_delivery_candidate", context)
+                feedback = context["host_owner_delivery_feedback"]
+                self.assertEqual(feedback["status"], "profile_mismatch")
+                self.assertEqual(feedback["observed_delivery"]["width"], 1920)
+            self.assertNotIn("export_timeline", [name for name, _ in wrong.calls])
+
+            # Native timeline duration includes editor workspace padding even
+            # after an explicit short cut is authored. Offer the explicit
+            # bounded window as a choice only if native readback proves it.
+            padded, chooser = ScopedDelivery(), ChoosingModel()
+            padded.duration = 60
+            result = await make_control(padded, chooser, OwnerExportOffer(config)).run("Choose the intended range")
+            option = chooser.observed[1]["host_owner_delivery_candidate"]
+            self.assertEqual(option, chooser.observed[2]["host_owner_delivery_candidate"])
+            self.assertTrue(option["native_readiness_verified"])
+            self.assertEqual(option["full_timeline_observed_duration_seconds"], 60)
+            self.assertTrue(option["excludes_later_timeline_time"])
+            self.assertEqual({k:option["arguments"][k] for k in ("range", "startSeconds", "endSeconds")},
+                {"range":"custom", "startSeconds":0, "endSeconds":6})
+            self.assertEqual([args for _, args in padded.host_reads], [
+                {"target":"h264_project", "resolution":"project", "fps":24},
+                {"target":"h264_project", "resolution":"project", "fps":24,
+                 "range":"custom", "startSeconds":0, "endSeconds":6}])
+            self.assertEqual([args for name,args in padded.calls if name == "export_timeline"], [option["arguments"]])
+            self.assertTrue(audit_native_journal(result["events"], **audit_args)["journal_chain_structurally_valid"])
+            class SavedGraphicsDelivery(ScopedDelivery):
+                async def call_host_read(self, name, arguments):
+                    if name != "get_timeline":
+                        return await super().call_host_read(name, arguments)
+                    self.host_reads.append((name, arguments))
+                    value = {"id": "film", "clipLimitApplied": False,
+                        "tracks": [{"id": "audio", "type": "audio"},
+                                   {"id": "video", "type": "video"}],
+                        "clips": [
+                            {"id": "sound", "trackId": "audio", "assetId": "source",
+                             "type": "audio", "startTime": 0, "duration": 6},
+                            {"id": "title", "trackId": "video", "enabled": True,
+                             "type": "text", "startTime": 6, "duration": 6},
+                        ]}
+                    return SimpleNamespace(is_error=False, content=[
+                        SimpleNamespace(type="text", text=json.dumps(value))])
+
+            visual, chooser = SavedGraphicsDelivery(), ChoosingModel()
+            visual.duration = 60
+            visual.tools[0].input_schema["properties"]["limit"] = {"type": "integer"}
+            await make_control(visual, chooser, OwnerExportOffer(config),
+                               host_preflight=True).run("Choose the intended range")
+            option = chooser.observed[1]["host_owner_delivery_candidate"]
+            self.assertEqual(option["graphics_exclusion_observation"], {
+                "timeline_id": "film", "start_seconds": 0, "end_seconds": 6,
+                "graphics_outside_selected_window": ["title"],
+                "additional_graphics_outside_selected_window": 0,
+            })
+            self.assertEqual(
+                chooser.observed[3]["previous_export_request_graphics_exclusion_observation"],
+                option["graphics_exclusion_observation"])
+            self.assertEqual([args for name,args in visual.calls if name == "export_timeline"],
+                             [option["arguments"]])
+            self.assertEqual([name for name, _ in visual.calls
+                              if name not in ("get_project", "get_timeline")],
+                             ["save_project", "export_timeline"])
+
+            # Same-length but shifted native range is NOT the offered window.
+            shifted, chooser = ScopedDelivery(), ChoosingModel()
+            shifted.duration = 60; shifted.range_offset = 1
+            await make_control(shifted, chooser, OwnerExportOffer(config)).run("Do not guess an altered range")
+            self.assertEqual(len(shifted.host_reads), 2)
+            self.assertTrue(all("host_owner_delivery_candidate" not in c for c in chooser.observed))
+            self.assertFalse(any(name == "export_timeline" for name,_ in shifted.calls))
+
+    async def test_one_selected_full_av_window_replaces_two_reads_without_waiving_proof(self):
+        """Matched controller/auditor fixture: same facts, fewer model calls.
+
+        No actual neural or artistic acceptance is inferred from this test.
+        """
+        from studio_next.native_creative_audit import NativeJournalError, audit_native_journal
+        from studio_next.native_render_evidence import (
+            ACTIVE_AV_WINDOW, AUDIO_ENVELOPE, TIMED_FRAMES, REVIEWED_AV_PAIR,
+            REVIEWED_NATIVE_EVIDENCE, AV_REVIEW_FIELD, AV_PCM_FIELD,
+        )
+        combined_audio_field = "native_av_window_audio"
+        before, after = "/synthetic/before.mp4", "/synthetic/after.mp4"
+        digests = {before: "a" * 64, after: "b" * 64}
+        pictures = [b"\x89PNG\r\n\x1a\nfixture-one", b"\x89PNG\r\n\x1a\nfixture-two"]
+        revised = [b"\x89PNG\r\n\x1a\nfixture-revised", pictures[1]]
+        required = (*REVIEWED_NATIVE_EVIDENCE, REVIEWED_AV_PAIR)
+        revisions = ("update_text_clip",)
+
+        class AVSession(FakeSession):
+            async def call_tool(self, name, arguments):
+                path = arguments.get("outputPath") or arguments.get("path")
+                frames = []
+                if name == "export_timeline":
+                    body = {"success": True, "action": name, "outputPath": path,
+                            "projectPath": "/synthetic/native", "timeline": {"id": "film"},
+                            "result": {"started": True, "outputPath": path}}
+                elif name == "zx7_verify_native_export":
+                    body = {"physical_export_verified": True, "native_export_sha256": digests[path],
+                            "observation": {"duration_seconds": 6, "audio_present": True,
+                                            "full_picture_and_sound_decoder_completed": True}}
+                elif name in (TIMED_FRAMES, ACTIVE_AV_WINDOW, AUDIO_ENVELOPE):
+                    body = {"export_sha256": digests[path]}
+                    if name in (TIMED_FRAMES, ACTIVE_AV_WINDOW):
+                        frames = pictures if path == before else revised
+                        times = arguments.get("frame_seconds", arguments.get("at_seconds"))
+                        body["samples"] = [
+                            {"export_sha256": digests[path],
+                             "sampled_video_seconds_requested": stamp,
+                             "png_sha256": hashlib.sha256(frame).hexdigest()}
+                            for stamp, frame in zip(times, frames, strict=True)]
+                    if name in (AUDIO_ENVELOPE, ACTIVE_AV_WINDOW):
+                        start, duration = arguments["start_seconds"], arguments["duration_seconds"]
+                        audio = {"kind": "verified_native_editor_audio_temporal_envelope",
+                                 "export_sha256": digests[path], "requested_start_seconds": start,
+                                 "requested_duration_seconds": duration,
+                                 "observed_pcm_samples": int(8000 * (6 if mode == "overstated" else duration)),
+                                 "preview_sample_rate": 8000, "preview_pcm_sha256": "c" * 64,
+                                 "intervals": [{"no_nonzero_mono_samples": False}
+                                               for _ in range(arguments["bins"])]}
+                        if name == AUDIO_ENVELOPE:
+                            body = audio
+                        else:
+                            body.update(kind="verified_native_editor_targeted_av_window",
+                                        requested_start_seconds=start,
+                                        requested_duration_seconds=duration, audio_timeline=audio,
+                                        numeric_audio_not_semantic_listening=True,
+                                        human_or_artistic_quality_approved=False)
+                else:
+                    return await super().call_tool(name, arguments)
+                self.calls.append((name, arguments))
+                return SimpleNamespace(is_error=False, content=[
+                    SimpleNamespace(type="text", text=json.dumps(body)),
+                    *[SimpleNamespace(type="image", mime_type="image/png",
+                                      data=base64.b64encode(frame).decode()) for frame in frames]])
+
+        def invoke(tool, **inputs):
+            return decision("invoke", tool=tool, inputs=inputs)
+
+        results = {}
+        for mode in ("separate", "combined", "partial", "overstated"):
+            with self.subTest(mode=mode):
+                session = AVSession()
+                session.tools.extend(SimpleNamespace(
+                    name=name, description="Existing native observation or edit",
+                    input_schema={"type": "object"})
+                    for name in ("export_timeline", TIMED_FRAMES, AUDIO_ENVELOPE, ACTIVE_AV_WINDOW))
+                grants = {tool.name: ("write" if tool.name in {"export_timeline", "update_text_clip"}
+                                     else "read") for tool in session.tools}
+                actions = []
+                for path in (before, after):
+                    if path == after:
+                        actions.append(invoke("update_text_clip", clipId="title", text="Revised"))
+                    actions.extend([invoke("export_timeline", outputPath=path),
+                                    invoke("zx7_verify_native_export", path=path)])
+                    if mode == "separate":
+                        actions.extend([invoke(TIMED_FRAMES, path=path, at_seconds=[1, 4]),
+                                        invoke(AUDIO_ENVELOPE, path=path, start_seconds=0,
+                                               duration_seconds=6, bins=2)])
+                    else:
+                        actions.append(invoke(ACTIVE_AV_WINDOW, path=path, start_seconds=0,
+                                              duration_seconds=5 if mode in ("partial", "overstated") else 6,
+                                              frame_seconds=[1, 4], bins=2))
+                actions.append(decision("finish", summary="Technical fixture, not accepted art"))
+                model = ScriptedModel(actions)
+                result = await NativeCreativeControl(
+                    session, model, max_turns=len(actions), host_tool_access=grants,
+                    required_evidence=required, host_content_revision_tools=revisions,
+                ).run("Choose an editable revision of the actual source")
+                kwargs = dict(host_tool_access=grants, expected_required_evidence=required,
+                              host_content_revision_tools=revisions)
+                report = audit_native_journal(result["events"], **kwargs)
+                results[mode] = (len(actions), len(session.calls))
+                if mode in ("partial", "overstated"):
+                    self.assertEqual(result["status"], "turn_budget_exhausted")
+                    self.assertIsNone(report["reviewed_native_audiovisual_pair"])
+                    continue
+                self.assertEqual(result["status"], "model_finished_unverified")
+                self.assertEqual([p["export_sha256"] for p in report["reviewed_native_audiovisual_pair"]],
+                                 [digests[before], digests[after]])
+                self.assertFalse(report["human_or_artistic_quality_approved"])
+                if mode == "combined":
+                    observed = [e for e in result["events"]
+                                if e.get("kind") == "native_tool_result" and e.get("tool") == ACTIVE_AV_WINDOW]
+                    self.assertEqual(len(observed), 2)
+                    self.assertTrue(all(e[AV_REVIEW_FIELD] == [1, 4] and
+                                        e[combined_audio_field] == [0, 6] and
+                                        e[AV_PCM_FIELD] == "c" * 64 for e in observed))
+                    self.assertEqual(len(model.images_observed), 2)
+                    for field, value in ((combined_audio_field, [0, 5]),
+                                         (combined_audio_field, [False, 6]),
+                                         (AV_PCM_FIELD, "not-sha")):
+                        altered = [dict(e) for e in result["events"]]
+                        next(e for e in reversed(altered) if e.get("kind") == "native_tool_result"
+                             and e.get("tool") == ACTIVE_AV_WINDOW)[field] = value
+                        with self.assertRaises(NativeJournalError):
+                            audit_native_journal(altered, **kwargs)
+                    self.assertNotIn("/synthetic/", json.dumps(result["events"]))
+        self.assertEqual(results["separate"][0] - results["combined"][0], 2)
+        self.assertEqual(results["separate"][1] - results["combined"][1], 2)
+
     async def test_audiovisual_finish_requires_complete_observation_of_both_renders(self):
         from studio_next.native_creative_audit import NativeJournalError, audit_native_journal
         from studio_next.native_render_evidence import (
@@ -1069,7 +2795,9 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                                "projectPath": "/private/native", "timeline": {"id": "film"},
                                "result": {"started": True, "outputPath": path}}
                 elif name == "save_project":
-                    receipt = {"success": True, "action": name}
+                    receipt = {"success": True, "action": name,
+                               "result": {"project": {"path": "/private/native",
+                                                      "modified": "saved-native-iteration"}}}
                 elif name == "zx7_verify_native_export":
                     receipt = {"physical_export_verified": True, "native_export_sha256": digests[path],
                                "observation": {"duration_seconds": 6, "audio_present": True,
@@ -1137,7 +2865,7 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                 def capture(_receipt, _binding, _save):
                     if scenario == "capture-failed":
                         raise OSError("private path must not enter the journal")
-                    return "f" * 64, "e" * 64
+                    return "f" * 64, "e" * 64, "d" * 64
 
                 result = await NativeCreativeControl(
                     session, model, max_turns=len(actions), host_tool_access=grants,
@@ -1145,6 +2873,45 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                     host_capture_render_project=capture,
                 ).run("Review and revise independently verified audiovisual exports")
                 events = result["events"]
+                if scenario == "full":
+                    # Native edit really WAS acknowledged. The prior test used
+                    # model.observed list indices as turn numbers, but picture
+                    # review uses decide_with_images -> images_observed instead
+                    # of observed. Reassemble the complete original model turn
+                    # timeline without dropping actual image-reviewed decisions.
+                    contexts = {ctx["turn"]: ctx for ctx in model.observed}
+                    contexts.update({ctx["turn"]: ctx
+                                     for ctx, _ in model.images_observed})
+                    self.assertEqual(set(contexts), set(range(len(actions))))
+                    self.assertIsNone(contexts[10]["current_reviewed_av_comparison"])
+                    self.assertEqual(contexts[12]["current_reviewed_av_comparison"], {
+                        "matched_picture_seconds": [1, 4],
+                        "sampled_picture_changed": True,
+                        "comparable_audio_window_seconds": [0, 6],
+                        "decoded_audio_changed": False,
+                    })
+                    self.assertIn("finish", contexts[12]["available_actions"])
+                    # With a fully reviewed first A/V cut and adequate runway,
+                    # the host provides facts and does not forbid a new edit.
+                    self.assertEqual(
+                        contexts[5]["post_review_content_edit_budget"], {
+                            "minimum_followup_model_decisions_after_new_content_write": 6,
+                            "remaining_model_decisions_after_this": 7,
+                            "no_recovery_headroom_if_edit_now": False,
+                            "fresh_edit_invalidates_prior_delivery_evidence": True,
+                            "machine_evidence_only_no_tool_dispatch_or_artistic_choice": True,
+                        })
+                    self.assertNotIn("post_review_content_edit_budget", contexts[0])
+                    self.assertTrue(any(
+                        e.get("tool") == "update_text_clip" and
+                        e.get("kind") == "native_tool_result" and
+                        e.get("host_application_write_acknowledged") is True
+                        for e in events))
+                    self.assertEqual([
+                        contexts[i]["host_verified_execution_progress"][
+                            "source_bound_render_save_current"]
+                        for i in (0, 1, 6, 7)],
+                        [False, True, False, True])
                 rejected = [event["missing_completion_evidence"] for event in events
                             if event["kind"] == "model_finish_rejected"]
                 kwargs = dict(host_tool_access=grants, expected_required_evidence=required,
@@ -1172,6 +2939,10 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     [event[SAVED_RENDER_FIELD] for event in events if SAVED_RENDER_FIELD in event],
                     ["f" * 64, "f" * 64])
+                self.assertEqual(
+                    [event["native_render_media_sha256"] for event in events
+                     if "native_render_media_sha256" in event],
+                    ["d" * 64, "d" * 64])
                 audio_receipts = [
                     payload for context in model.observed
                     for payload in map(json.loads, context["last_native_result_texts"])
@@ -1414,6 +3185,65 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len([n for n, _ in bad.calls
                                       if n == "inspect_timeline_frame"]), 1)
 
+        # Actual Super VL #45740294453: a stale host write refusal clears
+        # get_project; a subsequently selected preview must not dispatch
+        # until the model independently refreshes that observation.
+        from studio_next.body_editor_client import (
+            HOST_PRE_DISPATCH_META, native_input_digest)
+
+        class StaleFrameSession(FrameSession):
+            async def call_tool(self, name, inputs):
+                if name == "update_text_clip":
+                    self.calls.append((name, inputs))
+                    return SimpleNamespace(is_error=True, meta={
+                        HOST_PRE_DISPATCH_META: {
+                            "version": 1, "tool": name,
+                            "inputs_sha256": native_input_digest(inputs),
+                            "code": "native_identity_model_observation_stale",
+                        }}, content=[SimpleNamespace(
+                            type="text", text="Host rejected stale identity")])
+                return await super().call_tool(name, inputs)
+
+        stale = StaleFrameSession()
+        recovery = ScriptedModel([
+            decision("invoke", tool="update_text_clip",
+                     inputs={"clipId": "one", "text": "Revised"}),
+            decision("invoke", tool="inspect_timeline_frame",
+                     inputs={"includeImage": True}),
+            decision("invoke", tool="get_project", inputs={}),
+            decision("invoke", tool="inspect_timeline_frame",
+                     inputs={"includeImage": True}),
+            decision("finish", summary="Fresh preview is not export proof"),
+        ])
+        recovered = await NativeCreativeControl(
+            stale, recovery, max_turns=5, host_tool_access=grants(stale),
+            host_pre_dispatch_rejections=True,
+            host_verified_timeline_preview_tools=("inspect_timeline_frame",),
+            required_evidence=("physical_export_verified",)).run(
+                "Recover a source-bound preview after stale native identity")
+        self.assertEqual([name for name, _ in stale.calls],
+                         ["get_project", "update_text_clip", "get_project",
+                          "inspect_timeline_frame"])
+        self.assertEqual(len(recovery.images_observed), 1)
+        self.assertEqual(recovery.images_observed[0][1], [("image/jpeg", jpeg)])
+        self.assertTrue(any(e["kind"] == "host_tool_rejected_before_dispatch"
+                            and e["rejection_code"] ==
+                            "native_identity_model_observation_stale"
+                            for e in recovered["events"]))
+        refused = [e for e in recovered["events"]
+                   if e["kind"] == "model_action_rejected" and
+                   e["tool"] == "inspect_timeline_frame"]
+        self.assertEqual(len(refused), 1)
+        self.assertEqual(refused[0]["validation_keyword"],
+                         "native_preview_needs_project_observation")
+        self.assertTrue(refused[0]["no_native_dispatch"])
+        self.assertFalse(any(e.get("independently_verified_export_sha256")
+                             for e in recovered["events"]))
+        self.assertTrue(audit_native_journal(
+            recovered["events"], host_tool_access=grants(stale),
+            host_pre_dispatch_rejections=True)[
+                "journal_chain_structurally_valid"])
+
         bad = FrameSession()
         with self.assertRaises(NativeCreativeControlError):
             NativeCreativeControl(
@@ -1634,6 +3464,58 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(FileExistsError):
                 await NativeCreativeControl(FakeSession(), ScriptedModel([]),
                     receipt_path=receipt).run("Never overwrite receipts")
+
+    async def test_media_decision_rationale_survives_metadata_without_persisting(self):
+        png = b"\x89PNG\r\n\x1a\n" + b"fixture"
+        sha = hashlib.sha256(png).hexdigest()
+        export = "a" * 64
+        private = "MODEL-PRIVATE-OBSERVATION: " + "é" * 600
+        session = FakeSession()
+        async def call(name, inputs):
+            session.calls.append((name, inputs))
+            if name == "zx7_verify_native_export":
+                payload = {"physical_export_verified": True,
+                           "native_export_sha256": export}
+            elif name == "zx7_observe_verified_export_frame":
+                payload = {"export_sha256": export, "png_sha256": sha}
+                return SimpleNamespace(is_error=False, content=[
+                    SimpleNamespace(type="text", text=json.dumps(payload)),
+                    SimpleNamespace(type="image", mime_type="image/png",
+                                    data=base64.b64encode(png).decode())])
+            else:
+                payload = {"success": True, "clips": []}
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(payload))])
+        session.call_tool = call
+        model = ScriptedModel([
+            decision("invoke", tool="zx7_verify_native_export", inputs={}),
+            decision("invoke", tool="zx7_observe_verified_export_frame", inputs={}),
+            {**decision("invoke", tool="get_timeline", inputs={}), "reason": private},
+            decision("describe", tool="update_text_clip"),
+            decision("finish", summary="Not independently assessed"),
+        ])
+        with tempfile.TemporaryDirectory() as root:
+            journal = Path(root) / "private.jsonl"
+            result = await NativeCreativeControl(session, model, max_turns=5,
+                receipt_path=journal).run("Review then inspect an editable timeline")
+            self.assertNotIn("historical_model_media_rationales", model.observed[0])
+            self.assertEqual(len(model.images_observed), 1)
+            for ctx in model.observed[-2:]:
+                note = ctx["historical_model_media_rationales"]["picture"]
+                self.assertEqual(note["decision_turn"], 2)
+                self.assertEqual(note["image_sha256"], [sha])
+                self.assertEqual(note["observed_export_sha256"], export)
+                self.assertEqual(note["action"], "invoke")
+                self.assertEqual(note["tool"], "get_timeline")
+                self.assertTrue(note["reason_truncated"])
+                self.assertTrue(note["reason"].startswith("MODEL-PRIVATE-OBSERVATION"))
+                self.assertLessEqual(len(note["reason"].encode("utf-8")), 512)
+                self.assertFalse(note["host_verified_semantics"])
+                self.assertFalse(note["current_native_state_or_tool_authority"])
+            self.assertNotIn("MODEL-PRIVATE-OBSERVATION", journal.read_text())
+            self.assertNotIn("MODEL-PRIVATE-OBSERVATION", json.dumps(result))
+            self.assertEqual(len(session.calls), 3)
+            self.assertFalse(result["artistic_quality_independently_approved"])
 
     async def test_actual_source_bound_frame_reaches_visual_model_only_if_hash_matches(self):
         png = b"\x89PNG\r\n\x1a\n" + b"fixture"
@@ -2792,6 +4674,7 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(model.observed[0]["actual_granted_native_tools"], [])
             self.assertTrue(model.observed[0]["compact_tool_catalog"])
             self.assertNotIn("host_declared_tool_hints", model.observed[0])
+            self.assertNotIn("capability_exact_lookup_index", model.observed[0])
             self.assertEqual(model.observed[0]["capability_overview"]["operation_count"],
                              len(session.tools))
             search = model.observed[1]["last_capability_search_result"]
@@ -2805,6 +4688,279 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(audit_native_journal(
                 result["events"], host_tool_access=grants)["journal_chain_structurally_valid"])
             self.assertFalse(result["native_editing_capability_complete"])
+
+    async def test_indexed_stale_identity_surfaces_only_granted_recovery_read(self):
+        """Retest #45945314825: stale rejection must not strand project recovery."""
+        from studio_next.body_editor_client import (
+            HOST_PRE_DISPATCH_META, native_input_digest)
+        from studio_next.native_creative_audit import audit_native_journal
+
+        class StaleSession(FakeSession):
+            async def call_tool(self, name, inputs):
+                self.calls.append((name, inputs))
+                if name == "update_text_clip":
+                    return SimpleNamespace(is_error=True, meta={
+                        HOST_PRE_DISPATCH_META: {
+                            "version": 1, "tool": name,
+                            "inputs_sha256": native_input_digest(inputs),
+                            "code": "native_identity_model_observation_stale",
+                        }}, content=[SimpleNamespace(
+                            type="text", text="Host rejected stale identity")])
+                self.assert_project_read(name)
+                return SimpleNamespace(is_error=False, content=[SimpleNamespace(
+                    type="text", text=json.dumps({"mcp": {"hasProject": True},
+                        "project": {"id": "existing-project", "assetCount": 1}}))])
+
+            @staticmethod
+            def assert_project_read(name):
+                if name != "get_project":
+                    raise AssertionError("Unexpected native dispatch")
+
+        class RecoveryModel(ScriptedModel):
+            requires_native_function_contracts = True
+
+        for granted, recover, valid_read_schema in (
+                (True, True, True), (True, False, True),
+                (False, False, True), (True, False, False)):
+            with self.subTest(granted=granted, recover=recover,
+                              valid_read_schema=valid_read_schema):
+                session = StaleSession()
+                grants = {"update_text_clip": "write"}
+                if granted:
+                    grants["get_project"] = "read"
+                    session.tools.append(SimpleNamespace(name="get_project",
+                        description="Inspect the current real project",
+                        input_schema=({"type": "object", "properties": {}}
+                            if valid_read_schema else {"type": "object",
+                                "properties": {"requiredContext": {"type": "string"}},
+                                "required": ["requiredContext"]})))
+                session.tools = [tool for tool in session.tools if tool.name in grants]
+                actions = [decision("search", query="update_text_clip", limit=1),
+                           decision("invoke", tool="update_text_clip",
+                                    inputs={"clipId": "title"})]
+                if recover:
+                    actions.append(decision("invoke", tool="get_project", inputs={}))
+                actions.append(decision("finish", summary="Technical recovery only"))
+                model = RecoveryModel(actions)
+                result = await NativeCreativeControl(session, model,
+                    max_turns=len(actions), catalog_mode="indexed",
+                    host_tool_access=grants, host_pre_dispatch_rejections=True
+                    ).run("Recover current native state without choosing an edit")
+                before, after = model.observed[0], model.observed[2]
+                self.assertNotIn("get_project", before["selectable_native_tools"])
+                offered = granted and valid_read_schema
+                self.assertEqual("get_project" in after["selectable_native_tools"], offered)
+                self.assertEqual("get_project" in {
+                    spec["name"] for spec in after["host_native_tool_contracts"]}, offered)
+                self.assertTrue(after["last_host_project_write_reconciliation"][
+                    "native_model_observation_invalidated"])
+                if recover:
+                    self.assertNotIn("get_project", model.observed[3]["selectable_native_tools"])
+                    self.assertIsNone(model.observed[3]["last_host_project_write_reconciliation"])
+                expected = (["get_project"] if offered else []) + ["update_text_clip"]
+                if recover:
+                    expected.append("get_project")
+                self.assertEqual([name for name, _ in session.calls], expected)
+                self.assertTrue(audit_native_journal(result["events"],
+                    host_tool_access=grants, host_pre_dispatch_rejections=True
+                    )["journal_chain_structurally_valid"])
+
+    async def test_rejected_nonexistent_clip_reference_exposes_fresh_granted_inventory(self):
+        """Real Super VL turn 29: unknown clip ID must not strand indexed recovery."""
+        from studio_next.body_editor_client import HOST_PRE_DISPATCH_META, native_input_digest
+        from studio_next.native_creative_audit import audit_native_journal
+
+        class ClipReferenceSession(FakeSession):
+            def __init__(self):
+                super().__init__()
+                self.tools = [
+                    SimpleNamespace(name="get_timeline", description="Inspect live clips",
+                        input_schema={"type": "object", "properties": {
+                            "includeClips": {"type": "boolean"}}}),
+                    SimpleNamespace(name="get_assets", description="Inspect live assets",
+                        input_schema={"type": "object", "properties": {
+                            "limit": {"type": "integer"}}}),
+                    SimpleNamespace(name="set_clip_audio", description="Edit existing clip audio",
+                        input_schema={"type": "object", "properties": {
+                            "clipId": {"type": "string"}}}),
+                ]
+
+            async def call_tool(self, name, inputs):
+                self.calls.append((name, inputs))
+                if name == "set_clip_audio":
+                    return SimpleNamespace(is_error=True, meta={
+                        HOST_PRE_DISPATCH_META: {
+                            "version": 1, "tool": name,
+                            "inputs_sha256": native_input_digest(inputs),
+                            "code": "native_reference_not_in_live_inventory",
+                        }}, content=[SimpleNamespace(
+                            type="text", text="No native write dispatched")])
+                if name == "get_timeline":
+                    return SimpleNamespace(is_error=False, content=[SimpleNamespace(
+                        type="text", text=json.dumps({
+                            "id": "native-timeline", "clipLimitApplied": False,
+                            "tracks": [{"id": "audio-track", "type": "audio"}],
+                            "clips": [{"id": "real-audio-clip", "trackId": "audio-track"}],
+                        }))])
+                raise AssertionError("No unselected native read may run: " + name)
+
+        session = ClipReferenceSession()
+        model = ScriptedModel([
+            decision("search", query="get_timeline", limit=1),
+            decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+            decision("search", query="set_clip_audio", limit=1),
+            decision("invoke", tool="set_clip_audio", inputs={"clipId": "invented-clip"}),
+            decision("finish", summary="Reject mistaken identity without modifying timeline"),
+        ])
+        model.requires_native_function_contracts = True
+        grants = {"get_timeline": "read", "get_assets": "read",
+                  "set_clip_audio": "write"}
+        result = await NativeCreativeControl(session, model,
+            max_turns=5, catalog_mode="indexed", host_tool_access=grants,
+            host_pre_dispatch_rejections=True).run("Inspect original audio and revise")
+        after = model.observed[4]
+        self.assertEqual(after["last_rejected_native_action_feedback"]["rejection_code"],
+                         "native_reference_not_in_live_inventory")
+        self.assertTrue({"get_timeline", "get_assets"}.issubset(
+            after["selectable_native_tools"]))
+        self.assertTrue({"get_timeline", "get_assets"}.issubset({
+            tool["name"] for tool in after["host_native_tool_contracts"]}))
+        self.assertNotIn("get_timeline", [
+            snapshot["tool"] for snapshot in after["native_read_snapshot_cache"]])
+        self.assertEqual(session.calls, [
+            ("get_timeline", {"includeClips": True}),
+            ("set_clip_audio", {"clipId": "invented-clip"})])
+        self.assertTrue(audit_native_journal(result["events"],
+            host_tool_access=grants, host_pre_dispatch_rejections=True
+            )["journal_chain_structurally_valid"])
+
+    async def test_confirmed_placement_refusal_refreshes_observations_and_offers_reads(self):
+        """A denied placement must not keep advertising a stale source inventory."""
+        from studio_next.body_editor_client import HOST_PRE_DISPATCH_META, native_input_digest
+        from studio_next.native_creative_audit import audit_native_journal
+        placement = "add_asset_to_timeline"
+
+        class PlacementSession(FakeSession):
+            def __init__(self):
+                super().__init__()
+                self.changed = False
+                self.tools = [
+                    SimpleNamespace(name="get_project", description="Read project",
+                        input_schema={"type": "object", "properties": {}}),
+                    SimpleNamespace(name="get_assets", description="Read imported assets",
+                        input_schema={"type": "object", "properties": {"limit": {"type": "integer"}}}),
+                    SimpleNamespace(name="get_timeline", description="Read timeline",
+                        input_schema={"type": "object", "properties": {"includeClips": {"type": "boolean"}}}),
+                    SimpleNamespace(name=placement, description="Place imported asset",
+                        input_schema={"type": "object", "properties": {
+                            "trackId": {"type": "string"}, "assetId": {"type": "string"},
+                            "previewOnly": {"type": "boolean"}}}),
+                ]
+
+            async def call_tool(self, name, arguments):
+                self.calls.append((name, arguments))
+                suffix = "new" if self.changed else "old"
+                if name == "get_project":
+                    payload = {"mcp": {"hasProject": True},
+                        "project": {"id": "existing", "assetCount": 1, "currentTimelineId": "current"},
+                        "currentTimeline": {"id": "current", "clipCount": 1}, "assetCount": 1}
+                elif name == "get_assets":
+                    payload = {"count": 1, "limitApplied": False, "assets": [
+                        {"id": "asset-" + suffix, "type": "video", "name": "Imported source"}]}
+                elif name == "get_timeline":
+                    payload = {"id": "current", "tracks": [{"id": "track-" + suffix,
+                        "name": "Picture", "type": "video", "locked": False}]}
+                elif name == placement:
+                    self.changed = True  # source changed independently; no edit by this call
+                    return SimpleNamespace(is_error=True, meta={HOST_PRE_DISPATCH_META: {
+                        "version": 1, "tool": name, "inputs_sha256": native_input_digest(arguments),
+                        "code": "placement_plan_unconfirmed"}}, content=[SimpleNamespace(
+                            type="text", text="Host confirmed no placement submitted")])
+                else:
+                    raise AssertionError(name)
+                return SimpleNamespace(is_error=False, content=[SimpleNamespace(
+                    type="text", text=json.dumps(payload))])
+
+        session = PlacementSession()
+        grants = {t.name: "write" if t.name == placement else "read" for t in session.tools}
+        model = ScriptedModel([
+            decision("search", query="get_project", limit=1),
+            decision("invoke", tool="get_project", inputs={}),
+            decision("search", query="get_timeline", limit=1),
+            decision("invoke", tool="get_timeline", inputs={"includeClips": False}),
+            decision("search", query=placement, limit=1),
+            decision("invoke", tool=placement, inputs={"trackId": "track-old",
+                "assetId": "asset-old", "previewOnly": False}),
+            decision("invoke", tool="get_assets", inputs={"limit": 1}),
+            decision("finish", summary="Technical recovery only"),
+        ])
+        model.requires_native_function_contracts = True
+        model.requires_indexed_native_function_contracts = True
+        result = await NativeCreativeControl(session, model, max_turns=8,
+            catalog_mode="indexed", host_tool_access=grants, host_pre_dispatch_rejections=True,
+            host_verified_top_level_preview_tools=(placement,)).run("Recover placement evidence")
+        before, after = model.observed[5:7]
+        self.assertEqual(before["native_placement_assets"]["assets"][0]["id"], "asset-old")
+        self.assertEqual(before["native_placement_tracks"]["tracks"][0]["id"], "track-old")
+        self.assertEqual(after["native_placement_assets"]["assets"][0]["id"], "asset-new")
+        self.assertEqual(after["native_placement_tracks"]["tracks"][0]["id"], "track-new")
+        self.assertNotIn("get_timeline", [r["tool"] for r in after["native_read_snapshot_cache"]])
+        self.assertTrue({"get_project", "get_assets", "get_timeline"}.issubset(after["selectable_native_tools"]))
+        self.assertEqual(len([name for name, _ in session.calls if name == placement]), 1)
+        self.assertIn(("get_assets", {"limit": 1}), session.calls)
+        self.assertEqual(result["status"], "model_finished_unverified")
+        self.assertTrue(audit_native_journal(result["events"], host_tool_access=grants,
+            host_pre_dispatch_rejections=True)["journal_chain_structurally_valid"])
+
+        # Same denial without asset/timeline READ grants must not invent them.
+        for invalid in (False, True):
+            with self.subTest(invalid_schema=invalid):
+                session = PlacementSession()
+                if invalid:
+                    for t in session.tools:
+                        if t.name in ("get_assets", "get_timeline"):
+                            t.input_schema = {"type": "object", "properties": {
+                                "privateRequired": {"type": "string"}}, "required": ["privateRequired"]}
+                else:
+                    session.tools = [t for t in session.tools if t.name in (placement, "get_project")]
+                grants = {t.name: "write" if t.name == placement else "read" for t in session.tools}
+                model = ScriptedModel([decision("search", query=placement, limit=1),
+                    decision("invoke", tool=placement, inputs={"previewOnly": False}),
+                    decision("finish", summary="Decline further reads")])
+                model.requires_native_function_contracts = True
+                result = await NativeCreativeControl(session, model, max_turns=3,
+                    catalog_mode="indexed", host_tool_access=grants,
+                    host_pre_dispatch_rejections=True).run("No authority expansion")
+                self.assertNotIn("get_assets", model.observed[2]["selectable_native_tools"])
+                self.assertNotIn("get_timeline", model.observed[2]["selectable_native_tools"])
+                self.assertEqual([n for n, _ in session.calls], ["get_project", placement])
+                self.assertEqual(result["status"], "model_finished_unverified")
+
+    async def test_small_exact_index_does_not_make_unselected_native_tool_invokable(self):
+        session = FakeSession()
+        grants = {"get_timeline": "read", "update_text_clip": "write"}
+        session.tools = [tool for tool in session.tools if tool.name in grants]
+        model = ScriptedModel([
+            decision("search", query="native/update_text_clip", limit=1),
+            decision("invoke", tool="update_text_clip", inputs={"clipId": "title"}),
+            decision("finish", summary="Metadata and protocol only"),
+        ])
+        result = await NativeCreativeControl(session, model, max_turns=3,
+            catalog_mode="indexed", host_tool_access=grants).run("Choose an exact native tool")
+        index = model.observed[0]["capability_exact_lookup_index"]
+        self.assertEqual(index["operation_ids"], ["native/get_timeline", "native/update_text_clip"])
+        self.assertIs(index["retrieval_only_not_execution_grant"], True)
+        self.assertNotIn("update_text_clip", model.observed[0]["selectable_native_tools"])
+        self.assertEqual(model.observed[1]["selectable_native_tools"], ["update_text_clip"])
+        self.assertEqual(session.calls, [("update_text_clip", {"clipId": "title"})])
+        self.assertEqual(result["status"], "model_finished_unverified")
+        blocked = FakeSession()
+        blocked.tools = [tool for tool in blocked.tools if tool.name in grants]
+        with self.assertRaises(NativeCreativeControlError):
+            await NativeCreativeControl(blocked, ScriptedModel([
+                decision("invoke", tool="update_text_clip", inputs={"clipId": "title"})]),
+                max_turns=1, catalog_mode="indexed", host_tool_access=grants).run("No metadata grant")
+        self.assertEqual(blocked.calls, [])
 
     async def test_indexed_brain_cannot_invoke_invented_or_ungranted_tools(self):
         session = FakeSession()
@@ -2897,6 +5053,194 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(audit_native_journal(
             result["events"], host_tool_access=grants)["journal_chain_structurally_valid"])
         self.assertFalse(result["native_editing_capability_complete"])
+
+    async def test_full_native_provider_gets_attested_imported_asset_ids_without_dispatch(self):
+        """Real Omni G1 #45545590934: one imported asset, bad guessed ID.
+
+        Reuse installed get_assets as bounded READ evidence after a model-
+        selected real get_project, not a host-selected creative operation.
+        Never invent an ID or lift missing/read-only tool permissions.
+        """
+        from studio_next.native_creative_audit import audit_native_journal
+
+        class NativeInventorySession(FakeSession):
+            def __init__(self, *, count=1, asset_granted=True):
+                super().__init__()
+                self.asset_count = count
+                self.tools = [
+                    SimpleNamespace(name="get_project", description="Read native state",
+                        input_schema={"type": "object", "properties": {}}),
+                    SimpleNamespace(name="get_assets", description="Read actual project assets",
+                        input_schema={"type": "object", "properties": {
+                            "limit": {"type": "integer"}}}),
+                    SimpleNamespace(name="add_asset_to_timeline",
+                        description="Place an observed asset into the editable timeline",
+                        input_schema={"type": "object", "properties": {
+                            "assetId": {"type": "string"},
+                            "previewOnly": {"type": "boolean"}}}),
+                ]
+
+            async def call_tool(self, name, args):
+                self.calls.append((name, args))
+                if name == "get_project":
+                    result = {"mcp": {"hasProject": True},
+                        "project": {"currentTimelineId": "timeline-source",
+                                    "assetCount": self.asset_count},
+                        "currentTimeline": {"id": "timeline-source", "clipCount": 0},
+                        "assetCount": self.asset_count}
+                elif name == "get_assets":
+                    assert args == {"limit": 16}
+                    result = {"count": self.asset_count,
+                        "limitApplied": False,
+                        "assets": ([{"id": "asset-native-source-1",
+                            "name": "synthetic-original.mov", "type": "video"}]
+                                  if self.asset_count else [])}
+                else:
+                    raise AssertionError("Host inventory may never dispatch an edit")
+                return SimpleNamespace(is_error=False,
+                    content=[SimpleNamespace(type="text", text=json.dumps(result))])
+
+        for asset_count, can_read, expected in ((1, True, True),
+                                                 (0, True, False),
+                                                 (1, False, False)):
+            with self.subTest(count=asset_count, read=can_read):
+                session = NativeInventorySession(count=asset_count)
+                grants = {"get_project": "read",
+                          "get_assets": "read" if can_read else "write",
+                          "add_asset_to_timeline": "write"}
+                model = ScriptedModel([
+                    decision("invoke", tool="get_project", inputs={}),
+                    decision("finish", summary="Read only; no edit claimed"),
+                ])
+                model.requires_native_function_contracts = True
+                result = await NativeCreativeControl(
+                    session, model, max_turns=2, catalog_mode="full",
+                    host_tool_access=grants).run("Inspect imported native assets")
+                self.assertEqual(result["status"], "model_finished_unverified")
+                self.assertNotIn("native_placement_assets", model.observed[0])
+                self.assertEqual("native_placement_assets" in model.observed[1], expected)
+                schema = next(x["input_schema"] for x in model.observed[1]["host_native_tool_contracts"]
+                              if x["name"] == "add_asset_to_timeline")
+                if expected:
+                    self.assertEqual(schema["properties"]["assetId"]["enum"],
+                                     ["", "asset-native-source-1"])
+                    self.assertNotIn("assetId", schema.get("required", []))
+                    self.assertEqual(model.observed[1]["native_placement_assets"],
+                        {"assets": [{"id": "asset-native-source-1",
+                                     "name": "synthetic-original.mov",
+                                     "type": "video"}], "count": 1,
+                         "complete": True, "staged_files_require_import": True})
+                    self.assertEqual([name for name, _ in session.calls],
+                                     ["get_project", "get_project", "get_assets"])
+                    self.assertEqual(sum(x["kind"] == "host_placement_asset_observation"
+                                         and x.get("host_attested_read_only") is True
+                                         for x in result["events"]), 1)
+                else:
+                    self.assertNotIn("enum", schema["properties"]["assetId"])
+                    self.assertEqual(session.calls,
+                                     [("get_project", {}), ("get_project", {})])
+                self.assertTrue(audit_native_journal(result["events"],
+                    host_tool_access=grants)["journal_chain_structurally_valid"])
+                self.assertFalse(result["native_editing_capability_complete"])
+
+        # The genuine Omni trial imported a source without choosing a
+        # separate get_project read. A validated import ACK, followed by the
+        # existing host-only project reconciliation, must also expose real
+        # IDs. It is NOT an authorization to auto-place or retry clips.
+        class ImportedNativeSource(NativeInventorySession):
+            def __init__(self):
+                super().__init__(count=0)
+                self.tools.append(SimpleNamespace(
+                    name="import_asset_from_path", description="Import native source",
+                    input_schema={"type": "object", "properties": {
+                        "path": {"type": "string"},
+                        "previewOnly": {"type": "boolean"}}}))
+
+            async def call_tool(self, name, args):
+                if name == "import_asset_from_path":
+                    self.calls.append((name, args))
+                    self.asset_count = 1
+                    result = {"success": True, "result": {
+                        "previewOnly": False, "assetId": "asset-native-source-1"}}
+                    return SimpleNamespace(is_error=False, content=[
+                        SimpleNamespace(type="text", text=json.dumps(result))])
+                return await super().call_tool(name, args)
+
+        imported = ImportedNativeSource()
+        import_model = ScriptedModel([
+            decision("invoke", tool="import_asset_from_path",
+                     inputs={"path": "/original-synthetic.mov",
+                             "previewOnly": False}),
+            decision("finish", summary="Source imported but no film claimed"),
+        ])
+        import_model.requires_native_function_contracts = True
+        import_grants = {"get_project": "read", "get_assets": "read",
+                         "add_asset_to_timeline": "write",
+                         "import_asset_from_path": "write"}
+        imported_result = await NativeCreativeControl(
+            imported, import_model, max_turns=2, catalog_mode="full",
+            host_tool_access=import_grants).run("Choose source import")
+        self.assertEqual(imported_result["status"], "model_finished_unverified")
+        self.assertNotIn("native_placement_assets", import_model.observed[0])
+        self.assertEqual(import_model.observed[1]["native_placement_assets"]["assets"],
+                         [{"id": "asset-native-source-1",
+                           "name": "synthetic-original.mov", "type": "video"}])
+        self.assertEqual(sum(name == "import_asset_from_path"
+                             for name, _ in imported.calls), 1)
+        self.assertEqual(sum(name == "get_assets"
+                             for name, _ in imported.calls), 1)
+        self.assertFalse(any(name == "add_asset_to_timeline"
+                             for name, _ in imported.calls))
+        self.assertTrue(audit_native_journal(imported_result["events"],
+            host_tool_access=import_grants)["journal_chain_structurally_valid"])
+
+        # Real runner run_nvidia_native_trial.py passes --indexed-catalog for
+        # Omni with synthetic WAV. The earlier full-only regression could not
+        # catch this real-entry-path gap. With the same host-authorized import
+        # ACK and a confirmed asset count, the indexed provider MUST receive
+        # the current project-owned native asset ID, never an invented ID.
+        indexed_session = ImportedNativeSource()
+        indexed_model = ScriptedModel([
+            decision("invoke", tool="import_asset_from_path",
+                     inputs={"path": "/original-synthetic.mov",
+                             "previewOnly": False}),
+            decision("finish", summary="Source imported; no film claimed"),
+        ])
+        indexed_model.requires_native_function_contracts = True
+        indexed_result = await NativeCreativeControl(
+            indexed_session, indexed_model, max_turns=2,
+            catalog_mode="indexed", host_tool_access=import_grants,
+            host_possible_effects={
+                "import_asset_from_path": ["project_assets_available"],
+                "add_asset_to_timeline": ["timeline_clips_available"]},
+            host_preconditions={
+                "import_asset_from_path": ["project_open"],
+                "add_asset_to_timeline": ["project_open",
+                                          "project_assets_available"]},
+        ).run("Choose which real synthetic source to import")
+        self.assertEqual(indexed_result["status"], "model_finished_unverified")
+        self.assertNotIn("native_placement_assets", indexed_model.observed[0])
+        self.assertEqual(indexed_model.observed[1]["native_placement_assets"]["assets"],
+                         [{"id": "asset-native-source-1",
+                           "name": "synthetic-original.mov", "type": "video"}])
+        self.assertIn("add_asset_to_timeline",
+                      indexed_model.observed[1]["selectable_native_tools"])
+        indexed_schema = next(x["input_schema"] for x in indexed_model.observed[1]["host_native_tool_contracts"]
+                              if x["name"] == "add_asset_to_timeline")
+        self.assertEqual(indexed_schema["properties"]["assetId"]["enum"],
+                         ["", "asset-native-source-1"])
+        self.assertNotIn("assetId", indexed_schema.get("required", []))
+        native_schema = next(t.input_schema for t in indexed_session.tools
+                             if t.name == "add_asset_to_timeline")
+        self.assertNotIn("enum", native_schema["properties"]["assetId"])
+        self.assertEqual(sum(name == "import_asset_from_path"
+                             for name, _ in indexed_session.calls), 1)
+        self.assertEqual(sum(name == "get_assets"
+                             for name, _ in indexed_session.calls), 1)
+        self.assertFalse(any(name == "add_asset_to_timeline"
+                             for name, _ in indexed_session.calls))
+        self.assertTrue(audit_native_journal(indexed_result["events"],
+            host_tool_access=import_grants)["journal_chain_structurally_valid"])
 
     async def test_empty_native_project_exposes_import_as_host_option_without_autonomous_execution(self):
         """Actual failure #42420526258: an empty project must expose the
@@ -3851,6 +6195,131 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                              "native_error_requires_state_reconciliation")
             self.assertEqual(result["events"][-1]["kind"],
                              "native_tool_uncertain_outcome")
+
+    async def test_contradictory_application_write_receipts_never_mint_ack(self):
+        from studio_next.native_creative_audit import audit_native_journal
+        tool = "update_text_clip"
+        grants = {tool: "write"}
+        for receipt in (
+            {"success": True, "result": {"success": False}},
+            {"success": True, "result": {"success": 1}},
+            {"success": True, "result": {"success": None}},
+            {"success": True, "result": {"error": "native save refused"}},
+            {"success": True, "error": "native error"},
+        ):
+            with self.subTest(receipt=receipt):
+                session = FakeSession()
+                session.tools = [t for t in session.tools if t.name == tool]
+                session.custom_response = SimpleNamespace(is_error=False, content=[
+                    SimpleNamespace(type="text", text=json.dumps(receipt))])
+                inputs = {"clipId": "native-clip", "text": "Edit"}
+                model = ScriptedModel([decision("invoke", tool=tool, inputs=inputs)])
+                result = await NativeCreativeControl(session, model, max_turns=1,
+                    host_tool_access=grants).run("Edit native text once")
+                self.assertEqual(result["status"], "native_error_requires_state_reconciliation")
+                self.assertEqual(session.calls, [(tool, inputs)])
+                self.assertEqual(result["events"][-1]["kind"], "native_tool_uncertain_outcome")
+                self.assertFalse(any(e.get("host_application_write_acknowledged") for e in result["events"]))
+                report = audit_native_journal(result["events"], host_tool_access=grants)
+                self.assertEqual(report["recorded_native_write_result_count"], 0)
+
+    async def test_source_attested_sequence_preview_then_model_selected_apply(self):
+        """Pinned createTimeline returns a flat plan, not a write ACK."""
+        tool = "create_timeline"
+        plan = {"action": tool, "previewOnly": True, "requestedName": "Sequence",
+                "name": "Sequence", "nameAdjusted": False, "width": 640,
+                "height": 360, "fps": 24, "durationSeconds": 6,
+                "color": None, "folderId": None, "copySettingsFromCurrent": True,
+                "switchToTimeline": True, "existingTimelineCount": 1,
+                "currentTimeline": {"id": "native-timeline", "name": "Timeline 1",
+                                    "width": 640, "height": 360, "fps": 24}}
+        apply = {k: plan[k] for k in ("name", "width", "height", "fps", "durationSeconds",
+                "copySettingsFromCurrent", "switchToTimeline")}
+        apply["previewOnly"] = False
+        receipt = {"previewOnly": True, "action": tool,
+                   "message": "Sequence creation plan only. No timeline was created.",
+                   "plan": plan, "suggestedApplyCall": {"tool": tool, "arguments": apply}}
+        class SequenceSession(FakeSession):
+            async def call_tool(self, name, inputs):
+                self.calls.append((name, inputs))
+                value = ({"success": True, "action": tool, "result": {"timelineId": "new"}}
+                         if inputs.get("previewOnly") is False else receipt)
+                return SimpleNamespace(is_error=False, content=[
+                    SimpleNamespace(type="text", text=json.dumps(value))])
+        session = SequenceSession()
+        session.tools = [SimpleNamespace(name=tool, description="Native sequence",
+            input_schema={"type": "object", "properties": {
+                "name": {"type": "string"}, "previewOnly": {"type": "boolean"}}})]
+        model = ScriptedModel([decision("invoke", tool=tool, inputs={"name": "Sequence"}),
+            decision("invoke", tool=tool, inputs={"name": "Sequence", "previewOnly": False}),
+            decision("finish", summary="Applied after independent decision")])
+        result = await NativeCreativeControl(session, model, max_turns=3,
+            host_tool_access={tool: "write"}, host_verified_top_level_preview_tools=(tool,)).run("Edit")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        self.assertEqual(session.calls, [(tool, {"name": "Sequence"}),
+                                        (tool, {"name": "Sequence", "previewOnly": False})])
+        self.assertEqual(len([e for e in result["events"] if e["kind"] == "native_tool_preview"]), 1)
+        self.assertEqual(len([e for e in result["events"] if e.get("host_application_write_acknowledged") is True]), 1)
+
+    def test_flat_plan_attestation_needs_clean_source_and_write_grant(self):
+        from unittest.mock import patch
+        from studio_next.native_editor_source_pin import pinned_electron_plan_previews
+        grants = {"create_timeline": "write", "add_text_clip": "read",
+                  "add_shape_clip": "write", "unknown": "write"}
+        path = Path("/exact-editor-source")
+        target = "studio_next.native_editor_source_pin._source_matches_pinned_electron_mcp"
+        with patch(target, return_value=False):
+            self.assertEqual(pinned_electron_plan_previews(path, grants), ())
+        with patch(target, return_value=True):
+            self.assertEqual(pinned_electron_plan_previews(path, grants),
+                             ("create_timeline", "add_shape_clip"))
+            with self.assertRaises(ValueError):
+                pinned_electron_plan_previews(path, {"create_timeline": "admin"})
+
+    def test_source_attested_flat_plan_receipts_are_strict(self):
+        from studio_next.native_editor_source_pin import source_verified_plan_preview_receipt
+        import copy
+        tool = "create_timeline"
+        plan = {"action": tool, "previewOnly": True, "requestedName": "Sequence",
+                "name": "Sequence", "nameAdjusted": False, "width": 640, "height": 360,
+                "fps": 24, "durationSeconds": 6, "color": None, "folderId": None,
+                "copySettingsFromCurrent": True, "switchToTimeline": True,
+                "existingTimelineCount": 1, "currentTimeline": None}
+        apply = {k: plan[k] for k in ("name", "width", "height", "fps", "durationSeconds",
+                "copySettingsFromCurrent", "switchToTimeline")}
+        receipt = {"previewOnly": True, "action": tool,
+                   "message": "Sequence creation plan only. No timeline was created.",
+                   "plan": plan, "suggestedApplyCall": {"tool": tool,
+                       "arguments": {**apply, "previewOnly": False}}}
+        self.assertTrue(source_verified_plan_preview_receipt(tool, {}, receipt, (tool,)))
+        for inputs, tools in (({"previewOnly": False}, (tool,)), ({}, ()),
+                              ({"previewOnly": 1}, (tool,))):
+            self.assertFalse(source_verified_plan_preview_receipt(tool, inputs, receipt, tools))
+        for key, value in (("success", True), ("action", "other"), ("plan", {}),
+                           ("suggestedApplyCall", {"tool": tool, "arguments": {"previewOnly": False}})):
+            bad = {**receipt, key: value}
+            self.assertFalse(source_verified_plan_preview_receipt(tool, {}, bad, (tool,)))
+        bad = copy.deepcopy(receipt)
+        bad["suggestedApplyCall"]["arguments"]["width"] = 1280
+        self.assertFalse(source_verified_plan_preview_receipt(tool, {}, bad, (tool,)))
+        for kind, message, fields in (
+            ("add_text_clip", "Text clip creation plan only. No timeline change was made.",
+             {"text": "title", "animationPreset": None, "animationMode": "inOut"}),
+            ("add_shape_clip", "Shape clip creation plan only. No timeline change was made.",
+             {"shapeType": "rectangle", "name": "", "crop": {}})):
+            data = {"previewOnly": True, "action": kind, "message": message,
+                    "warning": "", "plan": {**fields, "track": None,
+                    "startSeconds": 0, "durationSeconds": 5, "style": {},
+                    "transform": {}, "keyframes": []}}
+            self.assertTrue(source_verified_plan_preview_receipt(kind, {"previewOnly": True}, data, (kind,)))
+            self.assertFalse(source_verified_plan_preview_receipt(kind, {}, data, (kind,)))
+            self.assertFalse(source_verified_plan_preview_receipt(kind, {"previewOnly": True}, {**data, "success": True}, (kind,)))
+        export = {"previewOnly": True, "action": "export_timeline",
+                  "message": "Export plan only. No render was started.", "projectPath": "/project",
+                  "outputPath": "/output.mp4", "settings": {}, "timeline": {},
+                  "readiness": {"blockers": []}}
+        self.assertTrue(source_verified_plan_preview_receipt("export_timeline", {"previewOnly": True}, export, ("export_timeline",)))
+        self.assertFalse(source_verified_plan_preview_receipt("export_timeline", {}, export, ("export_timeline",)))
 
     async def test_source_pinned_default_clip_edit_previews_do_not_mutate(self):
         """NVIDIA 120B #42436416760 safely reached actual export,
@@ -4986,12 +7455,18 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(model.observed), 3)
             self.assertEqual(session.calls, [])
             events = read_native_journal(receipt)
+            self.assertEqual(events[-1]["error_type"], "LocalModelOutputError")
+            self.assertEqual(events[-1]["reason_code"], "duplicate_json_field")
             self.assertEqual([e["kind"] for e in events][1:], [
                 "model_protocol_response_rejected",
                 "model_protocol_response_rejected",
                 "model_decision_failed"])
             self.assertTrue(audit_native_journal(
                 events, host_tool_access=grants)["journal_chain_structurally_valid"])
+            forged_terminal = json.loads(json.dumps(events))
+            forged_terminal[-1]["reason_code"] = "untrusted-model-content-or-path"
+            with self.assertRaises(NativeJournalError):
+                audit_native_journal(forged_terminal, host_tool_access=grants)
             for change in ({"reason_code": "invented"},
                            {"no_native_dispatch": False},
                            {"remaining_model_output_corrections": 8}):
@@ -5007,11 +7482,13 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                 raise OSError("Model server died; not a generated JSON error")
         session = FakeSession()
         model = NonProtocolFailure([])
+        control = NativeCreativeControl(session, model, max_turns=5)
         with self.assertRaisesRegex(OSError, "Model server died"):
-            await NativeCreativeControl(session, model, max_turns=5).run(
-                "A network error cannot be edited into a model action")
+            await control.run("A network error cannot be edited into a model action")
         self.assertEqual(len(model.observed), 1)
         self.assertEqual(session.calls, [])
+        self.assertEqual(control.events[-1]["error_type"], "OSError")
+        self.assertNotIn("reason_code", control.events[-1])
 
 
     async def test_native_preview_requires_independent_model_commit_and_exposes_exact_host_field(self):
@@ -5043,15 +7520,19 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
             decision("invoke", tool="create_project", inputs={
                 "name": "Model-owned original", "previewOnly": True}),
             decision("invoke", tool="create_project", inputs={
+                "name": "Model-owned original", "previewOnly": True}),
+            decision("invoke", tool="create_project", inputs={
+                "name": "Different model-owned draft", "previewOnly": True}),
+            decision("invoke", tool="create_project", inputs={
                 "name": "Model-owned original", "previewOnly": False}),
             decision("finish", summary="Actual native creation acknowledged; no art approval")])
-        result = await NativeCreativeControl(session, model, max_turns=3,
+        result = await NativeCreativeControl(session, model, max_turns=5,
             host_tool_access=grants,
             required_evidence=("native_write_acknowledged",)).run(
                 "Choose whether to create an editable native project")
         self.assertEqual(result["status"], "model_finished_unverified")
         self.assertEqual([args["previewOnly"] for name,args in session.calls
-                          if name == "create_project"], [True, False])
+                          if name == "create_project"], [True, True, False])
         receipt = model.observed[1]["last_native_preview_feedback"]
         self.assertEqual(receipt["tool"], "create_project")
         self.assertTrue(receipt["host_reported_preview_only"])
@@ -5059,9 +7540,13 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(receipt["native_declared_preview_control"]["field"], "previewOnly")
         self.assertIn("Defaults to true",
                       receipt["native_declared_preview_control"]["description"])
-        self.assertIsNone(model.observed[2]["last_native_preview_feedback"])
+        blocked = model.observed[2]["last_rejected_native_action_feedback"]
+        self.assertEqual(blocked["validation_keyword"], "unchanged_project_creation_preview")
+        self.assertTrue(blocked["no_native_dispatch"])
+        self.assertIs(blocked["commit_requires_explicit_preview_only"], False)
+        self.assertIsNone(model.observed[4]["last_native_preview_feedback"])
         self.assertEqual(sum(e["kind"] == "native_tool_preview"
-                             for e in result["events"]), 1)
+                             for e in result["events"]), 2)
         self.assertEqual(sum(e["kind"] == "native_tool_result" and
                              e.get("tool") == "create_project"
                              for e in result["events"]), 1)
@@ -5130,6 +7615,97 @@ class NativeCreativeControlTests(unittest.IsolatedAsyncioTestCase):
                              for ev in outcome["events"]), 2)
         self.assertTrue(audit_native_journal(
             outcome["events"], host_tool_access=grants)["journal_chain_structurally_valid"])
+
+    async def test_alternating_metadata_search_cycle_reports_repeated_query_without_dispatch(self):
+        from studio_next.native_creative_audit import audit_native_journal
+        session = FakeSession()
+        grants = {tool.name: ("write" if tool.name == "update_text_clip" else "read")
+                  for tool in session.tools}
+        model = ScriptedModel([
+            decision("search", query="edit text", limit=3),
+            decision("search", query="unmatchableword", limit=3),
+            decision("search", query="edit text", limit=3),
+            decision("search", query="unmatchableword", limit=3),
+            decision("search", query="edit text", limit=3),
+            decision("describe", tool="update_text_clip"),
+            decision("search", query="edit text", limit=3),
+            decision("finish", summary="Metadata only"),
+        ])
+        result = await NativeCreativeControl(
+            session, model, max_turns=8, catalog_mode="indexed",
+            host_tool_access=grants).run("Inspect native capabilities")
+        for turn, count in ((3, 1), (4, 1), (5, 2)):
+            feedback = model.observed[turn]["last_capability_search_result"]
+            self.assertTrue(feedback["same_metadata_query_without_new_evidence"])
+            self.assertEqual(feedback["identical_query_repeat_count"], count)
+            self.assertTrue(feedback["no_native_edit_or_inspection_performed"])
+        self.assertFalse(model.observed[2]["last_capability_search_result"].get(
+            "same_metadata_query_without_new_evidence", False))
+        self.assertFalse(model.observed[7]["last_capability_search_result"].get(
+            "same_metadata_query_without_new_evidence", False))
+        # An empty CURRENT search never invents a new candidate. An earlier
+        # exact, genuine model-selected native choice is still selectable:
+        # erasing it made the 120B model rediscover its own tools repeatedly.
+        self.assertEqual(model.observed[4]["last_capability_search_result"]["matches"], [])
+        self.assertEqual(model.observed[4]["selectable_native_tools"],
+                         ["update_text_clip"])
+        self.assertEqual(session.calls, [])
+        searches = [ev for ev in result["events"] if ev["kind"] == "capability_searched"]
+        self.assertEqual([ev["identical_query_repeat_count"] for ev in searches],
+                         [0, 0, 1, 1, 2, 0])
+        self.assertTrue(audit_native_journal(
+            result["events"], host_tool_access=grants)["journal_chain_structurally_valid"])
+
+    async def test_interleaved_empty_catalog_query_retains_no_match_evidence(self):
+        """Real Super VL #46954064089 queried the same empty catalog four times."""
+        from studio_next.native_creative_audit import audit_native_journal
+
+        session = FakeSession()
+        grants = {tool.name: ("write" if tool.name == "update_text_clip" else "read")
+                  for tool in session.tools}
+        model = ScriptedModel([
+            decision("search", query="unmatchableword", limit=3),
+            decision("search", query="edit text", limit=3),
+            decision("describe", tool="update_text_clip"),
+            # Zero physical catalog candidates stay zero across search limits.
+            decision("search", query="unmatchableword", limit=6),
+            decision("finish", summary="Only real metadata was inspected"),
+        ])
+        result = await NativeCreativeControl(
+            session, model, max_turns=5, catalog_mode="indexed",
+            host_tool_access=grants).run("Find model-selected revision tools")
+        repeated = model.observed[4]["last_capability_search_result"]
+        self.assertEqual(repeated["matches"], [])
+        self.assertTrue(repeated["same_empty_catalog_query_seen_earlier"])
+        self.assertEqual(repeated["earlier_empty_catalog_query_count"], 1)
+        # Preserve the existing adjacent/metadata-only streak semantics.
+        self.assertNotIn("same_metadata_query_without_new_evidence", repeated)
+        self.assertEqual(session.calls, [])
+        searches = [e for e in result["events"]
+                    if e["kind"] == "capability_searched"]
+        self.assertEqual([e["identical_query_repeat_count"] for e in searches],
+                         [0, 0, 0])
+        # No private search text is written into durable journal events.
+        self.assertNotIn("unmatchableword", json.dumps(result["events"]))
+        self.assertTrue(audit_native_journal(
+            result["events"], host_tool_access=grants)["journal_chain_structurally_valid"])
+
+    async def test_zero_candidate_search_history_is_bounded_and_never_grants_tools(self):
+        session = FakeSession()
+        grants = {tool.name: ("write" if tool.name == "update_text_clip" else "read")
+                  for tool in session.tools}
+        decisions = [decision("search", query=f"zzzxynonexistenttoken{n}", limit=8)
+                     for n in range(12)]
+        decisions.append(decision("finish", summary="Search diagnostics only"))
+        model = ScriptedModel(decisions)
+        control = NativeCreativeControl(session, model, max_turns=len(decisions),
+                                        catalog_mode="indexed", host_tool_access=grants)
+        outcome = await control.run("Explore only granted native capabilities")
+        self.assertEqual(outcome["status"], "model_finished_unverified")
+        self.assertEqual(len(control._empty_catalog_query_counts), 8)
+        self.assertEqual(session.calls, [])
+        self.assertFalse(any("zzzxynonexistenttoken" in json.dumps(event)
+                             for event in outcome["events"]))
 
     async def test_intervening_model_describe_ends_identical_metadata_search_streak(self):
         session = FakeSession()
@@ -5333,3 +7909,539 @@ class HostNativeFunctionContractTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelObservedAudioClipGrammarTests(unittest.IsolatedAsyncioTestCase):
+    """Real G1 model fabricated set_clip_audio IDs despite a prior native read."""
+
+    @staticmethod
+    def session(*, complete=True, project_switch=False, clips=2,
+                linked_video=False, image_clip=False,
+                reported_clip_count=None, reported_track_count=None):
+        session = FakeSession()
+        session.tools = [
+            SimpleNamespace(name="get_project", description="Actual native project",
+                            input_schema={"type": "object", "properties": {}}),
+            SimpleNamespace(name="get_timeline", description="Actual native clips",
+                            input_schema={"type": "object", "properties": {
+                                "includeClips": {"type": "boolean"}, "limit": {"type": "integer"}}}),
+            SimpleNamespace(name="set_clip_audio", description="Model-selected audio",
+                            # Exact pinned native MCP contract has optional
+                            # singular/plural IDs; neither is in required.
+                            input_schema={"type": "object", "properties": {
+                                "clipId": {"type": "string"},
+                                "clipIds": {"type": "array",
+                                            "items": {"type": "string"}},
+                                "gainDb": {"type": "number"}}}),
+        ]
+        project_reads = 0
+
+        async def call(name, arguments):
+            nonlocal project_reads
+            session.calls.append((name, arguments))
+            if name == "get_project":
+                project_reads += 1
+                active = "film-new" if project_switch and project_reads >= 3 else "film"
+                value = {"mcp": {"hasProject": True},
+                         "project": {"id": "owner-project", "path": "/synthetic/model-selected-project",
+                                     "created": "2026-12-06T00:00:00Z",
+                                     "currentTimelineId": active, "assetCount": 2},
+                         "currentTimeline": {"id": active, "clipCount": clips},
+                         "assetCount": 2}
+            elif name == "get_timeline":
+                value = {
+                    "id": "film", "clipLimitApplied": not complete,
+                    "trackCount": (2 if reported_track_count is None
+                                   else reported_track_count),
+                    "clipCount": (clips if reported_clip_count is None
+                                  else reported_clip_count),
+                    "tracks": [{"id": "picture", "type": "video"},
+                               {"id": "sound", "type": "audio"}],
+                    "clips": [
+                        {"id": f"clip-{i}", "trackId": "sound" if i % 2 else "picture",
+                         "type": ("image" if image_clip and i == 0 else
+                                  ("audio" if i % 2 else "video")),
+                         "assetId": ("source-1" if linked_video and i == 0
+                                     else ("source-1" if i % 2 else "source-0"))}
+                        for i in range(clips)],
+                }
+            elif name == "set_clip_audio":
+                value = {"success": True, "editable": True}
+            else:
+                raise AssertionError("No additional native action is authorized")
+            return SimpleNamespace(is_error=False, content=[
+                SimpleNamespace(type="text", text=json.dumps(value))])
+        session.call_tool = call
+        return session
+
+    async def test_model_selected_complete_native_clip_read_constrains_audio_tool_grammar(self):
+        session = self.session()
+        class NativeAwareModel(ScriptedModel):
+            requires_native_function_contracts = True
+        model = NativeAwareModel([
+            decision("invoke", tool="get_project", inputs={}),
+            decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+            decision("invoke", tool="set_clip_audio",
+                     inputs={"clipId": "clip-1", "gainDb": -3}),
+            decision("finish", summary="No creative quality claimed"),
+        ])
+        grants = {"get_project": "read", "get_timeline": "read",
+                  "set_clip_audio": "write"}
+        await NativeCreativeControl(session, model, max_turns=4,
+                                    host_tool_access=grants).run("Revise source audio")
+        def audio_contract(i):
+            return next(x["input_schema"] for x in model.observed[i][
+                "host_native_tool_contracts"] if x["name"] == "set_clip_audio")
+        self.assertNotIn("enum", audio_contract(0)["properties"]["clipId"])
+        self.assertNotIn("enum", audio_contract(1)["properties"]["clipId"])
+        self.assertEqual(audio_contract(2)["properties"]["clipId"]["enum"],
+                         ["clip-1"])
+        self.assertEqual(audio_contract(2)["properties"]["clipIds"]["items"]["enum"],
+                         ["clip-1"])
+        self.assertNotIn("required", audio_contract(2))
+        # A confirmed write invalidates the old inventory, NOT the host grant.
+        self.assertNotIn("enum", audio_contract(3)["properties"]["clipId"])
+        self.assertNotIn("enum", audio_contract(3)["properties"]["clipIds"]["items"])
+        self.assertNotIn("enum", session.tools[2].input_schema["properties"]["clipId"])
+        self.assertNotIn("enum", session.tools[2].input_schema["properties"]["clipIds"]["items"])
+        self.assertEqual([name for name, _ in session.calls if name == "set_clip_audio"],
+                         ["set_clip_audio"])
+
+    async def test_pinned_linked_video_is_valid_but_image_has_no_source_sound(self):
+        class NativeAwareModel(ScriptedModel):
+            requires_native_function_contracts = True
+        for linked, image, expected in (
+                (True, False, ["clip-0", "clip-1"]),
+                (False, True, ["clip-1"])):
+            with self.subTest(linked=linked, image=image):
+                session = self.session(linked_video=linked, image_clip=image)
+                model = NativeAwareModel([
+                    decision("invoke", tool="get_project", inputs={}),
+                    decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+                    decision("finish", summary="Read only"),
+                ])
+                await NativeCreativeControl(session, model, max_turns=3,
+                    host_tool_access={"get_project": "read", "get_timeline": "read",
+                                      "set_clip_audio": "write"}).run("Read physical audio targets")
+                schema = next(x["input_schema"] for x in model.observed[2][
+                    "host_native_tool_contracts"] if x["name"] == "set_clip_audio")
+                self.assertEqual(schema["properties"]["clipId"]["enum"], expected)
+                self.assertEqual(schema["properties"]["clipIds"]["items"]["enum"],
+                                 expected)
+
+    async def test_partial_or_oversized_model_read_never_creates_artificial_clip_choices(self):
+        class NativeAwareModel(ScriptedModel):
+            requires_native_function_contracts = True
+        for complete, clips in ((False, 2), (True, 67)):
+            with self.subTest(complete=complete, clips=clips):
+                session = self.session(complete=complete, clips=clips)
+                model = NativeAwareModel([
+                    decision("invoke", tool="get_project", inputs={}),
+                    decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+                    decision("finish", summary="Read only"),
+                ])
+                await NativeCreativeControl(session, model, max_turns=3,
+                    host_tool_access={"get_project": "read", "get_timeline": "read",
+                                      "set_clip_audio": "write"}).run("Read current clip IDs")
+                schema = next(x["input_schema"] for x in model.observed[2][
+                    "host_native_tool_contracts"] if x["name"] == "set_clip_audio")
+                self.assertNotIn("enum", schema["properties"]["clipId"])
+                self.assertNotIn("enum", schema["properties"]["clipIds"]["items"])
+
+    async def test_new_project_identity_invalidates_old_complete_clip_ids(self):
+        class NativeAwareModel(ScriptedModel):
+            requires_native_function_contracts = True
+        session = self.session(project_switch=True)
+        model = NativeAwareModel([
+            decision("invoke", tool="get_project", inputs={}),
+            decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+            decision("invoke", tool="get_project", inputs={}),
+            decision("finish", summary="Different project now active"),
+        ])
+        await NativeCreativeControl(session, model, max_turns=4,
+            host_tool_access={"get_project": "read", "get_timeline": "read",
+                              "set_clip_audio": "write"}).run("Do not edit old project")
+        def schema_at(i):
+            return next(x["input_schema"] for x in model.observed[i][
+                "host_native_tool_contracts"] if x["name"] == "set_clip_audio")
+        self.assertEqual(schema_at(2)["properties"]["clipId"]["enum"],
+                         ["clip-1"])
+        self.assertNotIn("enum", schema_at(3)["properties"]["clipId"])
+        self.assertNotIn("enum", schema_at(3)["properties"]["clipIds"]["items"])
+        self.assertFalse(any(name == "set_clip_audio" for name, _ in session.calls))
+
+
+class SourceObservedAVRevisionPaletteTests(unittest.IsolatedAsyncioTestCase):
+    """An actually observed A/V first cut should not make the Brain spend
+    twenty more decisions finding already-granted native editing controls.
+    """
+
+    async def test_current_picture_and_audio_receipts_surface_scoped_edit_options_without_search(self):
+        from studio_next.native_render_evidence import (
+            AUDIO_ENVELOPE, REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, TIMED_FRAMES,
+        )
+
+        class HostObservedReviewController(NativeCreativeControl):
+            fake_verified_for_source_test = False
+
+            def _current_export_evidence(self):
+                observed = super()._current_export_evidence()
+                if self.fake_verified_for_source_test:
+                    # Only the *test* simulates a source-attested finished first
+                    # export. Production MUST use real journal-linked receipts.
+                    sha = "a" * 64
+                    observed["current_verified"] = {sha}
+                    observed["current_timed_frames"] = {sha}
+                    observed["current_full_audio"] = {sha}
+                return observed
+
+        def session():
+            real = FakeSession()
+            for name in ("save_project", "export_timeline",
+                         TIMED_FRAMES, AUDIO_ENVELOPE, "add_shape_clip"):
+                real.tools.append(SimpleNamespace(
+                    name=name, description="Host-attested installed native operation",
+                    input_schema={"type": "object", "properties": {}}))
+            return real
+
+        visible = []
+        for proven in (False, True):
+            real = session()
+            edits = {"update_text_clip", "add_shape_clip"}
+            readonly = {"get_timeline", "zx7_verify_native_export",
+                        "zx7_observe_verified_export_frame", TIMED_FRAMES, AUDIO_ENVELOPE}
+            grants = {t.name: ("read" if t.name in readonly else "write")
+                      for t in real.tools}
+            model = ScriptedModel([decision("search", query="zzzx_nonexistent_palette_fixture")])
+            model.requires_native_function_contracts = True
+            control = HostObservedReviewController(
+                real, model, max_turns=1, catalog_mode="indexed",
+                host_tool_access=grants,
+                required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+                host_content_revision_tools=tuple(sorted(edits)),
+                host_capture_render_project=lambda *_: ("a" * 64, "b" * 64),
+            )
+            control.fake_verified_for_source_test = proven
+            await control.run("The Brain independently revises a verified, audible native film")
+            offered = set(model.observed[0]["selectable_native_tools"])
+            visible.append(offered)
+            self.assertFalse(any(n in edits for n, _ in real.calls))
+            self.assertFalse(any("invented" in name for name in offered))
+            self.assertLessEqual(len(offered), 8)
+            if proven:
+                # Real G1 run #47838945566 exhausted its decision budget after
+                # a verified edited export with no remaining review decision.
+                # The Brain must see the lower-bound mechanical decision cost
+                # BEFORE choosing an optional late content edit. No edit or
+                # automatic native observation is prescribed by the host.
+                budget = model.observed[0]["post_review_content_edit_budget"]
+                self.assertEqual(budget, {
+                    "minimum_followup_model_decisions_after_new_content_write": 6,
+                    "remaining_model_decisions_after_this": 0,
+                    "no_recovery_headroom_if_edit_now": True,
+                    "fresh_edit_invalidates_prior_delivery_evidence": True,
+                    "machine_evidence_only_no_tool_dispatch_or_artistic_choice": True,
+                })
+                self.assertTrue(edits.issubset(offered))
+                self.assertTrue(edits.issubset({
+                    t["name"] for t in model.observed[0]["host_native_tool_contracts"]}))
+            else:
+                self.assertNotIn("post_review_content_edit_budget", model.observed[0])
+                self.assertTrue(edits.isdisjoint(offered))
+        self.assertNotEqual(visible[0], visible[1])
+
+
+class ExactBatchNativeToolModelTests(unittest.IsolatedAsyncioTestCase):
+    """An actual model choice loads several host-authorized native contracts,
+    then invokes them directly. The host must not compose or author edits.
+    """
+
+    async def test_invalid_batch_does_not_abort_session_or_install_partial_tool(self):
+        # An untrusted model may copy a nonexistent or previously revoked ID.
+        # Entire batches must fail without rights escalation or editor calls;
+        # the next independent model query may recover with source-trusted IDs.
+        session = FakeSession()
+        grants = {t.name: ("write" if t.name == "update_text_clip" else "read")
+                  for t in session.tools}
+        model = ScriptedModel([
+            decision("search", query="ids:native/get_timeline,native/imaginary_write", limit=2),
+            decision("search", query="ids:native/get_timeline,native/update_text_clip", limit=2),
+            decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+            decision("finish", summary="Kept the underlying host grants intact"),
+        ])
+        model.requires_native_function_contracts = True
+        result = await NativeCreativeControl(
+            session, model, max_turns=4, catalog_mode="indexed",
+            host_tool_access=grants).run("Find authorized native tools")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        self.assertEqual(session.calls, [("get_timeline", {"includeClips": True})])
+        rejected = model.observed[1]["last_capability_search_result"]
+        self.assertTrue(rejected["invalid_exact_batch_query"])
+        self.assertEqual(rejected["matches"], [])
+        self.assertNotIn("imaginary_write", json.dumps(rejected))
+        self.assertEqual(set(model.observed[2]["selectable_native_tools"]),
+                         {"get_timeline", "update_text_clip"})
+        self.assertEqual(len([e for e in result["events"]
+                              if e["kind"] == "capability_searched"]), 2)
+        self.assertFalse(any(e.get("tool") == "imaginary_write"
+                             for e in result["events"]))
+
+
+    async def test_model_selected_batch_retrieval_exposes_multiple_real_tools(self):
+        session = FakeSession()
+        model = ScriptedModel([
+            decision("search", query="ids:native/get_timeline,native/update_text_clip", limit=2),
+            decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+            decision("invoke", tool="update_text_clip",
+                     inputs={"clipId": "model-chosen", "text": "independent artistic copy"}),
+            decision("finish", summary="Model independently selected the two native calls"),
+        ])
+        model.requires_native_function_contracts = True
+        grants = {tool.name: ("write" if tool.name == "update_text_clip" else "read")
+                  for tool in session.tools}
+        control = NativeCreativeControl(
+            session, model, max_turns=4, catalog_mode="indexed",
+            host_tool_access=grants)
+        result = await control.run("Inspect and revise editable studio graphics")
+        self.assertEqual(result["status"], "model_finished_unverified")
+        self.assertEqual(
+            set(model.observed[1]["selectable_native_tools"]),
+            {"get_timeline", "update_text_clip"})
+        self.assertEqual(
+            {c["name"] for c in model.observed[1]["host_native_tool_contracts"]},
+            {"get_timeline", "update_text_clip"})
+        self.assertEqual(
+            [name for name, _ in session.calls],
+            ["get_timeline", "update_text_clip"])
+        searches = [event for event in result["events"]
+                    if event["kind"] == "capability_searched"]
+        self.assertEqual(len(searches), 1)
+        self.assertEqual(set(searches[0]["result_tool_names"]),
+                         {"get_timeline", "update_text_clip"})
+        self.assertFalse(result["native_editing_capability_complete"])
+
+
+class RetainedModelNativeCapabilityTests(unittest.IsolatedAsyncioTestCase):
+    """Source G1: sequential AI searches must not erase prior exact tool choices."""
+
+    @staticmethod
+    def session(names):
+        session = FakeSession()
+        session.tools = [
+            SimpleNamespace(name=name, description="Real host-granted read " + name,
+                            input_schema={"type": "object", "properties": {}})
+            for name in names]
+        return session
+
+    async def test_separate_exact_searches_retain_both_model_found_native_tools(self):
+        session = self.session(["zx7_read_alpha", "zx7_read_beta"])
+        model = ScriptedModel([
+            decision("search", query="zx7_read_alpha", limit=1),
+            decision("search", query="zx7_read_beta", limit=1),
+            decision("search", query="not_a_real_host_tool_ffffffff", limit=1),
+            decision("invoke", tool="zx7_read_alpha", inputs={}),
+            decision("finish", summary="Only the model chose the real read"),
+        ])
+        model.requires_native_function_contracts = True
+        ctl = NativeCreativeControl(
+            session, model, catalog_mode="indexed", max_turns=5,
+            host_tool_access={"zx7_read_alpha": "read", "zx7_read_beta": "read"})
+        result = await ctl.run("Find two useful native tools, then read the first")
+        self.assertEqual(model.observed[0]["selectable_native_tools"], [])
+        self.assertEqual(set(model.observed[1]["selectable_native_tools"]),
+                         {"zx7_read_alpha"})
+        self.assertEqual(set(model.observed[2]["selectable_native_tools"]),
+                         {"zx7_read_alpha", "zx7_read_beta"})
+        self.assertEqual(set(model.observed[3]["selectable_native_tools"]),
+                         {"zx7_read_alpha", "zx7_read_beta"})
+        self.assertEqual({t["name"] for t in model.observed[3]["host_native_tool_contracts"]},
+                         {"zx7_read_alpha", "zx7_read_beta"})
+        self.assertEqual(session.calls, [("zx7_read_alpha", {})])
+        self.assertEqual(result["status"], "model_finished_unverified")
+        found = [e for e in result["events"] if e["kind"] == "capability_searched"]
+        self.assertEqual(len(found), 3)
+        self.assertEqual([e["result_tool_names"] for e in found],
+                         [["zx7_read_alpha"], ["zx7_read_beta"], []])
+
+    async def test_multiple_model_selected_searches_never_exceed_eight_current_choices(self):
+        names = [f"zx7_read_exact_{i:02d}" for i in range(10)]
+        session = self.session(names)
+        model = ScriptedModel([
+            *(decision("search", query=name, limit=1) for name in names),
+            decision("finish", summary="No tool was invoked"),
+        ])
+        model.requires_native_function_contracts = True
+        result = await NativeCreativeControl(
+            session, model, catalog_mode="indexed", max_turns=11,
+            host_tool_access={name: "read" for name in names}).run(
+                "Browse real granted tools, do not execute them")
+        self.assertLessEqual(len(model.observed[-1]["selectable_native_tools"]), 8)
+        self.assertEqual(set(model.observed[-1]["selectable_native_tools"]),
+                         set(names[-8:]))
+        self.assertEqual(len(model.observed[-1]["host_native_tool_contracts"]), 8)
+        self.assertEqual(session.calls, [])
+        self.assertEqual(result["status"], "model_finished_unverified")
+
+
+class ModelDiscoveredNativeToolVisibilityTests(unittest.TestCase):
+    """A model-found granted tool must not disappear behind host read hints."""
+
+    def test_latest_model_found_edit_survives_eight_host_frontier_slots(self):
+        from studio_next.native_creative_control import _bounded_indexed_native_choices
+
+        host = [f"host_granted_read_{index}" for index in range(8)]
+        model_discovered = ["add_text_clip", "add_track"]
+        visible = _bounded_indexed_native_choices(host, model_discovered)
+        self.assertEqual(len(visible), 8)
+        self.assertEqual(visible[:7], host[:7])
+        self.assertEqual(visible[-1], "add_text_clip")
+        self.assertNotIn("add_track", visible)
+        self.assertEqual(host, [f"host_granted_read_{i}" for i in range(8)])
+        self.assertEqual(model_discovered, ["add_text_clip", "add_track"])
+
+    def test_no_discovered_tool_retains_host_frontier_and_ordinary_order(self):
+        from studio_next.native_creative_control import _bounded_indexed_native_choices
+
+        host = ["get_project", "get_timeline", "inspect_frame"]
+        discovered = ["get_timeline", "add_text_clip"]
+        self.assertEqual(
+            _bounded_indexed_native_choices(host, discovered),
+            ["get_project", "get_timeline", "inspect_frame", "add_text_clip"])
+        self.assertEqual(
+            _bounded_indexed_native_choices(host, []), host)
+        self.assertEqual(
+            _bounded_indexed_native_choices([], ["add_text_clip", "add_track"]),
+            ["add_text_clip", "add_track"])
+
+    def test_do_not_duplicate_or_exceed_provider_eight_tool_contracts(self):
+        from studio_next.native_creative_control import _bounded_indexed_native_choices
+
+        host = [f"current_read_{i}" for i in range(10)]
+        found = ["current_read_2", "model_found_write", "model_found_other"]
+        visible = _bounded_indexed_native_choices(host, found)
+        self.assertEqual(len(visible), 8)
+        self.assertEqual(len(set(visible)), 8)
+        self.assertIn("current_read_2", visible)
+        self.assertIn("model_found_write", visible)
+        self.assertEqual(visible[-1], "model_found_write")
+
+
+
+class SaturatedHostFrontierModelExecutionTests(unittest.IsolatedAsyncioTestCase):
+    """Integration: the actual Brain context offers its found native write."""
+
+    async def test_model_can_invoke_real_found_tool_without_another_search(self):
+        read_hints = [f"granted_native_read_{index}" for index in range(8)]
+
+        class CrowdedNativeController(NativeCreativeControl):
+            def _source_bound_delivery_affordance(self, evidence):
+                self._host_frontier_tools = list(read_hints)
+                return super()._source_bound_delivery_affordance(evidence)
+
+        session = FakeSession()
+        session.tools = [SimpleNamespace(
+            name=name, description="Read-only installed native tool " + name,
+            input_schema={"type": "object", "properties": {}})
+            for name in read_hints]
+        session.tools.append(SimpleNamespace(
+            name="add_text_clip", description="Add a native text clip",
+            input_schema={"type": "object", "properties": {},
+                          "additionalProperties": False}))
+        grants = {name: "read" for name in read_hints}
+        grants["add_text_clip"] = "write"
+        model = ScriptedModel([
+            decision("search", query="add_text_clip", limit=1),
+            decision("invoke", tool="add_text_clip", inputs={}),
+            decision("finish", summary="One model-selected tool call"),
+        ])
+        model.requires_native_function_contracts = True
+        result = await CrowdedNativeController(
+            session, model, catalog_mode="indexed", max_turns=3,
+            host_tool_access=grants).run("Choose the real native clip tool")
+        self.assertNotIn("add_text_clip",
+                         model.observed[0]["selectable_native_tools"])
+        self.assertEqual(len(model.observed[1]["selectable_native_tools"]), 8)
+        self.assertEqual(model.observed[1]["selectable_native_tools"][-1],
+                         "add_text_clip")
+        self.assertIn("add_text_clip",
+                      [contract["name"] for contract in
+                       model.observed[1]["host_native_tool_contracts"]])
+        self.assertEqual(session.calls, [("add_text_clip", {})])
+        self.assertEqual(result["status"], "model_finished_unverified")
+
+
+class ModelObservedNativeSourceInventoryCountTests(unittest.TestCase):
+    """Model tool IDs require a full, internally coherent pinned native read."""
+
+    @staticmethod
+    def sample():
+        return {
+            "id": "film", "clipLimitApplied": False,
+            "trackCount": 2, "clipCount": 2,
+            "tracks": [{"id": "picture", "type": "video"},
+                       {"id": "sound", "type": "audio"}],
+            "clips": [
+                {"id": "video-1", "trackId": "picture", "type": "video",
+                 "assetId": "source-video-1"},
+                {"id": "audio-1", "trackId": "sound", "type": "audio",
+                 "assetId": "source-sound-1"},
+            ],
+        }
+
+    @staticmethod
+    def observed(body):
+        from studio_next.native_creative_control import (
+            _model_read_native_source_clip_inventory)
+        return _model_read_native_source_clip_inventory(
+            [json.dumps(body)], project_id="source-locked-project",
+            active_timeline_id="film")
+
+    def test_complete_pinned_source_read_exposes_real_clip_ids(self):
+        result = self.observed(self.sample())
+        self.assertEqual(result["audio"], {"audio-1": "source-sound-1"})
+        self.assertEqual(result["video"], {"video-1": "source-video-1"})
+
+    def test_native_counts_must_be_present_and_match_exact_arrays(self):
+        for field in ("trackCount", "clipCount"):
+            for value in ("MISSING", True, -1, 0, 3, "2"):
+                with self.subTest(field=field, value=value):
+                    body = self.sample()
+                    if value == "MISSING":
+                        del body[field]
+                    else:
+                        body[field] = value
+                    self.assertIsNone(self.observed(body))
+
+    def test_native_partial_clip_list_cannot_supply_false_audio_choices(self):
+        body = self.sample()
+        body["clips"] = body["clips"][:1]
+        self.assertIsNone(self.observed(body))
+
+
+class NativeModelAudioGrammarCountIntegrityTests(unittest.IsolatedAsyncioTestCase):
+    """No source-bound audio ID enums from contradictory native receipts."""
+
+    async def test_model_selected_get_timeline_with_bad_counts_does_not_pin_fake_ids(self):
+        for kwargs in ({"reported_clip_count": 3},
+                       {"reported_track_count": 3},
+                       {"reported_clip_count": True}):
+            with self.subTest(kwargs=kwargs):
+                session = ModelObservedAudioClipGrammarTests.session(**kwargs)
+                model = ScriptedModel([
+                    decision("invoke", tool="get_project", inputs={}),
+                    decision("invoke", tool="get_timeline", inputs={"includeClips": True}),
+                    decision("finish", summary="Source IDs not confirmed"),
+                ])
+                model.requires_native_function_contracts = True
+                await NativeCreativeControl(
+                    session, model, max_turns=3,
+                    host_tool_access={"get_project": "read", "get_timeline": "read",
+                                      "set_clip_audio": "write"}).run(
+                    "Inspect source audio before any edit")
+                contract = next(item["input_schema"] for item in
+                    model.observed[2]["host_native_tool_contracts"]
+                    if item["name"] == "set_clip_audio")
+                self.assertNotIn("enum", contract["properties"]["clipId"])
+                self.assertNotIn("enum", contract["properties"]["clipIds"]["items"])
+                self.assertFalse(any(name == "set_clip_audio"
+                                     for name, _ in session.calls))

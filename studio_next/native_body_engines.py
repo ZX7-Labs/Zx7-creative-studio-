@@ -18,6 +18,7 @@ import tempfile
 from pathlib import Path
 
 from .blender_scene import validate_blender_shot
+from .media_vault import verify_media_container
 from .motion_bridge import compile_motion_project
 
 
@@ -28,6 +29,8 @@ def render_original_blender(scene_file,video_target,*,trusted_asset_root=None,
     scene_file=Path(scene_file)
     job=json.loads(scene_file.read_text(encoding="utf-8"))
     validate_blender_shot(job,verified_assets_root=trusted_asset_root)
+    for asset in {obj["asset"] for obj in job["objects"] if obj["type"]=="licensed_glb"}:
+        verify_media_container(Path(trusted_asset_root)/asset,"model/gltf-binary")
     destination=Path(video_target)
     if destination.exists() or destination.suffix.lower()!=".mp4":
         raise ValueError("Only a new real 3D MP4 may be produced")
