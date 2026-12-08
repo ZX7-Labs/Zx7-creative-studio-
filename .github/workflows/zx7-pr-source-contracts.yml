@@ -93,6 +93,8 @@ jobs:
         run: python -m unittest studio_next.test_body_native_senses -v
       - name: Prove generic text-only Brain receives BODY-owned local learned perception
         run: python -m unittest studio_next.test_body_semantic_ingress -v
+      - name: Prove real owner-staged native sources enter live BODY vault before text-only Brain
+        run: python -m unittest studio_next.test_body_first_turn_staged_owner -v
       - name: Prove real planar VFX tracks and preserves encoded BT.709 picture and sound
         run: |
           python -c "import shutil; from studio_next.test_cgi_tracking import TRACKING_READY; assert TRACKING_READY and shutil.which('ffprobe'), 'Physical planar VFX dependencies unavailable'"
