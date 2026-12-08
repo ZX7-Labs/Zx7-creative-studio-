@@ -309,3 +309,85 @@ class RenderTimeNativeSourceCustodyTests(unittest.TestCase):
                      [{**self.pair[0], "destination_sha256": "missing"}, self.pair[1]]):
             with self.subTest(pair=pair):
                 self.assertIsNone(reviewed_native_snapshot_hashes(self.events, pair))
+
+
+class UncertainNativeWriteInvalidatesModelVisibleExportEvidence(unittest.TestCase):
+    """Actual saved export receipts stop being CURRENT after ambiguous writes.
+
+    This tests the Brain's model-visible export view against the same
+    fail-closed uncertainty boundary used by reviewed_render_pair.
+    Nothing is retried or dispatched to an editor/model.
+    """
+
+    def controller(self):
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.test_native_creative_control import FakeSession, ScriptedModel, decision
+        from studio_next.native_render_evidence import REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR
+
+        control = NativeCreativeControl(
+            FakeSession(), ScriptedModel([decision("discover")]),
+            host_tool_access={
+                "export_timeline": "write", "update_text_clip": "write",
+                "zx7_verify_native_export": "read",
+                "zx7_observe_verified_export_samples": "read",
+                "zx7_observe_verified_export_audio_timeline": "read",
+            },
+            required_evidence=(REVIEWED_RENDER_PAIR, REVIEWED_AV_PAIR),
+            host_content_revision_tools=("update_text_clip",))
+        control.events.extend(ReviewedAVPairTests().events())
+        control._verified_exports.update(("a" * 64, "b" * 64))
+        return control
+
+    def test_uncertain_native_writes_revoke_current_picture_sound_and_export_counts(self):
+        for kind in ("native_tool_uncertain_outcome", "native_tool_reported_error"):
+            with self.subTest(kind=kind):
+                control = self.controller()
+                previous = control._current_export_evidence()
+                self.assertEqual(previous["current_verified"], {"b" * 64})
+                self.assertEqual(previous["current_full_audio"], {"b" * 64})
+                self.assertEqual(previous["current_timed_frames"], {"b" * 64})
+
+                control.events.append({
+                    "kind": kind, "tool": "update_text_clip",
+                    "must_reconcile_native_state": True, "no_automatic_retry": True,
+                })
+                current = control._current_export_evidence()
+                for key in ("current_verified", "current_frames",
+                            "current_timed_frames", "current_full_audio",
+                            "current_short_av_exports",
+                            "current_verified_destinations"):
+                    self.assertEqual(current[key], set(), key)
+                self.assertEqual(current["current_verified_output_count"], 0)
+                self.assertEqual(current["same_export_reverification_count"], 0)
+
+    def test_old_file_reverification_does_not_restore_current_after_unknown_write(self):
+        control = self.controller()
+        last_export_ack = dict(control.events[5])
+        last_verify = dict(control.events[6])
+        control.events.append({
+            "kind": "native_tool_uncertain_outcome", "tool": "update_text_clip",
+            "must_reconcile_native_state": True,
+        })
+        # A read of the old MP4's unchanged bytes is NOT reconciliation of
+        # the potentially altered editable project/source after an uncertain write.
+        control.events.append(last_verify)
+        self.assertEqual(control._current_export_evidence()["current_verified"], set())
+        self.assertIsNone(reviewed_render_pair(
+            control.events, {"update_text_clip"}, audiovisual=True))
+
+        # A fresh exact source-bound export ACK followed by physical verification
+        # can establish new CURRENT mechanical evidence; no model success inferred.
+        control.events.extend((last_export_ack, last_verify))
+        self.assertEqual(control._current_export_evidence()["current_verified"],
+                         {"b" * 64})
+
+    def test_rejected_before_dispatch_preserves_existing_review_receipts(self):
+        control = self.controller()
+        control.events.append({
+            "kind": "model_action_rejected", "tool": "update_text_clip",
+            "no_native_dispatch": True,
+        })
+        self.assertEqual(control._current_export_evidence()["current_verified"],
+                         {"b" * 64})
+        self.assertIsNotNone(reviewed_render_pair(
+            control.events, {"update_text_clip"}, audiovisual=True))
