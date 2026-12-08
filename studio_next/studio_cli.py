@@ -365,7 +365,8 @@ def run_workspace(path, *, brief, assets=(), rights=None, project=None,
                   allow_cloud_audio_diagnostics=False, allow_cloud_original_wav_upload=False,
                   allow_public_research=False, searxng_url=None,
                   xvfb_binary=None, display=None,
-                  enable_installed_body=False, delivery_target=None):
+                  enable_installed_body=False, delivery_target=None,
+                  body_perception_base_url=None, body_perception_model_id=None):
     from .native_editor_session import build_parser, run_native_session
     root, config, grants = load_workspace(path)
     if config["provider"] == "external":
@@ -386,6 +387,14 @@ def run_workspace(path, *, brief, assets=(), rights=None, project=None,
     delivery_target = validate_owner_delivery_target(delivery_target)
     if enable_installed_body and config["provider"] != "local":
         raise ValueError("Installed full creative BODY tools are local-only; no unreviewed cloud source exposure")
+    if ((body_perception_base_url is None) != (body_perception_model_id is None)):
+        raise ValueError("BODY learned sensing needs both a local endpoint and installed model ID")
+    if body_perception_model_id is not None:
+        if not enable_installed_body or config["provider"] != "local":
+            raise ValueError("Local learned perception requires locally installed BODY and local text Brain")
+        LocalModelSettings(base_url=body_perception_base_url,
+                           model_id=body_perception_model_id,
+                           timeout_seconds=min(model_timeout, 120))
     if reviewed_revision and reviewed_av_revision:
         raise ValueError("Choose one reviewed revision evidence mode")
     if (type(reviewed_av_revision) is not bool or
@@ -495,6 +504,9 @@ def run_workspace(path, *, brief, assets=(), rights=None, project=None,
                 argv.append("--indexed-catalog")
                 if enable_installed_body:
                     argv.extend(["--body-workspace", str(root)])
+                if body_perception_model_id is not None:
+                    argv.extend(["--body-perception-base-url", body_perception_base_url,
+                                 "--body-perception-model-id", body_perception_model_id])
                 if project_path is not None:
                     argv.extend(["--project", str(project_path)])
                 if allow_cloud_image_upload:
@@ -602,6 +614,10 @@ def main(argv=None):
     prompt.add_argument("--brief")
     prompt.add_argument("--brief-file", type=Path)
     run.add_argument("--asset", action="append", default=[], type=Path)
+    run.add_argument("--body-perception-base-url",
+                     help="Explicit local BODY sensory processor HTTP base URL; no hosted egress")
+    run.add_argument("--body-perception-model-id",
+                     help="Already installed local visual/audio processor ID; Brain remains text-only")
     run.add_argument("--enable-installed-body-tools", action="store_true",
                      help="Explicitly allow local Brain access to host-installed graphics, CGI, VFX, color and sound BODY tools; no network grants")
     run.add_argument("--rights")
@@ -672,7 +688,9 @@ def main(argv=None):
                 allow_cloud_audio_diagnostics=args.allow_cloud_audio_diagnostics,
                 allow_cloud_original_wav_upload=args.allow_cloud_original_wav_upload,
                 xvfb_binary=args.xvfb_binary, display=args.display,
-                enable_installed_body=args.enable_installed_body_tools)
+                enable_installed_body=args.enable_installed_body_tools,
+                body_perception_base_url=args.body_perception_base_url,
+                body_perception_model_id=args.body_perception_model_id)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if args.command == "doctor":
             return 0 if result["ready"] else 2
