@@ -364,7 +364,7 @@ def _stage_asset(path, destination, rights):
 _OWNER_NATIVE_SENSORY_MIME = frozenset({
     "image/png", "image/jpeg", "video/mp4", "video/quicktime", "audio/wav",
 })
-_STAGED_SHA256 = re.compile(r"[0-9a-f]{64}\\Z")
+_STAGED_SHA256 = re.compile("[0-9a-f]{64}")  # used with fullmatch
 
 
 def _admit_staged_owner_sources_to_existing_body(root, ledger):
