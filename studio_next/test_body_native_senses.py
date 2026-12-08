@@ -249,6 +249,63 @@ class FirstTurnPhysicalSenses(unittest.TestCase):
                 manager.close()
                 c.close()
 
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"),
+                         "Actual PCM spectral decoding requires NumPy")
+    def test_silent_pcm_has_no_invented_dominant_frequency(self):
+        from studio_next.body_sensory_ingress import _cochlear_transduction
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "owner-silence.wav"
+            with wave.open(str(path), "wb") as original:
+                original.setnchannels(1)
+                original.setsampwidth(2)
+                original.setframerate(48000)
+                original.writeframes(b"\x00\x00" * 4800)
+            channels = _cochlear_transduction(path)["cochlear_channels"]
+            self.assertEqual(channels["status"], "physical_pcm_frequency_analysis")
+            self.assertIsNone(channels["dominant_hz"],
+                              "FFT bin 1 is not an observed tone in actual silence")
+            self.assertTrue(channels["whole_original_audio_covered"])
+            self.assertTrue(all(window["per_channel_rms"] == [0.0]
+                                for window in channels["timed_pcm_envelope"]))
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"),
+                         "Actual PCM spectral decoding requires NumPy")
+    def test_constant_pcm_dc_is_not_falsely_labeled_a_tone(self):
+        from studio_next.body_sensory_ingress import _cochlear_transduction
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "owner-dc.wav"
+            with wave.open(str(path), "wb") as original:
+                original.setnchannels(1)
+                original.setsampwidth(2)
+                original.setframerate(48000)
+                original.writeframes(struct.pack("<h", 2048) * 4800)
+            channels = _cochlear_transduction(path)["cochlear_channels"]
+            self.assertIsNone(channels["dominant_hz"])
+            self.assertGreater(channels["timed_pcm_envelope"][0]["per_channel_rms"][0], 0)
+            self.assertEqual(channels["per_channel_band_magnitudes"][0], [0.0] * 16)
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"),
+                         "Actual PCM spectral decoding requires NumPy")
+    def test_silent_video_audio_decoder_has_no_invented_frequency(self):
+        import shutil
+        from studio_next.body_sensory_ingress import _video_audio_physical_observation
+        if not shutil.which("ffmpeg"):
+            self.skipTest("Native audio decoder unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "source-audio.wav"
+            with wave.open(str(path), "wb") as original:
+                original.setnchannels(1)
+                original.setsampwidth(2)
+                original.setframerate(16000)
+                original.writeframes(b"\x00\x00" * 16000)
+            channels = _video_audio_physical_observation(
+                path, [{"codec_type": "audio", "channels": 1}])
+            self.assertEqual(channels["status"], "bounded_decoded_original_video_audio")
+            self.assertIsNone(channels["dominant_frequency_hz"])
+            self.assertEqual(channels["resampled_one_second_envelopes"][0]["rms"], 0.0)
+
+
 class NativeFirstTurnSourceBridgeTests(unittest.IsolatedAsyncioTestCase):
     """Full source bytes -> BODY -> unchanged local native Brain, no read call."""
 

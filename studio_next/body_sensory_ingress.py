@@ -149,10 +149,16 @@ def _cochlear_transduction(path):
     edges = np.geomspace(50., high, 17) if high > 50 else np.linspace(0, high, 17)
     for channel in range(details["channels"]):
         samples = pcm[:, channel] / 32768.
-        spectrum = np.abs(np.fft.rfft(samples * np.hanning(count)))
+        # A constant or silent PCM signal has no periodic acoustic peak.
+        # Removing DC before windowing also avoids fabricating low-frequency
+        # energy through the Hann window's spectral leakage.
+        spectrum = np.abs(np.fft.rfft(
+            (samples - samples.mean()) * np.hanning(count)))
         frequencies = np.fft.rfftfreq(count, 1 / rate)
-        peak_index = int(np.argmax(spectrum[1:])) + 1 if count > 1 else 0
-        dominant.append(round(float(frequencies[peak_index]), 3))
+        peak_index = (int(np.argmax(spectrum[1:])) + 1
+                      if count > 1 and np.any(spectrum[1:] > 0) else None)
+        dominant.append(round(float(frequencies[peak_index]), 3)
+                        if peak_index is not None else None)
         levels = []
         for k in range(16):
             selected = spectrum[(frequencies >= edges[k]) &
@@ -459,9 +465,12 @@ def _video_audio_physical_observation(path, streams):
     import numpy as np
     pcm = np.frombuffer(process.stdout, dtype="<i2").astype(np.float32) / 32768.
     length = len(pcm)
-    fft = np.abs(np.fft.rfft(pcm * np.hanning(length)))
+    # Silence/DC is not a detected tone: never turn an empty spectral
+    # observation into the first positive-frequency FFT bin.
+    fft = np.abs(np.fft.rfft((pcm - pcm.mean()) * np.hanning(length)))
     frequencies = np.fft.rfftfreq(length, 1 / 16000)
-    peak = int(np.argmax(fft[1:])) + 1 if length > 1 else 0
+    peak = (int(np.argmax(fft[1:])) + 1
+            if length > 1 and np.any(fft[1:] > 0) else None)
     envelope = []
     for first in range(0, length, 16000):
         part = pcm[first:min(first + 16000, length)]
@@ -477,7 +486,8 @@ def _video_audio_physical_observation(path, streams):
         "original_channel_count": tracks[0].get("channels"),
         "sampled_pcm_frames": length,
         "sample_rate_hz": 16000,
-        "dominant_frequency_hz": round(float(frequencies[peak]), 3),
+        "dominant_frequency_hz": (round(float(frequencies[peak]), 3)
+                                  if peak is not None else None),
         "resampled_one_second_envelopes": envelope,
         "full_original_audio_covered": False,
         "original_pcm_exactness_claimed": False,
