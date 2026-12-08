@@ -664,6 +664,78 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
             finally:
                 coordinator.close()
 
+    def test_native_bundled_body_audio_tool_is_model_selectable_with_text_only_brain(self):
+        """Auditory BODY, not the Brain, owns the WAV transport capability.
+
+        The previous native catalog hid usable audio from non-omni Brains.
+        Require the same actual host-granted real export audio reader to be
+        discoverable without the Brain itself accepting audio content tokens.
+        """
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.native_render_evidence import (
+            REVIEWED_AV_PAIR, DESTINATION_FIELD, destination_digest)
+        from studio_next.providers import LocalCreativeModel
+        from studio_next.test_native_creative_control import FakeSession
+        from types import SimpleNamespace
+
+        raw = "zx7_observe_verified_export_audio"
+        with tempfile.TemporaryDirectory() as temp:
+            coordinator = LocalBodyCoordinator(temp)
+            try:
+                session = FakeSession()
+                session.tools.extend([
+                    SimpleNamespace(
+                        name=raw, description="Read exact exported original WAV",
+                        input_schema={"type":"object","properties":{"path":{"type":"string"}}}),
+                    SimpleNamespace(
+                        name="export_timeline", description="Native export",
+                        input_schema={"type":"object","properties":{}}),
+                    SimpleNamespace(
+                        name="zx7_observe_verified_export_samples",
+                        description="Verified picture", input_schema={"type":"object","properties":{}}),
+                    SimpleNamespace(
+                        name="zx7_observe_verified_export_audio_timeline",
+                        description="Full physical PCM",
+                        input_schema={"type":"object","properties":{}}),
+                ])
+                grants = {tool.name: "read" for tool in session.tools}
+                grants["export_timeline"] = "write"
+                model = LocalCreativeModel(LocalModelSettings(
+                    base_url="http://127.0.0.1:8080", model_id="text-only-brain"))
+                observed = []
+
+                def choose(_model, context):
+                    observed.append(context)
+                    return {"action": "search",
+                            "arguments": {"query": "real source audiovisual observation"},
+                            "reason": "Ask the host for its current tools"}
+
+                control = NativeCreativeControl(
+                    session, model, max_turns=1,
+                    catalog_mode="indexed", host_tool_access=grants,
+                    required_evidence=("reviewed_native_render_pair_verified", REVIEWED_AV_PAIR),
+                    host_sensory_workspace=(coordinator, "film"),
+                    host_sensory_semantic_perceptor=self._perceptor(),
+                    host_text_only_brain=True)
+                sha = "a" * 64
+                control._verified_exports.add(sha)
+                control.events.append({
+                    "kind": "native_tool_result", "tool": "zx7_verify_native_export",
+                    "independently_verified_export_sha256": sha,
+                    DESTINATION_FIELD: destination_digest("/private/exports/film.mp4"),
+                    "native_av_review": [6],
+                })
+                with patch.object(LocalCreativeModel, "decide", choose):
+                    result = asyncio.run(control.run(
+                        "Inspect existing verified source picture and soundtrack"))
+                self.assertEqual(result["status"], "turn_budget_exhausted")
+                self.assertEqual(len(observed), 1)
+                self.assertIn(raw, observed[0]["selectable_native_tools"])
+                self.assertEqual(session.calls, [],
+                                 "Tool search must not dispatch owner-media reads")
+            finally:
+                coordinator.close()
+
     def test_local_perception_never_sends_unattested_or_mutated_bytes(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "fake.png"
