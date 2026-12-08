@@ -39,6 +39,80 @@ Aim at unusual excellence **simultaneously** in creative range, originality, int
 
 **9. Communicate evidence rather than optimism.** Say what code exists, which exact-head tests passed, what physical artifacts were actually inspected, where the limits are and what remains unproven. Keep PRs and reproducible receipts traceable. Do not claim unobserved production readiness, future background work or tool actions not performed. A failure is information for architecture, not a reason to weaken the gate.
 
+## First-principles full-function engineering — owner correction, 8 December 2026
+
+**Stop optimizing the wrong abstraction.** The founder rejects an interface
+whose ordinary sensory path consists of the Brain repeatedly asking "what is
+this picture?" or "what does this audio mean?" through discovered actions.
+The target is automatic, source-grounded, learned **digital cognition**:
+sense -> bind/learn -> remember -> predict/imagine -> decide/act -> perceive
+actual consequences. A text-only Brain is a valid target, **not** a claim that
+any untrained model understands arbitrary external vectors. See
+[the binding A–L cross-domain capability](CAPABILITIES.md#first-principles-ai-native-sensory-cognition--binding-cross-domain-capability-8-december-2026),
+[the original scientific derivation](project-brain/EVIDENCE/2026-12-08-FIRST-PRINCIPLES-SENSORY-COGNITION.md)
+and [founder BRIEF](project-brain/BRIEF.md).
+
+**How to engineer it from the root, without shallow mini-products:**
+
+1. **Start at the physical/information boundary.** Specify exactly which
+   properties source photons/pixels, pressure/PCM, sampled motion/geometry,
+   research text/graphs and native project state encode. Track clocks, units,
+   3D coordinates, color spaces, channel layouts, rights and real source
+   revision. Separate information that is measured, learned, predicted or
+   independently evaluated. Do not pretend deterministic signal decoding is
+   cultural meaning or perceptual understanding.
+2. **Trace the learned computation.** Prove which relevant invariances,
+   events, relations, memory dynamics and counterfactuals require trained
+   representation learning. A third-party result demonstrates a possible
+   mechanism, not that ZX7 already has it. If the model is closed/text-only,
+   establish what semantic grounding can actually cross its language-token
+   API; if open-weight, measure a trained projection rather than untrained
+   embeddings. Avoid vendor lock-in and unlicensed weight/data acquisition.
+3. **Design the entire use path before its first production slice.** Sketch
+   host-issued connection, automatic sensing at attach, one perceptual state
+   owner, changed-source events, model-compatible ingress, durable memory,
+   correction by native renders, missing/stale/uncertain states, full A–L
+   compatibility, human intervention and failure recovery. Reuse existing
+   `body_signal`, `body_creative_session`, `native_creative_control`,
+   BODY source/read engines, grants and native save authority; do not fork
+   an inferior editor or invent competing sensory state databases.
+4. **Compare real structural alternatives.** Existing opt-in perception
+   tools, a monolithic compressed representation, a multi-chat helper
+   hierarchy and the naturally attached resident world-state design must
+   be judged on the same real workloads. The B direction is founder intent;
+   algorithms, learning routes and data structures remain revisable on
+   falsifying evidence. Reject a bad approach at the causal bottleneck.
+5. **Verify "natural" as a UX/system property.** On first inference after an
+   authorized attachment, the Brain must already have source-cited
+   perceptual state without choosing any sensory tool. Prior experience
+   survives appropriate context changes, but does not grant rights to
+   revoked sources. New native edits automatically invalidate/recompute
+   the appropriate state and return actual physical changes; native
+   write uncertainty blocks unsupported current evidence, never replays.
+6. **Use hard adversarial creative benchmarks, not claims of understanding.**
+   Same pixels with different dialogue/music/voice expression, same audio
+   with fast picture/occlusion changes, identical captions with opposite
+   underlying meaning, audio/video sync contradictions, silent stretches,
+   multiple languages, color/alpha/3D, human amendments, source swaps and
+   interrupted processes. Include full attention/memory/reconstructions and
+   actual blind human creative-impact review. Measure abstention,
+   misinterpretation and regression at matched cost/compute.
+7. **Never ship the wrong unit of completion.** A `perception_window`,
+   waveform, transcript, segmenter or trained encoder is a tested
+   *component*, not a completed sensory cognitive system. Source CI green
+   is not independent model intelligence or artistic quality. Only the
+   full attach->understand->remember/imagine->native act->reobserve
+   original-workflow proof can close the shared perceptual capability.
+   Build components as part of that reviewed architecture, not a
+   succession of self-contained shallow toys.
+
+**Architecture reviews must distinguish** scientific result from hypothesis,
+technical feasibility from available training/weights, model interface
+access from abstract computation, and automatic model-visible context from
+unbounded background inference. At all times preserve original owner
+rights, host permissions, no private egress, no unsolicited paid inference,
+and full professional A–L release gates.
+
 ## Research-first engineering and resolution discipline (owner mandate, 7 Dec 2026)
 
 **Operating premise: the Creative Studio is an existing integrated system. Improve and finish it; do not begin with a rewrite, blanket incompleteness claim, more planning, or an automatic new framework.** The full A–L contract and genuine independent acceptance remain unchanged. Treat any unexpected failure, weak professional control, missing creative freedom, poor quality, costly model turn, slow workflow, token waste, ambiguous output, security concern or avoidable owner friction—however small—as a *signal to investigate*. It is not automatically permission to alter a proven design or consume expensive resources.
