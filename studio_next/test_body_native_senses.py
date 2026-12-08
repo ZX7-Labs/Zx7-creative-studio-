@@ -260,7 +260,7 @@ class FirstTurnPhysicalSenses(unittest.TestCase):
                 original.setnchannels(1)
                 original.setsampwidth(2)
                 original.setframerate(48000)
-                original.writeframes(b"\\x00\\x00" * 4800)
+                original.writeframes(b"\x00\x00" * 4800)
             channels = _cochlear_transduction(path)["cochlear_channels"]
             self.assertEqual(channels["status"], "physical_pcm_frequency_analysis")
             self.assertIsNone(channels["dominant_hz"],
@@ -282,7 +282,7 @@ class FirstTurnPhysicalSenses(unittest.TestCase):
                 original.setnchannels(1)
                 original.setsampwidth(2)
                 original.setframerate(16000)
-                original.writeframes(b"\\x00\\x00" * 16000)
+                original.writeframes(b"\x00\x00" * 16000)
             channels = _video_audio_physical_observation(
                 path, [{"codec_type": "audio", "channels": 1}])
             self.assertEqual(channels["status"], "bounded_decoded_original_video_audio")
