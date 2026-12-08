@@ -215,16 +215,31 @@ def _video_stream_identity(path):
 
 
 def sense_workspace_for_brain(coordinator, workspace_id, *, provider_id):
-    """One authoritative owner-scoped sensing view before ANY Brain decision.
+    """Original coordinator-based Brain attachment, with one shared vault reader."""
+    if provider_id != "local":
+        return {"schema": "zx7.body.natural_sensory_ingress.v1",
+                "status": "remote_sensory_egress_not_authorized",
+                "source_data_sent": False}
+    return sense_existing_owner_workspace_for_brain(
+        coordinator._workspace(workspace_id), provider_id=provider_id)
 
-    No Brain tool call, artistic prioritization, model weights change or remote
-    owner-media egress. Every result is freshly checked against rights.
+
+def sense_existing_owner_workspace_for_brain(owner_workspace_root, *, provider_id):
+    """Same current MediaVault rights/sensor contract for installed native BODY.
+
+    The source root comes ONLY from the trusted, already-admitted installed
+    BODY adapter. The source is never copied, the provider is never permitted
+    to choose a workspace, and revocations are rechecked before every turn.
     """
     if provider_id != "local":
         return {"schema": "zx7.body.natural_sensory_ingress.v1",
                 "status": "remote_sensory_egress_not_authorized",
                 "source_data_sent": False}
-    workspace = coordinator._workspace(workspace_id)
+    workspace = Path(owner_workspace_root)
+    if (not workspace.is_absolute() or workspace.is_symlink() or
+            (workspace.exists() and not workspace.is_dir()) or
+            workspace.resolve() != workspace):
+        raise PermissionError("Installed BODY sensor requires one actual owner workspace")
     vault_dir = workspace / "vault"
     # An attacker may not replace one user's vault directory with a symlink
     # into another project and have automatically attached Brain sensing it.
@@ -279,7 +294,10 @@ def sense_workspace_for_brain(coordinator, workspace_id, *, provider_id):
             elif original["mime"] == "audio/wav":
                 item["audio"] = _cochlear_transduction(original["path"])
             elif original["mime"].startswith("video/"):
-                item["audiovisual"] = _video_stream_identity(original["path"])
+                # Never tell a frozen Brain that stream metadata is video
+                # perception. Preserve measured real decoded temporal pixels.
+                item["audiovisual"] = _video_physical_temporal_observation(
+                    original["path"])
             else:
                 item["sensory_status"] = "original_source_verified_no_compatible_decoder"
         except (OSError, ValueError, ImportError) as exc:
@@ -313,3 +331,236 @@ def sense_workspace_for_brain(coordinator, workspace_id, *, provider_id):
             for s in base["sources"])
     )
     return base
+
+
+def _video_physical_temporal_observation(path):
+    """Bounded actual decoded RGB evidence, not video understanding.
+
+    The resampling grid is NOT original presentation timestamps or all frames.
+    Original video remains byte-exact at the host; sample omission and
+    unknown speech/objects/semantic movement are explicit in the result.
+    """
+    info = _video_stream_identity(path)
+    if info.get("status") != "source_stream_metadata_probed":
+        return info
+    streams = [stream for stream in info["streams"]
+               if stream.get("codec_type") == "video"]
+    if len(streams) != 1:
+        info["physical_video_sampling"] = {
+            "status": "ambiguous_or_missing_video_stream",
+            "continuous_original_frames_not_transmitted": True}
+        return info
+    # A stable uniform 2 Hz observation is a hard compute/transport budget.
+    # 64 x 64 letterbox preserves aspect ratio, but is spatially lossy.
+    command = [
+        "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error",
+        "-threads", "1", "-i", str(path), "-map", "0:v:0",
+        "-an", "-sn", "-dn", "-vf",
+        "fps=2,scale=64:64:force_original_aspect_ratio=decrease,"
+        "pad=64:64:(ow-iw)/2:(oh-ih)/2:black,format=rgb24",
+        "-frames:v", "12", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1",
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=30,
+                                check=False)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        info["physical_video_sampling"] = {
+            "status": "video_decoder_unavailable_or_budget_exhausted",
+            "continuous_original_frames_not_transmitted": True}
+        return info
+    frame_size = 64 * 64 * 3
+    if (result.returncode or not result.stdout or
+            len(result.stdout) % frame_size or
+            len(result.stdout) > 12 * frame_size):
+        info["physical_video_sampling"] = {
+            "status": "source_video_physical_sample_decode_failed",
+            "continuous_original_frames_not_transmitted": True}
+        return info
+
+    import numpy as np
+    raw = np.frombuffer(result.stdout, dtype=np.uint8)
+    decoded = raw.reshape(-1, 64, 64, 3).astype(np.float32)
+    # Full decoded 64x64 sample pixels contribute to each measured physical
+    # quantity. A luminance centroid describes light, NOT tracked objects.
+    luma = (0.2126 * decoded[:, :, :, 0] +
+            0.7152 * decoded[:, :, :, 1] +
+            0.0722 * decoded[:, :, :, 2])
+    centroids = []
+    coarse_luma = []
+    differences = []
+    for frame_no, frame in enumerate(luma):
+        background = float(frame.min())
+        energy = np.maximum(frame - background, 0.)
+        total = float(energy.sum())
+        positions = np.arange(64, dtype=np.float32)
+        centroids.append(round(
+            float((energy * positions[None, :]).sum() / total / 63)
+            if total > 0 else 0.5, 5))
+        coarse_luma.append([
+            [int(round(float(frame[row * 8:(row + 1) * 8,
+                                   col * 8:(col + 1) * 8].mean())))
+             for col in range(8)] for row in range(8)])
+        if frame_no:
+            differences.append(round(
+                float(np.mean(np.abs(frame - luma[frame_no - 1]))), 4))
+    info["physical_video_sampling"] = {
+        "status": "bounded_decoded_original_video_pixels",
+        "sampled_frame_count": len(centroids),
+        "nominal_resampling_rate_hz": 2,
+        "nominal_sample_grid_seconds_not_original_pts": [
+            frame_no / 2 for frame_no in range(len(centroids))],
+        "luminance_centroid_x_normalized": centroids,
+        "mean_absolute_luma_change_between_samples": differences,
+        "spatial_luma_grid_8x8_each_sample": coarse_luma,
+        "resampled_frame_width": 64,
+        "resampled_frame_height": 64,
+        "spatial_scaling": "letterboxed to 64x64; RGB->luma; source detail lost",
+        "source_full_frame_and_audio_coverage_complete": False,
+        "semantic_motion_speech_music_or_emotion_recognized": False,
+        "original_bytes_remain_retrievable_at_host": True,
+        "no_artistic_event_or_region_selected_by_body": True,
+    }
+    # Digital cochlear *signal* from an original video audio track; keep
+    # distinct from speech/music meaning and from native source audio bytes.
+    info["physical_audio_sampling"] = _video_audio_physical_observation(
+        path, info["streams"])
+    return info
+
+
+def _video_audio_physical_observation(path, streams):
+    """Physically decode one unequivocal original audio track, with loss labels.
+
+    Original multichannel samples are never described as wholly transported:
+    this bounded 16k mono resample is only a measurable acoustic projection.
+    Missing stream is not synonymous with silence in a mixed final render.
+    """
+    tracks = [stream for stream in streams
+              if stream.get("codec_type") == "audio"]
+    if len(tracks) != 1:
+        return {"status": ("original_container_has_no_audio_stream"
+                           if not tracks else "multiple_source_audio_tracks_not_combined"),
+                "original_audio_stream_count": len(tracks),
+                "semantic_hearing_certified": False}
+    try:
+        process = subprocess.run([
+            "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error",
+            "-threads", "1", "-i", str(path), "-map", "0:a:0",
+            "-t", "4", "-vn", "-sn", "-dn", "-ac", "1", "-ar", "16000",
+            "-f", "s16le", "pipe:1",
+        ], capture_output=True, timeout=30, check=False)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return {"status": "source_audio_decoder_unavailable_or_budget_exhausted",
+                "semantic_hearing_certified": False}
+    limit_bytes = 4 * 16000 * 2 + 4096
+    if (process.returncode or not process.stdout or
+            len(process.stdout) % 2 or len(process.stdout) > limit_bytes):
+        return {"status": "source_audio_physical_decode_failed",
+                "semantic_hearing_certified": False}
+    import numpy as np
+    pcm = np.frombuffer(process.stdout, dtype="<i2").astype(np.float32) / 32768.
+    length = len(pcm)
+    fft = np.abs(np.fft.rfft(pcm * np.hanning(length)))
+    frequencies = np.fft.rfftfreq(length, 1 / 16000)
+    peak = int(np.argmax(fft[1:])) + 1 if length > 1 else 0
+    envelope = []
+    for first in range(0, length, 16000):
+        part = pcm[first:min(first + 16000, length)]
+        envelope.append({
+            "first_resampled_pcm_frame": first,
+            "last_resampled_pcm_frame_exclusive": first + len(part),
+            "rms": round(float(np.sqrt(np.mean(part ** 2))), 6),
+            "peak": round(float(np.max(np.abs(part))), 6),
+        })
+    return {
+        "status": "bounded_decoded_original_video_audio",
+        "decoded_channel_layout": "mono 16kHz projection; original layout not preserved",
+        "original_channel_count": tracks[0].get("channels"),
+        "sampled_pcm_frames": length,
+        "sample_rate_hz": 16000,
+        "dominant_frequency_hz": round(float(frequencies[peak]), 3),
+        "resampled_one_second_envelopes": envelope,
+        "full_original_audio_covered": False,
+        "original_pcm_exactness_claimed": False,
+        "words_speakers_music_emotion_recognized": False,
+        "original_media_bytes_preserved_by_host": True,
+    }
+
+
+def sense_native_originals_for_brain(originals, *, source_root,
+                                     local_transport_admitted):
+    """Automatic truth-bound local Brain view of host-attested native originals.
+
+    This is the native editor's EXISTING trusted synthetic original ledger,
+    not a new database, tool, externally supplied model text or permission.
+    Only a host-verified local inference adapter may receive any source data.
+    Real owner-upload rights continue to use MediaVault instead of this
+    synthetic-trial-only path. Every model decision rehashes source bytes.
+    """
+    if type(local_transport_admitted) is not bool:
+        raise ValueError("Native sensory transport grant must be a boolean")
+    if not local_transport_admitted:
+        return {"schema": "zx7.body.native_sensory_ingress.v1",
+                "status": "native_sensory_transport_not_authorized",
+                "source_data_sent": False}
+    if not isinstance(originals, (tuple, list)) or len(originals) > 32:
+        raise ValueError("Bounded native source manifest required")
+    root = Path(source_root)
+    if root.is_symlink() or not root.is_dir() or root.resolve() != root:
+        raise ValueError("Native sensory source root must be a real absolute directory")
+    world = {
+        "schema": "zx7.body.native_sensory_ingress.v1",
+        "status": "verified_native_originals_peripheral_sensed",
+        "brain_requested_sensory_read": False,
+        "body_selected_artistic_importance": False,
+        "semantic_visual_or_audio_understanding_certified": False,
+        "complete_raw_picture_and_audio_bytes_sent_to_brain": False,
+        "original_source_path_is_unchanged_not_copied": True,
+        "source_asset_total": len(originals),
+        "source_assets_not_observed": max(0, len(originals) - _MAX_SOURCE_SENSORS),
+        "sources": [],
+    }
+    identities = set()
+    for position, source in enumerate(originals[:_MAX_SOURCE_SENSORS]):
+        if (not isinstance(source, dict) or set(source) !=
+                {"path", "sha256", "rights"} or
+                source["rights"] != "original generated neutral trial input" or
+                not isinstance(source["path"], str) or
+                not isinstance(source["sha256"], str) or
+                len(source["sha256"]) != 64 or
+                any(c not in "0123456789abcdef" for c in source["sha256"])):
+            raise ValueError("Untrusted native synthetic original manifest")
+        original = Path(source["path"])
+        if (original.is_symlink() or not original.is_file() or
+                original.resolve() != original or original.parent != root or
+                source["sha256"] in identities):
+            raise ValueError("Native synthetic original escapes source/identity custody")
+        identities.add(source["sha256"])
+        if sha256_file(original) != source["sha256"]:
+            raise ValueError("Native original source SHA-256 mismatch before sensing")
+        item = {"source_sha256": source["sha256"],
+                "bytes": original.stat().st_size,
+                "original_source_is_not_a_model_summary": True}
+        suffix = original.suffix.lower()
+        if suffix == ".png":
+            item["mime"] = "image/png"
+            item["visual"] = _retinal_transduction(original)
+        elif suffix == ".wav":
+            item["mime"] = "audio/wav"
+            item["audio"] = _cochlear_transduction(original)
+        elif suffix in (".mp4", ".mov"):
+            item["mime"] = "video/mp4" if suffix == ".mp4" else "video/quicktime"
+            item["audiovisual"] = _video_physical_temporal_observation(original)
+        else:
+            item["mime"] = "unsupported_native_original_type"
+            item["sensory_status"] = "verified_original_no_supported_sensor"
+        if sha256_file(original) != source["sha256"]:
+            raise ValueError("Native original source changed during sensing")
+        world["sources"].append(item)
+        if len(json.dumps(world, ensure_ascii=False, separators=(",", ":")).encode(
+                "utf-8")) > _MAX_SENSORY_CONTEXT_BYTES:
+            world["sources"].pop()
+            world["source_assets_not_observed"] += (
+                min(len(originals), _MAX_SOURCE_SENSORS) - position)
+            world["status"] = "verified_native_originals_sensory_budget_limited"
+            break
+    return world
