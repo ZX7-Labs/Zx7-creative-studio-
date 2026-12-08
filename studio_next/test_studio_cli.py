@@ -387,9 +387,9 @@ class StudioOwnerWorkflowTests(unittest.TestCase):
         self.init()
         source = self.base / "owner-first-turn.png"
         width = height = 40
-        scan = (b"\\x00" + bytes((80, 15, 25)) * width) * height
+        scan = (b"\x00" + bytes((80, 15, 25)) * width) * height
         source.write_bytes(
-            b"\\x89PNG\\r\\n\\x1a\\n" +
+            b"\x89PNG\r\n\x1a\n" +
             chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
             chunk(b"IDAT", zlib.compress(scan)) + chunk(b"IEND", b""))
         original_digest = sha256_file(source)
