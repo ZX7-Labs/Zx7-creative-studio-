@@ -195,8 +195,46 @@ jobs:
           # The live dispatch cannot certify itself; only exact-SHA
           # pull_request offline workflows are admissible evidence.
           gh api "repos/$GITHUB_REPOSITORY/actions/runs?event=pull_request&head_sha=$GITHUB_SHA&per_page=100" > "$RUNNER_TEMP/zx7-full-offline-g1-matrix.json"
+          # Before querying 30 individual job receipts, reject an incomplete
+          # exact-head workflow matrix without extra GitHub API requests.
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          from scripts.offline_nvidia_full_matrix import load_offline_matrix
+
+          root = Path(os.environ["RUNNER_TEMP"])
+          matrix_path = root / "zx7-full-offline-g1-matrix.json"
+          load_offline_matrix(matrix_path, head_sha=os.environ["GITHUB_SHA"])
+          runs = json.loads(matrix_path.read_text(encoding="utf-8"))["workflow_runs"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          receipts = []
+          for run in runs:
+              run_id = run["id"]
+              raw = subprocess.check_output([
+                  "gh", "api",
+                  f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+              ], text=True)
+              data = json.loads(raw)
+              receipts.append({
+                  "run_id": run_id,
+                  "total_count": data.get("total_count"),
+                  "jobs": [
+                      {key: job.get(key) for key in (
+                          "id", "run_id", "head_sha", "run_attempt", "name",
+                          "status", "conclusion")}
+                      for job in data.get("jobs", [])
+                  ],
+              })
+          (root / "zx7-offline-g1-jobs.json").write_text(
+              json.dumps({"jobs_by_run": receipts}, separators=(",", ":")),
+              encoding="utf-8")
+          PY
           python -m scripts.offline_nvidia_full_matrix \
-            "$RUNNER_TEMP/zx7-full-offline-g1-matrix.json" --head-sha "$GITHUB_SHA"
+            "$RUNNER_TEMP/zx7-full-offline-g1-matrix.json" \
+            --job-evidence-json "$RUNNER_TEMP/zx7-offline-g1-jobs.json" \
+            --head-sha "$GITHUB_SHA"
       - name: Fetch only the exact reviewed synthetic resume artifact
         if: inputs.trial_profile == 'resume_first_export' || inputs.trial_profile == 'resume_revision'
         shell: bash
