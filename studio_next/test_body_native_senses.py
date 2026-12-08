@@ -386,3 +386,94 @@ class NativeFirstTurnSourceBridgeTests(unittest.IsolatedAsyncioTestCase):
             self.assertLess(ascending[0], ascending[-1])
             self.assertGreater(descending[0], descending[-1])
             self.assertFalse(world["semantic_visual_or_audio_understanding_certified"])
+
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL") and
+                         importlib.util.find_spec("numpy"),
+                         "Real owner source and sensory decoder required")
+    async def test_native_brain_uses_existing_body_vault_and_revokes_live_next_turn(self):
+        """No duplicate media store, manual read, or stale source after revocation."""
+        from PIL import Image
+        from unittest.mock import patch
+        from studio_next.media_vault import MediaVault
+        from studio_next.body_service import LocalBodyCoordinator
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.local_native_structured_model import LocalNativeStructuredCreativeModel
+        from studio_next.providers import LocalModelSettings
+        from studio_next.test_native_creative_control import FakeSession
+
+        with tempfile.TemporaryDirectory() as temp:
+            body = LocalBodyCoordinator(temp)
+            try:
+                workspace = body._workspace("film")
+                workspace.mkdir(parents=True, exist_ok=True)
+                vault = MediaVault(workspace / "vault")
+                path = workspace / "owner-source.png"
+                Image.new("RGB", (20, 20), (70, 140, 30)).save(path)
+                owned = vault.ingest(
+                    path, mime="image/png", rights="owner_supplied",
+                    source_type="owner_upload", source_id="owned-first-turn",
+                    evidence="Source-attested owner vault native sensory integration",
+                    owner_or_generator="authenticated_local_owner")
+                local = LocalNativeStructuredCreativeModel(
+                    LocalModelSettings(base_url="http://127.0.0.1:8080"),
+                    system_prompt="Artist decides, BODY observes")
+                observed = []
+
+                def choose(model, context):
+                    observed.append(context["sensory_world"])
+                    if len(observed) == 1:
+                        body.withdraw_attestation("film", owned["asset_id"],
+                            owned["attestation_id"], reason="Owner revoked while native session is active")
+                    return {"action": "discover", "arguments": {},
+                            "reason": "No visual/sound probe required for source awareness"}
+
+                with patch.object(LocalNativeStructuredCreativeModel, "decide", choose):
+                    outcome = await NativeCreativeControl(
+                        FakeSession(), local, max_turns=2,
+                        host_sensory_workspace=(body, "film")).run(
+                            "Use real owned material only with current consent")
+                self.assertEqual(outcome["status"], "turn_budget_exhausted")
+                self.assertEqual(len(observed), 2)
+                self.assertEqual(observed[0]["sources"][0]["source_sha256"],
+                                 owned["asset_id"])
+                self.assertEqual(observed[1]["sources"], [])
+                self.assertGreater(observed[1]["rights_withdrawn_count"], 0)
+                self.assertFalse(observed[0]["brain_requested_sensory_read"])
+            finally:
+                body.close()
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"),
+                         "Owned picture fixture required")
+    async def test_unknown_native_model_is_never_given_owner_vault_pixels(self):
+        from PIL import Image
+        from studio_next.body_service import LocalBodyCoordinator
+        from studio_next.media_vault import MediaVault
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.test_native_creative_control import FakeSession, ScriptedModel
+
+        with tempfile.TemporaryDirectory() as temp:
+            body = LocalBodyCoordinator(temp)
+            try:
+                workspace = body._workspace("film")
+                workspace.mkdir(parents=True, exist_ok=True)
+                original = workspace / "owner.png"
+                Image.new("RGB", (20, 20), (120, 12, 8)).save(original)
+                MediaVault(workspace / "vault").ingest(
+                    original, mime="image/png", rights="owner_supplied",
+                    source_type="owner_upload", source_id="protected-picture",
+                    evidence="Owned private source must not automatically egress",
+                    owner_or_generator="authenticated_local_owner")
+                stub = ScriptedModel([{
+                    "action": "discover", "arguments": {},
+                    "reason": "No approved owner media transport"}])
+                await NativeCreativeControl(
+                    FakeSession(), stub, max_turns=1,
+                    host_sensory_workspace=(body, "film")).run(
+                        "Private original available in BODY only")
+                self.assertEqual(len(stub.observed), 1)
+                self.assertEqual(stub.observed[0]["sensory_world"]["status"],
+                                 "remote_sensory_egress_not_authorized")
+                self.assertNotIn("sources", stub.observed[0]["sensory_world"])
+            finally:
+                body.close()
