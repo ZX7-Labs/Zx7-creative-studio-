@@ -244,9 +244,16 @@ def sense_workspace_for_brain(coordinator, workspace_id, *, provider_id):
     # A finite text-only transport cannot represent all original film bytes.
     # Expose this hard boundary, do not pretend a verified vault is perception.
     base["complete_raw_picture_and_audio_bytes_sent_to_brain"] = False
+    # This can be true only if every registered authorized source received an
+    # actually complete supported peripheral analysis. Metadata is not sight.
     base["all_registered_sources_fully_sensed"] = (
         base["source_assets_not_observed"] == 0
-        and all(any(k in x for k in ("visual", "audio", "audiovisual"))
-                for x in base["sources"])
-        and base["rights_withdrawn_count"] == 0)
+        and base["rights_withdrawn_count"] == 0
+        and all(
+            (s.get("visual", {}).get("status") == "physical_full_still_decoded"
+             or (s.get("audio", {}).get("cochlear_channels", {}).get("status")
+                 == "physical_pcm_frequency_analysis"
+                 and s["audio"]["cochlear_channels"]["whole_original_audio_covered"]))
+            for s in base["sources"])
+    )
     return base
