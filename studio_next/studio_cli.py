@@ -403,6 +403,12 @@ def _admit_staged_owner_sources_to_existing_body(root, ledger):
                 sha256_file(source) != item["sha256"]):
             raise ValueError("Native staged source escaped private staging or changed SHA")
         mime, _ = mimetypes.guess_type(source.name)
+        # Python/Ubuntu commonly reports .wav as audio/x-wav, while the
+        # existing physically verified MediaVault contract is audio/wav.
+        # Normalize only known MIME aliases; never infer rights from suffix.
+        mime = {"audio/x-wav": "audio/wav",
+                "audio/wave": "audio/wav",
+                "audio/vnd.wave": "audio/wav"}.get(mime, mime)
         if mime not in _OWNER_NATIVE_SENSORY_MIME:
             attached.append({
                 "asset_id": item["sha256"],
