@@ -76,6 +76,35 @@ class LocalSemanticPerceptor:
         # do not follow a model-serving redirect with original owner bytes.
         self._http = build_opener(ProxyHandler({}), _RefuseMediaRedirect())
 
+    def require_ready(self) -> dict:
+        """Cold-install admission: actual configured local model must be loaded.
+
+        Probes only /v1/models, without private source bytes, before starting
+        the native editor's creative work. No implicit model download/start.
+        """
+        request = Request(self.settings.base_url.rstrip("/") + "/v1/models",
+                          method="GET")
+        try:
+            with self._http.open(request, timeout=min(8, self.settings.timeout_seconds)) as response:
+                raw = response.read(_RESPONSE_MAX_BYTES + 1)
+            if len(raw) > _RESPONSE_MAX_BYTES:
+                raise LocalPerceptionUnavailable("Local model inventory exceeds bounded response")
+            models = json.loads(raw)["data"]
+            if (not isinstance(models, list) or not any(
+                    isinstance(model, dict) and model.get("id") == self.settings.model_id
+                    for model in models)):
+                raise LocalPerceptionUnavailable(
+                    "Configured local BODY perception model is not installed/served")
+        except (HTTPError, URLError, OSError, TimeoutError, ValueError, TypeError,
+                KeyError, UnicodeError) as exc:
+            if isinstance(exc, LocalPerceptionUnavailable):
+                raise
+            raise LocalPerceptionUnavailable(
+                "Local BODY model readiness unavailable: " + type(exc).__name__) from exc
+        return {"status": "local_model_served_not_semantically_qualified",
+                "model_id": self.settings.model_id,
+                "source_data_sent": False}
+
     def observe(self, path: Path, *, mime: str, source_sha256: str) -> dict:
         if mime not in _SUPPORTED:
             raise ValueError("Unsupported original media for local learned perception")
