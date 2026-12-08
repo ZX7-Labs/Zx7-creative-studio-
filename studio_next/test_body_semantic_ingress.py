@@ -181,6 +181,32 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
             with self.assertRaises(ValueError):
                 LocalBodyCoordinator(temp, semantic_perceptor=self._perceptor())
 
+    def test_durable_brain_session_identity_binds_selected_body_sensory_model(self):
+        from studio_next.providers import LocalCreativeModel
+        from studio_next.body_semantic_ingress import LocalSemanticPerceptor
+        with tempfile.TemporaryDirectory() as temp:
+            coordinator = LocalBodyCoordinator(temp)
+            first = second = plain = None
+            try:
+                text_brain = LocalCreativeModel(LocalModelSettings(
+                    base_url="http://127.0.0.1:8080", model_id="ordinary-text-model"))
+                first = CreativeSessions(coordinator, text_brain, max_turns=1,
+                                         semantic_perceptor=self._perceptor())
+                other = LocalSemanticPerceptor(LocalModelSettings(
+                    base_url="http://127.0.0.1:8333", model_id="different-body-senses"))
+                second = CreativeSessions(coordinator, text_brain, max_turns=1,
+                                          semantic_perceptor=other)
+                plain = CreativeSessions(coordinator, text_brain, max_turns=1)
+                self.assertNotEqual(first._model_identity()["model_config_sha256"],
+                                    second._model_identity()["model_config_sha256"])
+                self.assertNotEqual(first._model_identity()["model_config_sha256"],
+                                    plain._model_identity()["model_config_sha256"])
+            finally:
+                for manager in (first, second, plain):
+                    if manager is not None:
+                        manager.close()
+                coordinator.close()
+
     def test_malicious_model_adapter_cannot_fake_local_transport_for_private_senses(self):
         from studio_next.body_semantic_ingress import LocalSemanticPerceptor
 
