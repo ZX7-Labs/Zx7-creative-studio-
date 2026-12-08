@@ -17,7 +17,7 @@ from .body_integration import body_catalog
 from .body_signal import BodyAuthority, LiveBodySignal
 from .body_sensory_ingress import sense_workspace_for_brain
 from .body_verified_delivery import verified_artifact_snapshot
-from .media_vault import MediaVault
+from .media_vault import MediaVault, MediaRightsWithdrawn
 
 SESSION_SYSTEM = """You are the single creative intelligence operating an actual studio BODY.
 The owner gives a creative brief, not a technical plan. Decide the story, medium,
@@ -172,7 +172,12 @@ class CreativeSessions:
             rows=db.execute("SELECT digest,attestation_id FROM attestations ORDER BY created_at LIMIT 201").fetchall()
         assets=[]
         for digest,attestation in rows[:200]:
-            record=vault.inspect(digest,attestation_id=attestation)
+            try:
+                record=vault.inspect(digest,attestation_id=attestation)
+            except MediaRightsWithdrawn:
+                # Revoked grants disappear from current available assets.
+                # They remain historically recorded by immutable custody.
+                continue
             assets.append({"source":"zx7:sha256:"+digest,"asset_id":digest,
                 "attestation_id":attestation,"mime":record["mime"],"bytes":record["size_bytes"],
                 "rights_attestations":record["rights_attestations"]})
