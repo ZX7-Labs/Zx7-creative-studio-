@@ -24,6 +24,16 @@ class InstalledSceneElectronProbeTests(unittest.TestCase):
         )
         self.assertIsNotNone(block, "Installed scene build job removed")
         build = block.group("steps")
+        # The scene gate must compare against the source-pinned release,
+        # rather than forever require a historical installed Electron version.
+        # scripts.test_supported_electron_release separately proves the signed
+        # official 45.6.1 binary/digest and tampered download refusal.
+        pin = (ROOT / "engines/velorn/install-supported-electron.sh").read_text(
+            encoding="utf-8")
+        selected = re.search(r"(?m)^version=(\d+\.\d+\.\d+)$", pin)
+        self.assertIsNotNone(selected, "Reviewed Electron version absent")
+        expected_version_assertion = (
+            'test "' + '$' + '{installed_version#v}" = "' + selected.group(1) + '"')
         for requirement in (
             'install-ci-dependencies.sh" supported-electron',
             "npm run build",
@@ -32,7 +42,7 @@ class InstalledSceneElectronProbeTests(unittest.TestCase):
             "sudo chmod 4755",
             'version_file="$PWD/node_modules/electron/dist/version"',
             'test -f "$version_file"',
-            'test "${installed_version#v}" = "45.2.3"',
+            expected_version_assertion,
         ):
             with self.subTest(requirement=requirement):
                 self.assertIn(requirement, build)
