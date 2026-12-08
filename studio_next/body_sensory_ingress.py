@@ -220,17 +220,42 @@ def _video_stream_identity(path):
             "original_source_unmodified": True}
 
 
-def sense_workspace_for_brain(coordinator, workspace_id, *, provider_id):
+def _attach_body_learned_semantic(item, path, perceptor):
+    """Current source-matched local model *hypothesis*, not source truth.
+
+    The trusted host opts in to a prevalidated exact local adapter. The
+    replaceable creative Brain gets text only and has no perceptual adapter
+    dependency. A broken/uninstalled specialist cannot invent scene facts.
+    """
+    if perceptor is None:
+        return
+    from .body_semantic_ingress import LocalSemanticPerceptor, LocalPerceptionUnavailable
+    if type(perceptor) is not LocalSemanticPerceptor:
+        raise ValueError("Owner semantic source transport requires exact local BODY adapter")
+    if item["mime"] not in ("image/png", "image/jpeg", "audio/wav",
+                            "video/mp4", "video/quicktime"):
+        item["semantic_status"] = "no_local_semantic_decoder_for_source"
+        return
+    try:
+        item["learned_semantic"] = perceptor.observe(
+            path, mime=item["mime"], source_sha256=item["source_sha256"])
+    except LocalPerceptionUnavailable:
+        item["semantic_status"] = "local_semantic_model_unavailable_not_negative_observation"
+
+
+def sense_workspace_for_brain(coordinator, workspace_id, *, provider_id, semantic_perceptor=None):
     """Original coordinator-based Brain attachment, with one shared vault reader."""
     if provider_id != "local":
         return {"schema": "zx7.body.natural_sensory_ingress.v1",
                 "status": "remote_sensory_egress_not_authorized",
                 "source_data_sent": False}
     return sense_existing_owner_workspace_for_brain(
-        coordinator._workspace(workspace_id), provider_id=provider_id)
+        coordinator._workspace(workspace_id), provider_id=provider_id,
+        semantic_perceptor=semantic_perceptor)
 
 
-def sense_existing_owner_workspace_for_brain(owner_workspace_root, *, provider_id):
+def sense_existing_owner_workspace_for_brain(owner_workspace_root, *, provider_id,
+                                              semantic_perceptor=None):
     """Same current MediaVault rights/sensor contract for installed native BODY.
 
     The source root comes ONLY from the trusted, already-admitted installed
@@ -284,6 +309,14 @@ def sense_existing_owner_workspace_for_brain(owner_workspace_root, *, provider_i
     base["rights_withdrawn_count"] = withdrawn_at_snapshot
     base["source_assets_not_observed"] = max(
         0, count - withdrawn_at_snapshot - len(rows))
+    # Prune only BODY's short-lived semantic notes no longer backed by a
+    # currently active owner grant. No revoked observation may survive in
+    # the model view, and a later independently licensed reingest recomputes.
+    if semantic_perceptor is not None:
+        from .body_semantic_ingress import LocalSemanticPerceptor
+        if type(semantic_perceptor) is not LocalSemanticPerceptor:
+            raise ValueError("Semantic memory purge requires owner-attested local BODY")
+        semantic_perceptor.retain_verified_sources({digest for digest, _ in rows})
     # Each later inspect independently rechecks revocation and source bytes.
     for position, (digest, attestation) in enumerate(rows):
         try:
@@ -309,6 +342,16 @@ def sense_existing_owner_workspace_for_brain(owner_workspace_root, *, provider_i
         except (OSError, ValueError, ImportError) as exc:
             item["sensory_status"] = "original_preserved_peripheral_decode_unavailable"
             item["sensor_error_class"] = type(exc).__name__
+        # BODY owns learned semantics. This never asks the creative Brain to
+        # accept picture/audio tokens, choose a sensor, or supply a caption.
+        _attach_body_learned_semantic(item, original["path"], semantic_perceptor)
+        # Inference may take time: rights withdrawal during it must not leak
+        # its old description into the Brain\'s next decision.
+        try:
+            vault.inspect(digest, attestation_id=attestation)
+        except MediaRightsWithdrawn:
+            base["rights_withdrawn_count"] += 1
+            continue
         # Validate that the actual sensed bytes remain the exact owner-attested
         # source after physical decoding, not only before it began.
         if sha256_file(original["path"]) != digest:
@@ -497,7 +540,8 @@ def _video_audio_physical_observation(path, streams):
 
 
 def sense_native_originals_for_brain(originals, *, source_root,
-                                     local_transport_admitted):
+                                     local_transport_admitted,
+                                     semantic_perceptor=None):
     """Automatic truth-bound local Brain view of host-attested native originals.
 
     This is the native editor's EXISTING trusted synthetic original ledger,
@@ -563,6 +607,7 @@ def sense_native_originals_for_brain(originals, *, source_root,
         else:
             item["mime"] = "unsupported_native_original_type"
             item["sensory_status"] = "verified_original_no_supported_sensor"
+        _attach_body_learned_semantic(item, original, semantic_perceptor)
         if sha256_file(original) != source["sha256"]:
             raise ValueError("Native original source changed during sensing")
         world["sources"].append(item)

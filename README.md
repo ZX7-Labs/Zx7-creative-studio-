@@ -118,6 +118,56 @@ upload media or certify creative results. Use only an owner-trusted local
 client/model; the stdio server cannot determine where an external client sends
 its observations. No network research is implicitly admitted.
 
+## Text-only creative Brain + BODY-owned local learned perception (opt-in)
+
+A native creative Brain may remain an ordinary **text-only** model; it does not
+need to accept image, audio or video content types. Physical pixels, sample
+clocks and source custody already live inside BODY. To add learned object,
+scene, motion, voice or music *hypotheses*, an owner may **separately** start
+an installed, rights-compatible local sensory model with an OpenAI-compatible
+`/v1/models` and `/v1/chat/completions` endpoint that accepts original
+`image_url`, `audio_url` and `video_url` media data. This is a BODY
+peripheral, **not** the creative Brain. No hosted provider, new project store,
+model weights or API keys are installed or used automatically.
+
+Start both local servers yourself, keep the sensory processor bound to a
+literal loopback address, and run the real installed native owner workflow.
+The following model ID is an **example**: replace it with the exact ID actually
+reported by your local processor at `GET /v1/models`:
+
+```sh
+zx7-studio run ./my-studio \
+  --brief-file ./brief.txt \
+  --enable-installed-body-tools \
+  --body-perception-base-url http://127.0.0.1:8000 \
+  --body-perception-model-id tencent/WeMM-Video-2B
+```
+
+The installed Brain remains whichever **text-only** model the workspace
+selected through its own local adapter. BODY checks the separate perception
+model inventory before opening the editor, rechecks original MediaVault rights
+and byte SHA for each current model decision, and automatically attaches
+bounded source-bound learned-language observations. For native rendered-frame
+and original WAV review, BODY converts independently verified media bytes to
+textual observations and calls the Brain's usual `decide(context)`, rather
+than requiring `decide_with_images`, `decide_with_audio` or `decide_with_av`.
+If the local perception engine fails, the response labels the missing learned
+observation; numeric/pixel evidence remains distinct and no invented meaning
+is supplied. Native CAS, source custody and editor write grants are unchanged.
+
+One suitable **candidate** is Tencent's WeMM-Video family (2B/4B/9B/35B-A3B)
+served locally through its documented vLLM/SGLang OpenAI-compatible protocol;
+see [upstream source and serving instructions](https://github.com/Tencent/WeMM-Video).
+It is **not** bundled, required or independently production-qualified by ZX7.
+Check each exact model checkpoint's license, upstream source and GPU/RAM demands
+before installing it. Original full video/audio understanding, semantic
+accuracy, localization, crossmodal memory, real-model art-directed revision and
+independent professional A–L acceptance remain **unproven**. A BODY textual
+hypothesis is not ground truth, evidence of a verified export or artistic
+approval. For local owners who do not install any learned engine, the existing
+automatic physical visual/audio signals remain available; they are not
+falsely called deep semantic understanding.
+
 ## Create and revise a native project
 
 On Linux, install Python 3.11+, Node, FFmpeg/FFprobe and the pinned editor's

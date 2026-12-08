@@ -1278,7 +1278,9 @@ class NativeCreativeControl:
                  host_sensory_source_root=None,
                  host_verified_local_sensory_adapter=False,
                  host_sensory_workspace=None,
-                 host_sensory_owner_workspace_root=None):
+                 host_sensory_owner_workspace_root=None,
+                 host_sensory_semantic_perceptor=None,
+                 host_text_only_brain=False):
         if type(max_turns) is not int or not 1 <= max_turns <= 128:
             raise NativeCreativeControlError("Native model session requires finite turn budget")
         if not callable(getattr(model, "decide", None)):
@@ -1437,6 +1439,20 @@ class NativeCreativeControl:
             if type(getattr(model, "settings", None)) is not LocalModelSettings:
                 raise NativeCreativeControlError(
                     "Host may not authorize sensory transport to non-loopback model settings")
+        if host_sensory_semantic_perceptor is not None:
+            from .body_semantic_ingress import LocalSemanticPerceptor
+            if (type(host_sensory_semantic_perceptor) is not LocalSemanticPerceptor
+                    or (host_sensory_owner_workspace_root is None
+                        and host_sensory_workspace is None
+                        and host_sensory_originals is None)):
+                raise NativeCreativeControlError(
+                    "Learned semantic observation requires exact local BODY sensor and owner custody")
+        if type(host_text_only_brain) is not bool or (
+                host_text_only_brain and host_sensory_semantic_perceptor is None):
+            raise NativeCreativeControlError(
+                "Text-only native Brain feedback requires a host-owned local semantic engine")
+        self._host_text_only_brain = host_text_only_brain
+        self._host_sensory_semantic_perceptor = host_sensory_semantic_perceptor
         self._host_sensory_originals = (
             copy.deepcopy(tuple(host_sensory_originals))
             if host_sensory_originals is not None else None)
@@ -2104,6 +2120,7 @@ class NativeCreativeControl:
         # project state. Hand it an isolated snapshot to prevent accidental
         # or malicious in-place mutations during custom model inference.
         context = copy.deepcopy(context)
+        exact_local = False
         if (self._host_sensory_originals is not None or
                 self._host_sensory_workspace is not None or
                 self._host_sensory_owner_workspace_root is not None):
@@ -2120,19 +2137,25 @@ class NativeCreativeControl:
                 from .body_sensory_ingress import sense_existing_owner_workspace_for_brain
                 context["sensory_world"] = sense_existing_owner_workspace_for_brain(
                     self._host_sensory_owner_workspace_root,
-                    provider_id="local" if admitted else "unapproved")
+                    provider_id="local" if admitted else "unapproved",
+                    semantic_perceptor=(self._host_sensory_semantic_perceptor
+                                       if admitted else None))
             elif self._host_sensory_workspace is not None:
                 from .body_sensory_ingress import sense_workspace_for_brain
                 coordinator, workspace_id = self._host_sensory_workspace
                 context["sensory_world"] = sense_workspace_for_brain(
                     coordinator, workspace_id,
-                    provider_id="local" if admitted else "unapproved")
+                    provider_id="local" if admitted else "unapproved",
+                    semantic_perceptor=(self._host_sensory_semantic_perceptor
+                                       if admitted else None))
             else:
                 from .body_sensory_ingress import sense_native_originals_for_brain
                 context["sensory_world"] = sense_native_originals_for_brain(
                     self._host_sensory_originals,
                     source_root=self._host_sensory_source_root,
-                    local_transport_admitted=admitted)
+                    local_transport_admitted=admitted,
+                    semantic_perceptor=(self._host_sensory_semantic_perceptor
+                                       if admitted else None))
         pictures = self._last_images
         hashes = self._last_hashes
         image_provenance = self._last_image_provenance
@@ -2141,6 +2164,68 @@ class NativeCreativeControl:
         self._last_images, self._last_hashes = [], []
         self._last_image_provenance = None
         self._last_audio, self._last_audio_evidence = [], None
+        # BODY, not a multimodal creative Brain, interprets native media.
+        # Preserve the original host evidence/rights and exact byte guards;
+        # a trained specialist is merely an optional *local* observer.
+        if self._host_text_only_brain and (pictures or audio):
+            from .body_semantic_ingress import LocalPerceptionUnavailable
+            if (not exact_local or self._host_sensory_semantic_perceptor is None):
+                raise NativeCreativeControlError(
+                    "Text-only Brain sensor requires exact audited local host/model")
+            if pictures and (
+                image_provenance not in (
+                    "independently_verified_export_frame",
+                    "live_editable_timeline_preview_not_verified_export",
+                    "body_source_picture_not_verified_video_export")
+                or len(pictures) != len(hashes)
+                or any(not isinstance(item, tuple) or len(item) != 2
+                       or item[0] not in ("image/png", "image/jpeg")
+                       or type(item[1]) is not bytes
+                       or hashlib.sha256(item[1]).hexdigest() != expected
+                       for item, expected in zip(pictures, hashes))):
+                raise NativeCreativeControlError(
+                    "Text-only perceptual frame requires original physical source evidence")
+            if pictures and audio and image_provenance != "independently_verified_export_frame":
+                raise NativeCreativeControlError(
+                    "Combined native A/V feedback requires independently verified export picture")
+            if audio:
+                self._require_source_bound_model_wav(audio, audio_evidence)
+            feedback = []
+            for (mime, raw), digest in zip(pictures, hashes):
+                try:
+                    observed = await asyncio.to_thread(
+                        self._host_sensory_semantic_perceptor.observe_verified_bytes,
+                        raw, mime=mime, source_sha256=digest)
+                except LocalPerceptionUnavailable:
+                    observed = {
+                        "source_sha256": digest,
+                        "status": "local_semantic_model_unavailable_not_negative_observation",
+                        "model_output_not_independently_verified": True}
+                observed["native_media_origin"] = image_provenance
+                feedback.append(observed)
+            if audio:
+                mime, raw = audio[0]
+                digest = audio_evidence["wav_sha256"]
+                try:
+                    observed = await asyncio.to_thread(
+                        self._host_sensory_semantic_perceptor.observe_verified_bytes,
+                        raw, mime=mime, source_sha256=digest)
+                except LocalPerceptionUnavailable:
+                    observed = {
+                        "source_sha256": digest,
+                        "status": "local_semantic_model_unavailable_not_negative_observation",
+                        "model_output_not_independently_verified": True}
+                observed["native_media_origin"] = "verified_original_wav_from_native_export"
+                observed["export_sha256"] = audio_evidence["export_sha256"]
+                feedback.append(observed)
+                context["audio_evidence"] = audio_evidence
+                if pictures:
+                    context["observed_picture_export_sha256"] = audio_evidence["export_sha256"]
+            if pictures:
+                context["observed_picture_sha256"] = hashes
+                context["native_picture_origin"] = image_provenance
+            context["body_verified_native_semantic_feedback"] = feedback
+            return await asyncio.to_thread(self.model.decide, context)
         if pictures and audio:
             if (not self._joint_av_transport_admitted() or
                     image_provenance != "independently_verified_export_frame" or
@@ -2208,7 +2293,11 @@ class NativeCreativeControl:
         # impossible joint-media model turn after a valid native READ.
         # Restrict only the MODEL'S admitted schema/description. This does not
         # modify the original MCP tool, host grant, or numeric A/V sensor.
-        joint_av_admitted = self._joint_av_transport_admitted()
+        # A creative Brain can be pure text when its *trusted BODY* accepts
+        # verified WAV/picture locally and reports source-bound words. Keep
+        # real native A/V read contracts visible; never require an Omni Brain.
+        joint_av_admitted = (
+            self._joint_av_transport_admitted() or self._host_text_only_brain)
         if not joint_av_admitted:
             narrowed = []
             for native in available:
@@ -2636,7 +2725,8 @@ class NativeCreativeControl:
                     for event in self.events
                     if event.get("kind") == "native_tool_result" and
                        event.get("tool") == raw_audio_reader and
-                       event.get("audio_sent_to_model_for_next_decision") is True and
+                       (event.get("audio_sent_to_model_for_next_decision") is True
+                        or event.get("audio_queued_for_body_local_semantic_decision") is True) and
                        _digest(event.get("audio_sha256"))
                 }
                 audio_excerpt_pending = (
@@ -2645,7 +2735,8 @@ class NativeCreativeControl:
                     # This is a model-selectable READ only after verified
                     # local loopback admission or explicit cloud audio consent.
                     # Never promote an absent flag or inherited audio stub.
-                    self._standalone_audio_transport_admitted() and
+                    (self._standalone_audio_transport_admitted()
+                     or self._host_text_only_brain) and
                     raw_audio_reader in self.tools and
                     self.host_tool_access is not None and
                     self.host_tool_access.get(raw_audio_reader) == "read" and
@@ -4865,7 +4956,13 @@ class NativeCreativeControl:
                               "audio_sha256": audio_evidence["wav_sha256"] if audio_evidence else None,
                               "independently_verified_export_sha256": new_export_sha,
                               "observed_export_sha256": observed_export_sha,
-                              "audio_sent_to_model_for_next_decision": bool(audio),
+                              # A text-only creative Brain receives source-bound
+                              # WORDS, never the original WAV. Do not falsely
+                              # record specialist-local raw audio as Brain input.
+                              "audio_sent_to_model_for_next_decision": (
+                                  bool(audio) and not self._host_text_only_brain),
+                              "audio_queued_for_body_local_semantic_decision": (
+                                  bool(audio) and self._host_text_only_brain),
                               "audio_semantically_heard": False,
                               "human_or_artistic_quality_approved": False})
                 if save_capture_failed:
