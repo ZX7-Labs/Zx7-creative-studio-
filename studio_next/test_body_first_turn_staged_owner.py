@@ -1,0 +1,118 @@
+"""Native owner-selected originals become first-turn BODY senses, not another vault.
+
+Scope: existing zx7-studio --asset + explicit --rights + installed BODY.
+No model authorizes source rights; no native editor action or inference is
+required for the original to become observable to a text-only Brain.
+"""
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+from studio_next.media_vault import MediaVault, MediaCustodyError, sha256_file
+from studio_next.studio_cli import _stage_asset
+from studio_next.body_sensory_ingress import sense_existing_owner_workspace_for_brain
+
+
+@unittest.skipUnless(importlib.util.find_spec("PIL"),
+                     "Actual owned PNG source requires pillow")
+class NativeOwnerStagedFirstTurnBTests(unittest.TestCase):
+    def _original(self, root, *, name="owner-source.png"):
+        from PIL import Image
+        source = root / name
+        Image.new("RGB", (32, 32), (70, 25, 10)).save(source)
+        return source
+
+    def _stage(self, root, source, *, rights="I own the original source"):
+        stage = root / "staging" / "session-1"
+        stage.mkdir(parents=True, exist_ok=True)
+        return _stage_asset(source, stage, rights)
+
+    def test_native_staged_owner_png_is_observable_on_first_brain_turn(self):
+        from studio_next.studio_cli import _admit_staged_owner_sources_to_existing_body
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            original = self._original(root)
+            staged = self._stage(root, original)
+            admitted = _admit_staged_owner_sources_to_existing_body(root, [staged])
+            self.assertEqual(len(admitted), 1)
+            self.assertEqual(admitted[0]["asset_id"], sha256_file(original))
+            self.assertFalse(admitted[0]["rights_independently_verified"])
+            self.assertTrue(admitted[0]["source_bytes_verified"])
+            self.assertEqual(sha256_file(original), staged["sha256"])
+            vault = MediaVault(root / "vault")
+            record = vault.inspect(admitted[0]["asset_id"],
+                                   attestation_id=admitted[0]["attestation_id"])
+            self.assertEqual(record["mime"], "image/png")
+            self.assertEqual(record["rights_attestations"][0]["rights"],
+                             "owner_supplied")
+            world = sense_existing_owner_workspace_for_brain(
+                root, provider_id="local")
+            self.assertEqual(world["source_asset_total"], 1)
+            self.assertEqual(world["sources"][0]["source_sha256"], sha256_file(original))
+            self.assertEqual(world["sources"][0]["mime"], "image/png")
+            self.assertEqual(len(world["sources"]), 1)
+
+    def test_owner_withdrawal_immediately_removes_staged_native_source_from_brain(self):
+        from studio_next.studio_cli import _admit_staged_owner_sources_to_existing_body
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            item = self._stage(root, self._original(root))
+            created = _admit_staged_owner_sources_to_existing_body(root, [item])[0]
+            vault = MediaVault(root / "vault")
+            vault.withdraw_attestation(
+                created["asset_id"], created["attestation_id"],
+                reason="Owner withdrew staged original")
+            next_turn = sense_existing_owner_workspace_for_brain(
+                root, provider_id="local")
+            self.assertEqual(next_turn["sources"], [])
+            self.assertGreaterEqual(next_turn["rights_withdrawn_count"], 1)
+
+    def test_replaced_staged_bytes_are_refused_without_creating_rights_authority(self):
+        from studio_next.studio_cli import _admit_staged_owner_sources_to_existing_body
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            staged = self._stage(root, self._original(root))
+            Path(staged["path"]).write_bytes(b"owner-media-was-replaced")
+            with self.assertRaisesRegex(ValueError, "SHA|source"):
+                _admit_staged_owner_sources_to_existing_body(root, [staged])
+            self.assertEqual(sense_existing_owner_workspace_for_brain(
+                root, provider_id="local")["sources"], [])
+
+    def test_attestation_does_not_follow_untrusted_path_outside_current_staging(self):
+        from studio_next.studio_cli import _admit_staged_owner_sources_to_existing_body
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            original = self._original(root)
+            forged = {"path": str(original), "sha256": sha256_file(original),
+                      "bytes": original.stat().st_size,
+                      "rights": "I own these original pixels",
+                      "rights_independently_verified": False}
+            with self.assertRaisesRegex(ValueError, "staging|source"):
+                _admit_staged_owner_sources_to_existing_body(root, [forged])
+            self.assertEqual(sense_existing_owner_workspace_for_brain(
+                root, provider_id="local")["sources"], [])
+
+    def test_invalid_png_container_does_not_receive_verified_owner_media_grant(self):
+        from studio_next.studio_cli import _admit_staged_owner_sources_to_existing_body
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            original = root / "wrong.png"
+            original.write_bytes(b"fake-media-never-allowed-as-a-picture")
+            staged = self._stage(root, original)
+            with self.assertRaises((MediaCustodyError, ValueError)):
+                _admit_staged_owner_sources_to_existing_body(root, [staged])
+            self.assertEqual(sense_existing_owner_workspace_for_brain(
+                root, provider_id="local")["sources"], [])
+
+    def test_does_not_store_originals_outside_owner_rights_or_unsupported_media(self):
+        from studio_next.studio_cli import _admit_staged_owner_sources_to_existing_body
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            original = root / "notes.unknown-asset"
+            original.write_bytes(b"ordinary owner creative data")
+            staged = self._stage(root, original)
+            result = _admit_staged_owner_sources_to_existing_body(root, [staged])
+            self.assertEqual(result[0]["status"], "unsupported_mime_not_auto_sensed")
+            self.assertFalse((root / "vault").exists())
+            self.assertTrue(Path(staged["path"]).is_file())
