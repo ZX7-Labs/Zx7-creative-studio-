@@ -477,3 +477,61 @@ class NativeFirstTurnSourceBridgeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("sources", stub.observed[0]["sensory_world"])
             finally:
                 body.close()
+
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"),
+                         "Actual decoded video channels need NumPy")
+    async def test_owned_real_video_pixels_reach_native_brain_on_cold_attachment(self):
+        import shutil
+        import subprocess
+        from unittest.mock import patch
+        from studio_next.body_service import LocalBodyCoordinator
+        from studio_next.media_vault import MediaVault
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.test_native_creative_control import FakeSession
+        from studio_next.local_native_structured_model import LocalNativeStructuredCreativeModel
+        from studio_next.providers import LocalModelSettings
+
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("Actual installed native video decoder required")
+        with tempfile.TemporaryDirectory() as temp:
+            body = LocalBodyCoordinator(temp)
+            try:
+                root = body._workspace("film")
+                root.mkdir(parents=True, exist_ok=True)
+                clip = root / "original-film.mp4"
+                subprocess.run([
+                    "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error",
+                    "-f", "lavfi", "-i",
+                    "testsrc2=size=128x96:rate=12:duration=2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y", str(clip)],
+                    timeout=30, check=True, capture_output=True)
+                owned = MediaVault(root / "vault").ingest(
+                    clip, mime="video/mp4", rights="owner_supplied",
+                    source_type="owner_upload", source_id="owned-motion",
+                    evidence="Actual physically decoded rights-bound original movie",
+                    owner_or_generator="authenticated_local_owner")
+                brain = LocalNativeStructuredCreativeModel(
+                    LocalModelSettings(base_url="http://127.0.0.1:8080"),
+                    system_prompt="Own creative decisions, native actions")
+                observations = []
+
+                def decide(model, context):
+                    observations.append(context["sensory_world"])
+                    return {"action": "discover", "arguments": {},
+                            "reason": "Native Brain sees owner video before choosing read"}
+
+                with patch.object(LocalNativeStructuredCreativeModel, "decide", decide):
+                    await NativeCreativeControl(
+                        FakeSession(), brain, max_turns=1,
+                        host_sensory_workspace=(body, "film")).run(
+                            "Independently understand the authorized original video")
+                self.assertEqual(len(observations), 1)
+                observed = observations[0]["sources"][0]
+                self.assertEqual(observed["source_sha256"], owned["asset_id"])
+                video = observed["audiovisual"]["physical_video_sampling"]
+                self.assertEqual(video["status"], "bounded_decoded_original_video_pixels")
+                self.assertGreater(video["sampled_frame_count"], 1)
+                self.assertFalse(video["source_full_frame_and_audio_coverage_complete"])
+            finally:
+                body.close()
