@@ -271,6 +271,22 @@ class FirstTurnPhysicalSenses(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec("numpy"),
                          "Actual PCM spectral decoding requires NumPy")
+    def test_constant_pcm_dc_is_not_falsely_labeled_a_tone(self):
+        from studio_next.body_sensory_ingress import _cochlear_transduction
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "owner-dc.wav"
+            with wave.open(str(path), "wb") as original:
+                original.setnchannels(1)
+                original.setsampwidth(2)
+                original.setframerate(48000)
+                original.writeframes(struct.pack("<h", 2048) * 4800)
+            channels = _cochlear_transduction(path)["cochlear_channels"]
+            self.assertIsNone(channels["dominant_hz"])
+            self.assertGreater(channels["timed_pcm_envelope"][0]["per_channel_rms"][0], 0)
+            self.assertEqual(channels["per_channel_band_magnitudes"][0], [0.0] * 16)
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"),
+                         "Actual PCM spectral decoding requires NumPy")
     def test_silent_video_audio_decoder_has_no_invented_frequency(self):
         import shutil
         from studio_next.body_sensory_ingress import _video_audio_physical_observation
