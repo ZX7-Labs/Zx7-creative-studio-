@@ -390,6 +390,65 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
             finally:
                 coordinator.close()
 
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Real preview PNG required")
+    def test_durable_studio_picture_selection_enters_text_only_brain_as_source_bound_words(self):
+        from PIL import Image
+        import io
+        from studio_next.providers import LocalCreativeModel
+        with tempfile.TemporaryDirectory() as temp:
+            coordinator = LocalBodyCoordinator(temp)
+            manager = None
+            try:
+                model = LocalCreativeModel(LocalModelSettings(
+                    base_url="http://127.0.0.1:8080", model_id="any-text-brain"))
+                manager = CreativeSessions(
+                    coordinator, model, max_turns=1, semantic_perceptor=self._perceptor())
+                stream = io.BytesIO()
+                Image.new("RGB", (32, 32), (90, 60, 20)).save(stream, "PNG")
+                frame = stream.getvalue()
+                digest = hashlib.sha256(frame).hexdigest()
+                state = {"pictures": [{"job_id": "verified-job",
+                                       "path": "result/preview.png", "sha256": digest}]}
+                context = {"owner_brief": "Choose a better creative edit"}
+                result = manager._text_picture_feedback(
+                    state, context, [("image/png", frame)])
+                self.assertTrue(result)
+                note = context["body_verified_picture_semantic_feedback"][0]
+                self.assertEqual(note["source_sha256"], digest)
+                self.assertEqual(note["job_id"], "verified-job")
+                self.assertIn("central black dot", note["description"])
+                self.assertTrue(note["model_output_not_independently_verified"])
+                self.assertEqual(len(self.http.captured), 1)
+            finally:
+                if manager is not None:
+                    manager.close()
+                coordinator.close()
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Real PNG required")
+    def test_studio_picture_custody_sha_mismatch_never_calls_perception(self):
+        from PIL import Image
+        import io
+        from studio_next.providers import LocalCreativeModel
+        with tempfile.TemporaryDirectory() as temp:
+            coordinator = LocalBodyCoordinator(temp)
+            manager = None
+            try:
+                model = LocalCreativeModel(LocalModelSettings())
+                manager = CreativeSessions(
+                    coordinator, model, max_turns=1, semantic_perceptor=self._perceptor())
+                stream = io.BytesIO()
+                Image.new("RGB", (32, 32), (1, 2, 3)).save(stream, "PNG")
+                state = {"pictures": [{"job_id": "job", "path": "out.png",
+                                       "sha256": "0" * 64}]}
+                with self.assertRaises(ValueError):
+                    manager._text_picture_feedback(
+                        state, {}, [("image/png", stream.getvalue())])
+                self.assertEqual(self.http.captured, [])
+            finally:
+                if manager is not None:
+                    manager.close()
+                coordinator.close()
+
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "Real owner media required")
     def test_real_text_chat_http_brain_never_receives_multimodal_payloads(self):
         """Two real loopback HTTP protocols; Brain is unchanged TEXT ONLY."""
