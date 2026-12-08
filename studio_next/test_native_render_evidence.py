@@ -381,6 +381,34 @@ class UncertainNativeWriteInvalidatesModelVisibleExportEvidence(unittest.TestCas
         self.assertEqual(control._current_export_evidence()["current_verified"],
                          {"b" * 64})
 
+
+    def test_unknown_native_mutation_revokes_saved_export_anchor(self):
+        """A prior save ACK cannot authorize export after an uncertain edit."""
+        for kind in ("native_tool_uncertain_outcome", "native_tool_reported_error"):
+            with self.subTest(kind=kind):
+                control = self.controller()
+                control.events.clear()
+                control._capture_render_project = lambda *_: None
+                control._explicit_render_save_identity = (
+                    "/synthetic/saved-project", "saved-revision")
+                save = {
+                    "kind": "native_tool_result", "tool": "save_project",
+                    "host_application_write_acknowledged": True,
+                }
+                control.events.append(save)
+                self.assertTrue(control._source_bound_render_save_current())
+                self.assertTrue(control._host_write_already_acknowledged("save_project"))
+                control.events.append({
+                    "kind": kind, "tool": "update_text_clip",
+                    "must_reconcile_native_state": True,
+                })
+                self.assertFalse(control._source_bound_render_save_current())
+                self.assertFalse(control._host_write_already_acknowledged("save_project"))
+                # A new explicitly acknowledged save can reestablish the
+                # saved-project readiness. A retry is never auto-dispatched.
+                control.events.append(dict(save))
+                self.assertTrue(control._source_bound_render_save_current())
+
     def test_rejected_before_dispatch_preserves_existing_review_receipts(self):
         control = self.controller()
         control.events.append({
