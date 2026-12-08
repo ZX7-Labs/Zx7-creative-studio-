@@ -309,6 +309,14 @@ def sense_existing_owner_workspace_for_brain(owner_workspace_root, *, provider_i
     base["rights_withdrawn_count"] = withdrawn_at_snapshot
     base["source_assets_not_observed"] = max(
         0, count - withdrawn_at_snapshot - len(rows))
+    # Prune only BODY's short-lived semantic notes no longer backed by a
+    # currently active owner grant. No revoked observation may survive in
+    # the model view, and a later independently licensed reingest recomputes.
+    if semantic_perceptor is not None:
+        from .body_semantic_ingress import LocalSemanticPerceptor
+        if type(semantic_perceptor) is not LocalSemanticPerceptor:
+            raise ValueError("Semantic memory purge requires owner-attested local BODY")
+        semantic_perceptor.retain_verified_sources({digest for digest, _ in rows})
     # Each later inspect independently rechecks revocation and source bytes.
     for position, (digest, attestation) in enumerate(rows):
         try:
