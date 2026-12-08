@@ -214,6 +214,52 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
                 coordinator.close()
 
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "Real image fixture")
+    def test_resident_sensory_memory_reuses_same_digest_only_while_rights_live(self):
+        from PIL import Image
+        from studio_next.body_sensory_ingress import sense_workspace_for_brain
+        with tempfile.TemporaryDirectory() as temp:
+            coordinator = LocalBodyCoordinator(temp)
+            try:
+                workspace = coordinator._workspace("film")
+                workspace.mkdir(exist_ok=True, parents=True)
+                source = workspace / "source.png"
+                Image.new("RGB", (32, 32), (60, 20, 10)).save(source)
+                _, owned = self._ingest(coordinator, "film", source, "image/png")
+                local = self._perceptor()
+                first = sense_workspace_for_brain(
+                    coordinator, "film", provider_id="local",
+                    semantic_perceptor=local)
+                again = sense_workspace_for_brain(
+                    coordinator, "film", provider_id="local",
+                    semantic_perceptor=local)
+                self.assertEqual(len(self.http.captured), 1)
+                self.assertEqual(first["sources"][0]["source_sha256"],
+                                 again["sources"][0]["source_sha256"])
+                self.assertTrue(again["sources"][0]["learned_semantic"]["resident_cache_reused"])
+                coordinator.withdraw_attestation(
+                    "film", owned["asset_id"], owned["attestation_id"],
+                    reason="Owner withdrew memory source permission")
+                revoked = sense_workspace_for_brain(
+                    coordinator, "film", provider_id="local",
+                    semantic_perceptor=local)
+                self.assertEqual(revoked["sources"], [])
+                # A brand new independent rights attestation must not inherit
+                # a prior, revoked learned description as if it were fresh.
+                MediaVault(workspace / "vault").ingest(
+                    source, mime="image/png", rights="owner_supplied",
+                    source_type="owner_upload", source_id="fresh-independent-attestation",
+                    evidence="New owner source authorization",
+                    owner_or_generator="authenticated_local_owner")
+                current = sense_workspace_for_brain(
+                    coordinator, "film", provider_id="local",
+                    semantic_perceptor=local)
+                self.assertEqual(len(current["sources"]), 1)
+                self.assertEqual(len(self.http.captured), 2)
+                self.assertFalse(current["sources"][0]["learned_semantic"]["resident_cache_reused"])
+            finally:
+                coordinator.close()
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Real image fixture")
     def test_remote_brain_does_not_receive_owner_semantics_or_start_local_inference(self):
         from PIL import Image
         from studio_next.body_sensory_ingress import sense_workspace_for_brain
