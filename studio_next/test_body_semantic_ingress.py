@@ -541,7 +541,7 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
                     self.assertIn("sensory_world", forwarded["messages"][1]["content"])
                     self.assertNotIn("image_url", forwarded["messages"][1]["content"])
                     self.assertNotIn("input_audio", forwarded["messages"][1]["content"])
-                    self.assertGreaterEqual(len(self.http.captured), 2)
+                    # Same exact original SHA was already interpreted on turn one;\n                    # resident memory correctly avoids an unnecessary second inference.\n                    self.assertEqual(len(self.http.captured), 1)
                 finally:
                     coordinator.close()
         finally:
