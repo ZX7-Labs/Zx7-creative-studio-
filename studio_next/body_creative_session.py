@@ -61,9 +61,15 @@ def _wire(value):
 
 
 class CreativeSessions:
-    def __init__(self, coordinator, model, *, max_turns=64, seconds=3600):
+    def __init__(self, coordinator, model, *, max_turns=64, seconds=3600,
+                 semantic_perceptor=None):
         if type(max_turns) is not int or not 1<=max_turns<=128 or not 1<=seconds<=7200:
             raise ValueError("Creative session requires explicit finite host budgets")
+        if semantic_perceptor is not None:
+            from .body_semantic_ingress import LocalSemanticPerceptor
+            if type(semantic_perceptor) is not LocalSemanticPerceptor:
+                raise ValueError("BODY semantic perception must use the exact owner-configured local backend")
+        self.semantic_perceptor=semantic_perceptor
         self.coordinator=coordinator
         self.model=model
         self.max_turns=max_turns
@@ -327,7 +333,8 @@ class CreativeSessions:
                              "remaining_turns":state["turn_limit"]-len(state["events"]),
                              "sensory_world":sense_workspace_for_brain(
                                  self.coordinator,state["workspace_id"],
-                                 provider_id=state["model_identity"]["provider_id"])}
+                                 provider_id=state["model_identity"]["provider_id"],
+                                 semantic_perceptor=self.semantic_perceptor)}
 
                     # Model adapters consume a snapshot, never mutable owner facts,
                     # job identities or historical receipts owned by this session.
