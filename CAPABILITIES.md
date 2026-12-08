@@ -142,7 +142,7 @@ catalog can substitute for learned detailed understanding.
 | Sensory transduction | From rights-granted original source/native scene/research data through actual verified decoding, time/space/color/audio channel transforms and multi-resolution physical features. Measure complete declared coverage, gaps, precision and source SHA. |
 | Learned recognition | Distinguish source-grounded objects, spatial relations, continuous motion, occlusion, actual words, voice/speaker/prosody, non-speech sounds, music/timbre/harmony/rhythm, scenes and semantic meaning. Each learned claim retains exact grounded evidence, algorithm/weights and calibrated uncertainty or abstention. |
 | Multisensory meaning | Bind picture, sound, motion, dialogue, editable project state and source research at correct rational film frames and audio samples; detect contradictions, coincident events and missing modalities without inventing causal links. |
-| Natural attachment | Host-initiated sensors and persisted perceptual world state are ready/safely marked incomplete at Brain attach and updated automatically before every relevant decision. No compulsory \`read_picture\`, \`discover\` or query to obtain ordinary sensory awareness; optional selective attention is *additional*, not primary sensing. |
+| Natural attachment | Host-initiated sensors and persisted perceptual world state are ready/safely marked incomplete at Brain attach and updated automatically before every relevant decision. No compulsory `read_picture`, `discover` or query to obtain ordinary sensory awareness; optional selective attention is *additional*, not primary sensing. |
 | Memory and imagination | Durable, authorized episode and concept memory survives the absence of live stimulus and model-context truncation; predicts alternative editor changes with uncertainty; never promotes a prediction, old frame or hallucinated memory to present observation. |
 | Learned model ingress | For opaque text-only APIs, bounded source-grounded structured semantics + temporal relations + meaningful language that the model can parse; for compatible open-weight models, optionally trained/pinned sensory embedding interface. A random vector cannot simply be passed to untrained token embeddings. Model compatibility, training/weights and counterfactual accuracy are measured, never presumed. |
 | Native agency and correction | Actual independent model-selected editable action through host-authorized BODY; save/reopen original project; physically compare full relevant encoded picture/audio/scene state with predicted change; update perceptual memory and detect stale/uncertain writes. |
@@ -181,7 +181,7 @@ counterfactual prediction, real action, user experience and creative outcome
 [8 December first-principles record](project-brain/EVIDENCE/2026-12-08-FIRST-PRINCIPLES-SENSORY-COGNITION.md).
 Its lifecycle, proposed types/module names and chosen implementation techniques
 are architectural proposals, not a claim that source already implements them.
-The current merged \`body.perception_window\` remains a physically checked
+The current merged `body.perception_window` remains a physically checked
 low-level read capability only.
 
 ## Implementation focus after research and design
