@@ -64,7 +64,8 @@ from .body_subtitles import render_subtitle_delivery
 from .body_observation import produce_review_bundle,verify_review_bundle
 from .body_temporal_evidence import (
     observe_every_original_frame,verify_full_temporal_evidence)
-from .body_review_access import read_verified_review,extract_verified_review_frame
+from .body_review_access import (read_verified_review, extract_verified_review_frame,
+                                 read_verified_perception_window)
 from .body_review_compare import compare_verified_revisions
 from .reference_evidence_tools import inspect_authorized_reference
 from .body_plugins import discover_enabled_body_plugins
@@ -265,6 +266,7 @@ def _trusted_body_revision(tool_id, *, revision_inputs=None):
         "body.review":["body_observation.py","production_qc.py","media_vault.py"],
         "body.temporal_evidence":["body_temporal_evidence.py","composite_mix.py","precision_retime.py","body_observation.py","production_qc.py","media_vault.py"],
         "body.review_data":["body_review_access.py","body_observation.py"],
+        "body.perception_window":["body_review_access.py","body_observation.py"],
         "body.review_frame":["body_review_access.py","body_observation.py"],
         "body.review_compare":["body_review_compare.py","body_review_access.py","body_observation.py"],
         "body.generate_video":["comfy_video_runtime.py","generative_video_providers.py","composite_mix.py","media_vault.py"],
@@ -318,6 +320,7 @@ def _trusted_body_revision(tool_id, *, revision_inputs=None):
         "body.review":["ffmpeg","ffprobe"],
         "body.temporal_evidence":["ffmpeg","ffprobe"],
         "body.review_data":[],
+        "body.perception_window":[],
         "body.review_frame":[],
         "body.review_compare":[],
         "body.generate_video":["ffprobe"],
@@ -356,6 +359,7 @@ def _trusted_body_revision(tool_id, *, revision_inputs=None):
                        "body.review":("Pillow",),
                        "body.temporal_evidence":("numpy",),
                        "body.review_data":("Pillow",),
+                       "body.perception_window":("Pillow",),
                        "body.review_frame":("Pillow",),
                        "body.review_compare":("Pillow",),
                        "body.exr_passes":("OpenEXR",),
@@ -750,6 +754,12 @@ def body_catalog(workspace,*,vault_root=None,editor_client=None,research_client=
         archive=_path_within(root,inputs["bundle"],exists=True)
         return read_verified_review(archive,inputs["bundle_sha256"],root)
 
+    def perception_window(inputs):
+        archive=_path_within(root,inputs["bundle"],exists=True)
+        return read_verified_perception_window(
+            archive,inputs["bundle_sha256"],root,
+            inputs["start_seconds"],inputs["end_seconds"])
+
     def review_compare(inputs):
         prior=_path_within(root,inputs["before_bundle"],exists=True)
         after=_path_within(root,inputs["after_bundle"],exists=True)
@@ -1010,6 +1020,10 @@ def body_catalog(workspace,*,vault_root=None,editor_client=None,research_client=
         "Trusted decoder-validated source/timestamp/pixel/audio evidence; no invented creative judgement",
         "read",bool(importlib.util.find_spec("PIL") is not None),
         ["bundle","bundle_sha256"],review_data)
+    add("body.perception_window","request aligned visual and acoustic evidence at selected movie times",
+        "Read-only SHA-bound sampled picture and original audio metering intervals; no imagined dialogue, semantic hearing or emotional score",
+        "read",bool(importlib.util.find_spec("PIL") is not None),
+        ["bundle","bundle_sha256","start_seconds","end_seconds"],perception_window)
     add("body.review_frame","extract one actually decoded original film review picture",
         "Only exact SHA256-bound review archives and selected original PNG frames allowed",
         "write",bool(importlib.util.find_spec("PIL") is not None),

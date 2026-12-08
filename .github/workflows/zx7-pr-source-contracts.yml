@@ -83,6 +83,12 @@ jobs:
           fi
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Verify source-bound text-only Brain picture and sound perception windows
+        run: |
+          python -c "import PIL, shutil; assert shutil.which('ffmpeg') and shutil.which('ffprobe')"
+          python -m unittest \
+            studio_next.test_body_observation.OriginalFilmObservationIntegration.test_model_independent_perception_window_links_verified_picture_sound_and_clock \
+            studio_next.test_body_observation.OriginalFilmObservationIntegration.test_perception_window_rejects_clock_spoof_stale_receipt_and_missing_coverage -v
       - name: Prove real planar VFX tracks and preserves encoded BT.709 picture and sound
         run: |
           python -c "import shutil; from studio_next.test_cgi_tracking import TRACKING_READY; assert TRACKING_READY and shutil.which('ffprobe'), 'Physical planar VFX dependencies unavailable'"
