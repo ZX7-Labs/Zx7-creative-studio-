@@ -3,6 +3,7 @@ name: ZX7 G1 — Native Async Save Ordering and No-Loss Close
 on:
   pull_request:
     paths:
+      - '.github/zx7-full-offline-checkpoint.md'
       - 'engines/velorn/native-save-ordering.patch'
       - 'engines/velorn/prepare-native-save-order-candidate.sh'
       - 'studio_next/editor_runtime/source-lock.json'

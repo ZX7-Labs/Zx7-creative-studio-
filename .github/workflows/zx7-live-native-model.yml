@@ -20,6 +20,7 @@ on:
   pull_request:
     branches: [main, workstream/g1-existing-owner-project-av-snapshot-20261115]
     paths:
+      - '.github/zx7-full-offline-checkpoint.md'
       - ".github/workflows/zx7-live-native-model.yml"
       - "engines/velorn/local-model-trial-4b.candidate.json"
       - "research/local-native-trial-request.json"

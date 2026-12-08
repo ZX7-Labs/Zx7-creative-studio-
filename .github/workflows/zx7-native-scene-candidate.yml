@@ -3,6 +3,7 @@ name: ZX7 Native Scene Collaboration — Save-Authoritative Revision
 on:
   pull_request:
     paths:
+      - '.github/zx7-full-offline-checkpoint.md'
       - 'engines/velorn/native-scene-revision.patch'
       - 'engines/velorn/prepare-native-scene-candidate.sh'
       - 'engines/velorn/prepare-native-save-candidate.sh'

@@ -2,6 +2,7 @@ name: "ZX7 Studio — Ubuntu Source Installer"
 on:
   pull_request:
     paths:
+      - '.github/zx7-full-offline-checkpoint.md'
       - "scripts/install-zx7-linux.sh"
       - ".github/workflows/zx7-linux-source-install.yml"
   workflow_dispatch:

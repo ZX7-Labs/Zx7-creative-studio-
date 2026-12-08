@@ -4,6 +4,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - '.github/zx7-full-offline-checkpoint.md'
       - 'studio_next/body_editor_mcp.py'
       - 'studio_next/test_body_editor_mcp.py'
       - 'studio_next/native_editor_session.py'

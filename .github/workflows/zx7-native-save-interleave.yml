@@ -3,6 +3,7 @@ name: ZX7 G1 — Live Native Save Interleaving and Interrupted-Write Recovery
 on:
   pull_request:
     paths:
+      - '.github/zx7-full-offline-checkpoint.md'
       - '.github/workflows/zx7-native-save-interleave.yml'
       - 'engines/velorn/native-save-interleaving.patch'
       - 'engines/velorn/prepare-native-interleave-candidate.sh'

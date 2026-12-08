@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - '.github/zx7-full-offline-checkpoint.md'
       - "studio_next/**"
       - ".github/workflows/zx7-mlt-render-proof.yml"
   workflow_dispatch:

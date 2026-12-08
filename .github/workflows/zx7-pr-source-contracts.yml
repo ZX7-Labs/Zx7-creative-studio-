@@ -10,6 +10,7 @@ on:
       - ".github/workflows/zx7-pr-source-contracts.yml"
   pull_request:
     paths:
+      - '.github/zx7-full-offline-checkpoint.md'
       - "studio_next/**"
       - "motion_studio/**"
       - "engines/**"

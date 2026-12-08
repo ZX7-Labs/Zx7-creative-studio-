@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - '.github/zx7-full-offline-checkpoint.md'
       - ".github/workflows/studio-body-release-proof.yml"
       - "scripts/release_test_summary.py"
       - "scripts/release_artifact_integrity.py"

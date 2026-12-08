@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - '.github/zx7-full-offline-checkpoint.md'
       - "engines/velorn/native-minute-stress.py"
       - "engines/velorn/mcp-e2e.py"
       - "engines/velorn/install-ci-dependencies.sh"

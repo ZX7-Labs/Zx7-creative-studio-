@@ -10,6 +10,7 @@ on:
       - ".github/workflows/zx7-g1-av-physical-contract.yml"
   pull_request:
     paths:
+      - '.github/zx7-full-offline-checkpoint.md'
       - "scripts/run_nvidia_native_trial.py"
       - "scripts/test_run_nvidia_native_trial.py"
       - "studio_next/studio_cli.py"

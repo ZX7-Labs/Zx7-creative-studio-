@@ -12,6 +12,7 @@ on:
   pull_request:
     branches: [main, workstream/g1-existing-owner-project-av-snapshot-20261115]
     paths:
+      - '.github/zx7-full-offline-checkpoint.md'
       - "studio_next/creative_research.py"
       - "studio_next/creative_research_3d.py"
       - "studio_next/creative_research_sources.py"

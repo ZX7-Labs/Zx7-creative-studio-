@@ -4,6 +4,7 @@ on:
   pull_request:
     branches: [main, workstream/g1-existing-owner-project-av-snapshot-20261115]
     paths:
+      - '.github/zx7-full-offline-checkpoint.md'
       - engines/velorn/mcp-e2e.py
       - "engines/velorn/install-ci-dependencies.sh"
       - "engines/velorn/rebuild-ci-native-modules.sh"
