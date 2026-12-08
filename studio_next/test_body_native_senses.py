@@ -248,3 +248,141 @@ class FirstTurnPhysicalSenses(unittest.TestCase):
             finally:
                 manager.close()
                 c.close()
+
+class NativeFirstTurnSourceBridgeTests(unittest.IsolatedAsyncioTestCase):
+    """Full source bytes -> BODY -> unchanged local native Brain, no read call."""
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL") and
+                         importlib.util.find_spec("numpy"),
+                         "Source-grounded image decoding required")
+    async def test_real_native_editor_brain_gets_verified_picture_before_first_decision(self):
+        from PIL import Image
+        from unittest.mock import patch
+        from studio_next.local_native_structured_model import LocalNativeStructuredCreativeModel
+        from studio_next.providers import LocalModelSettings
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.test_native_creative_control import FakeSession
+        from studio_next.media_vault import sha256_file
+
+        with tempfile.TemporaryDirectory() as temp:
+            original = Path(temp) / "native-original.png"
+            canvas = Image.new("RGB", (32, 32), (220, 12, 12))
+            for y in range(14, 18):
+                for x in range(14, 18):
+                    canvas.putpixel((x, y), (0, 0, 0))
+            canvas.save(original)
+            asset = {"path": str(original), "sha256": sha256_file(original),
+                     "rights": "original generated neutral trial input"}
+            actual_local = LocalNativeStructuredCreativeModel(
+                LocalModelSettings(base_url="http://127.0.0.1:8080"),
+                system_prompt="Independently choose actual native creative actions.")
+            observations = []
+
+            def choose(model, context):
+                observations.append(context)
+                return {"action": "discover", "arguments": {},
+                        "reason": "Host sensory first turn, no forced artistic action"}
+
+            editor = FakeSession()
+            with patch.object(LocalNativeStructuredCreativeModel, "decide", choose):
+                await NativeCreativeControl(
+                    editor, actual_local, max_turns=1,
+                    host_sensory_originals=(asset,),
+                    host_sensory_source_root=Path(temp)).run(
+                        "Inspect and independently choose how to edit the native image")
+            self.assertEqual(editor.calls, [], "Sensing cannot dispatch native writes")
+            self.assertEqual(len(observations), 1)
+            world = observations[0]["sensory_world"]
+            self.assertEqual(world["status"], "verified_native_originals_peripheral_sensed")
+            self.assertFalse(world["brain_requested_sensory_read"])
+            self.assertEqual(world["sources"][0]["source_sha256"], asset["sha256"])
+            self.assertEqual(world["sources"][0]["visual"]["retinal_channels"]["minimum_luma_8bit"], 0)
+            self.assertFalse(world["semantic_visual_or_audio_understanding_certified"])
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Original PNG fixture required")
+    async def test_unknown_native_model_cannot_receive_auto_attached_owner_source(self):
+        from PIL import Image
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.test_native_creative_control import FakeSession, ScriptedModel
+        from studio_next.media_vault import sha256_file
+
+        with tempfile.TemporaryDirectory() as temp:
+            original = Path(temp) / "protected.png"
+            Image.new("RGB", (16, 16), (30, 90, 130)).save(original)
+            asset = {"path": str(original), "sha256": sha256_file(original),
+                     "rights": "original generated neutral trial input"}
+            stub = ScriptedModel([{"action": "discover", "arguments": {},
+                                   "reason": "No approved local transport"}])
+            editor = FakeSession()
+            await NativeCreativeControl(
+                editor, stub, max_turns=1, host_sensory_originals=(asset,),
+                host_sensory_source_root=Path(temp)).run("No automatic private egress")
+            self.assertEqual(len(stub.observed), 1)
+            world = stub.observed[0]["sensory_world"]
+            self.assertEqual(world["status"], "native_sensory_transport_not_authorized")
+            self.assertNotIn("sources", world)
+            self.assertEqual(editor.calls, [])
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL") and
+                         importlib.util.find_spec("numpy"),
+                         "Real decoded source required")
+    def test_native_source_manifest_sha_and_root_cannot_be_forged(self):
+        from PIL import Image
+        from studio_next.body_sensory_ingress import sense_native_originals_for_brain
+        with tempfile.TemporaryDirectory() as temp:
+            original = Path(temp) / "original.png"
+            Image.new("RGB", (12, 12), (17, 20, 40)).save(original)
+            fake = {"path": str(original), "sha256": "0" * 64,
+                    "rights": "original generated neutral trial input"}
+            with self.assertRaises(ValueError):
+                sense_native_originals_for_brain(
+                    (fake,), source_root=Path(temp), local_transport_admitted=True)
+            self.assertFalse((Path(temp) / "original.png").is_symlink())
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL") and
+                         importlib.util.find_spec("numpy"),
+                         "Physical RGB decoding required")
+    def test_identical_video_metadata_opposite_motion_is_not_called_same_perception(self):
+        import shutil
+        import subprocess
+        from PIL import Image, ImageDraw
+        from studio_next.media_vault import sha256_file
+        from studio_next.body_sensory_ingress import sense_native_originals_for_brain
+
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("Actual native FFmpeg decoder required")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            clips = []
+            for direction in ("right", "left"):
+                frames = root / ("frames-" + direction)
+                frames.mkdir()
+                for index in range(12):
+                    picture = Image.new("RGB", (64, 48), (7, 7, 7))
+                    draw = ImageDraw.Draw(picture)
+                    x = 5 + 4 * index if direction == "right" else 49 - 4 * index
+                    draw.rectangle((x, 17, x + 8, 25), fill=(250, 250, 250))
+                    picture.save(frames / ("frame-%03d.png" % index))
+                clip = root / ("moving-" + direction + ".mp4")
+                subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error",
+                                "-threads", "1", "-framerate", "6", "-i",
+                                str(frames / "frame-%03d.png"), "-c:v", "libx264",
+                                "-pix_fmt", "yuv420p", "-y", str(clip)],
+                               check=True, timeout=30, capture_output=True)
+                clips.append({"path": str(clip), "sha256": sha256_file(clip),
+                              "rights": "original generated neutral trial input"})
+            world = sense_native_originals_for_brain(
+                tuple(clips), source_root=root, local_transport_admitted=True)
+            self.assertEqual(world["source_asset_total"], 2)
+            observed = {Path(original["path"]).stem:
+                        next(item["audiovisual"]["physical_video_sampling"]
+                             ["luminance_centroid_x_normalized"]
+                             for item in world["sources"]
+                             if item["source_sha256"] == original["sha256"])
+                        for original in clips}
+            ascending = observed["moving-right"]
+            descending = observed["moving-left"]
+            self.assertGreater(len(ascending), 1)
+            self.assertLess(ascending[0], ascending[-1])
+            self.assertGreater(descending[0], descending[-1])
+            self.assertFalse(world["semantic_visual_or_audio_understanding_certified"])
