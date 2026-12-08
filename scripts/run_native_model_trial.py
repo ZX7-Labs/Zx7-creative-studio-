@@ -345,6 +345,17 @@ async def trial(args, lock, artifacts, command):
         model_id=lock['server']['alias'], base_url='http://127.0.0.1:8080',
         timeout_seconds=args.model_timeout),
         system_prompt=NATIVE_CREATIVE_SYSTEM), artifacts)
+    # A wrapper is only a passive measurement recorder. Admit automatic
+    # source-derived sensing solely when the concrete underlying adapter is
+    # the reviewed strictly-loopback local transport; no self-advertised
+    # capability or model text can grant private/media egress.
+    local_sensory_admitted = (
+        type(model) is RecordedModel and
+        type(model.model) is LocalNativeStructuredCreativeModel and
+        model.model.uses_local_visual_transport is True and
+        type(model.settings) is LocalModelSettings)
+    if not local_sensory_admitted:
+        raise RuntimeError("Native local trial cannot prove source-safe sensor transport")
     # This mapping originates in the trusted host config, not the
     # replaceable neural model. Only READ errors may be safely corrected.
     from studio_next.native_editor_session import native_session_grants
@@ -420,7 +431,13 @@ async def trial(args, lock, artifacts, command):
                     host_verified_timeline_preview_tools=(
                         pinned_electron_timeline_frame_previews(args.source, host)),
                     required_evidence=completion_evidence,
-                    host_content_revision_tools=host_content_revision_tools).run(brief),
+                    host_content_revision_tools=host_content_revision_tools,
+                    # Real original source pixels/motion arrive automatically
+                    # before the Brain's first native editing decision. Never
+                    # fake semantic recognition or let BODY select art.
+                    host_sensory_originals=tuple(source_assets),
+                    host_sensory_source_root=staging,
+                    host_verified_local_sensory_adapter=local_sensory_admitted).run(brief),
                     timeout=args.trial_timeout)
                 finally:
                     # Admitted calls are not evidence of real native commits;
