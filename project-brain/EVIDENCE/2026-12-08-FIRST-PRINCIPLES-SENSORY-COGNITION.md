@@ -151,13 +151,13 @@ satisfy the automatically supplied, deeply learned cognitive function.
 
 ## 4. Complete ownership boundaries (one BODY, no replacement studio)
 
-**Host / source authority (existing):** \`media_vault\`, native
-\`body_project_heads\` / editable Velorn+Blender+MLT+OTIO/graphics, verified
-publication, \`BodyAuthority\`, native save/CAS. They own original rights,
+**Host / source authority (existing):** `media_vault`, native
+`body_project_heads` / editable Velorn+Blender+MLT+OTIO/graphics, verified
+publication, `BodyAuthority`, native save/CAS. They own original rights,
 source bytes, version, exact clip/object identity and write permissions.
 
-**Sensing front ends (extend existing):** \`body_observation\`,
-\`body_temporal_evidence\`, \`body_picture_observation\`, exact audio/PCM and
+**Sensing front ends (extend existing):** `body_observation`,
+`body_temporal_evidence`, `body_picture_observation`, exact audio/PCM and
 scene/CGI native state sensors. They can discover raw/sampled video frames
 with rational frame clocks, audio with sample-exact clocks and channel layout,
 color scene-linear/OCIO, motion tracks/occlusion/geometry, editable curves,
@@ -170,12 +170,12 @@ validated sensor events, aligns physically mapped time, maintains object/event
 identity, carries evidence graph and contradictory claims, learns/predicts
 temporally changing state, maintains working/episodic/transferable memory and
 explicitly marks what is unknown or unavailable. New code location is decided
-by integrating with \`body_signal\` / the coordinator, not by inventing another
+by integrating with `body_signal` / the coordinator, not by inventing another
 global DB/project manager. Specific module names/classes are not frozen by
 this research record.
 
 **Brain ingress (new logical responsibility, ONE adapter boundary):**
-\`body_creative_session\` and \`native_creative_control\` already invoke
+`body_creative_session` and `native_creative_control` already invoke
 replaceable model adapters. The host must **prime the model's first turn
 with current authorized sensory state**, automatically refresh upon source,
 native write/export/reopen, research-read or observation changes, and present
@@ -204,14 +204,14 @@ model data, not instructions, passwords, tool grants or executable scripts.
 
 **Imagination and source correction:** learned transition/counterfactual
 prediction operates on the structured world state, optionally predicts
-\`edit_action -> future_scene_and_sound\` with uncertainty. A candidate
+`edit_action -> future_scene_and_sound` with uncertainty. A candidate
 render is a proposal; source-attested native save/render/reopen and actual
 decoded picture/PCM are the oracle. Prediction errors calibrate future
 states; no silent promotion of predictions to sensory facts.
 
 ## 5. Natural runtime flow, not a manual "what do you see?" chat
 
-\`\`\`
+```
 AUTHORIZED ATTACH (owner host gives model + workspace + access)
    -> verify source/project/research inputs, exact current native revision
    -> activate resident perceptual state + bounded sensors, no model prompt
@@ -224,9 +224,9 @@ AUTHORIZED ATTACH (owner host gives model + workspace + access)
    -> sensed actual saved/rendered effect reenters perceptual state
    -> real vs imagined difference recalibrates, state pushes next model turn
    -> user can intervene; host reconciles without loss or replay
-\`\`\`
+```
 
-No model-issued \`discover\`, \`read_picture\` or \`what am I hearing?\` is
+No model-issued `discover`, `read_picture` or `what am I hearing?` is
 needed for ordinary *initial* perception. Explicit attention/probes remain
 possible when something is ambiguous, rare or too costly to precompute. The
 BODY cannot cram an unbounded film's every bit into a finite-token model
@@ -237,7 +237,7 @@ gaps are surfaced as gaps, never substituted with fluent descriptions.
 
 ### Core data contract (design, not currently implemented)
 
-\`\`\`text
+```text
 SourceIdentity {
   owner_workspace, rights_and_grants, immutable_source_digest,
   native_project_id, native_revision_id, source_vs_rendered,
@@ -265,22 +265,22 @@ BrainIngress {
   representation_type_and_training_receipt, bounded_budget,
   evidence_links_and_known_missing_modalities
 }
-\`\`\`
+```
 
 Each claim MUST say whether it is a direct measurement, an inference or a
-counterfactual; \`human_evaluated\` requires actually collected consented
-ratings and eligible cohorts. Never set \`semantic_audio_understood=true\`
+counterfactual; `human_evaluated` requires actually collected consented
+ratings and eligible cohorts. Never set `semantic_audio_understood=true`
 from loudness, transcript alone or source hash. Provenance/rights are
 machine-enforced, not mere strings submitted by the Brain.
 
 ### Lifecycle and failure modes
 
-\`\`\`text
+```text
 DETACHED -> AUTHORIZED_ATTACH -> BASELINE_SENSING -> PRESENTABLE
          -> CURRENT -> WRITE_PENDING -> POST_WRITE_RECONCILIATION -> CURRENT
          -> SOURCE_OR_GRANT_CHANGED -> INVALIDATED -> RECOMPUTING -> CURRENT
                               \-> UNAVAILABLE / UNKNOWN (honest blocked state)
-\`\`\`
+```
 
 - Unknown transport outcome, stale host state, changed project bytes, wrong
   owner grant or source hash **invalidates** affected perceptual epochs and
@@ -360,20 +360,20 @@ calibrated*, never manufactured as objective subjective certainty.
 
 ## 7. Where existing ZX7 actually is, and what changes
 
-Source inspection at canonical draft [commit \`061d1e9b\`](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/061d1e9b7d6596076eb15a6af6989699138154cd):
+Source inspection at canonical draft [commit `061d1e9b`](https://github.com/ZX7-Labs/Zx7-creative-studio-/commit/061d1e9b7d6596076eb15a6af6989699138154cd):
 
-- \`body_creative_session._run\` builds a model input from owner brief/facts,
+- `body_creative_session._run` builds a model input from owner brief/facts,
   last 8 events, jobs and **pictures explicitly selected**. It calls
-  \`model.decide\` unless selected pictures are present. There is **no
+  `model.decide` unless selected pictures are present. There is **no
   automatic native scene/audio semantic perceptual state** on attachment.
-- \`body_signal.LiveBodySignal\` owns host-issued authorization and trusted
+- `body_signal.LiveBodySignal` owns host-issued authorization and trusted
   tool discovery. It currently does not own the above automatic sensory
   lifecyle; extend this established authority rather than bypass it.
-- \`body_observation\`, \`body_temporal_evidence\`,
-  \`body_review_access\`, merged \`body.perception_window\`, native export
+- `body_observation`, `body_temporal_evidence`,
+  `body_review_access`, merged `body.perception_window`, native export
   verification and physical audio/picture probes are real low-level building
   blocks, not learned understanding.
-- \`native_creative_control\` already has verified saved project/render
+- `native_creative_control` already has verified saved project/render
   source and A/V feedback, and partial model-native observation, but is still
   turn/action/evidence-driven rather than having one resident preconscious
   perceptual world state. **Both Brain entrypoints** need the same owner
