@@ -423,6 +423,7 @@ def _admit_staged_owner_sources_to_existing_body(root, ledger):
                       ":" + item["sha256"],
             evidence=item["rights"],
             owner_or_generator="authenticated_local_studio_owner",
+            expected_digest=item["sha256"],
         )
         if record["asset_id"] != item["sha256"] or record["size_bytes"] != item["bytes"]:
             raise ValueError("BODY original custody differs from native-staged source")
