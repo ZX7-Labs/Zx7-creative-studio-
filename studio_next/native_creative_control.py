@@ -1278,7 +1278,8 @@ class NativeCreativeControl:
                  host_sensory_source_root=None,
                  host_verified_local_sensory_adapter=False,
                  host_sensory_workspace=None,
-                 host_sensory_owner_workspace_root=None):
+                 host_sensory_owner_workspace_root=None,
+                 host_sensory_semantic_perceptor=None):
         if type(max_turns) is not int or not 1 <= max_turns <= 128:
             raise NativeCreativeControlError("Native model session requires finite turn budget")
         if not callable(getattr(model, "decide", None)):
@@ -1437,6 +1438,15 @@ class NativeCreativeControl:
             if type(getattr(model, "settings", None)) is not LocalModelSettings:
                 raise NativeCreativeControlError(
                     "Host may not authorize sensory transport to non-loopback model settings")
+        if host_sensory_semantic_perceptor is not None:
+            from .body_semantic_ingress import LocalSemanticPerceptor
+            if (type(host_sensory_semantic_perceptor) is not LocalSemanticPerceptor
+                    or (host_sensory_owner_workspace_root is None
+                        and host_sensory_workspace is None
+                        and host_sensory_originals is None)):
+                raise NativeCreativeControlError(
+                    "Learned semantic observation requires exact local BODY sensor and owner custody")
+        self._host_sensory_semantic_perceptor = host_sensory_semantic_perceptor
         self._host_sensory_originals = (
             copy.deepcopy(tuple(host_sensory_originals))
             if host_sensory_originals is not None else None)
@@ -2120,7 +2130,9 @@ class NativeCreativeControl:
                 from .body_sensory_ingress import sense_existing_owner_workspace_for_brain
                 context["sensory_world"] = sense_existing_owner_workspace_for_brain(
                     self._host_sensory_owner_workspace_root,
-                    provider_id="local" if admitted else "unapproved")
+                    provider_id="local" if admitted else "unapproved",
+                    semantic_perceptor=(self._host_sensory_semantic_perceptor
+                                       if admitted else None))
             elif self._host_sensory_workspace is not None:
                 from .body_sensory_ingress import sense_workspace_for_brain
                 coordinator, workspace_id = self._host_sensory_workspace
@@ -2132,7 +2144,9 @@ class NativeCreativeControl:
                 context["sensory_world"] = sense_native_originals_for_brain(
                     self._host_sensory_originals,
                     source_root=self._host_sensory_source_root,
-                    local_transport_admitted=admitted)
+                    local_transport_admitted=admitted,
+                    semantic_perceptor=(self._host_sensory_semantic_perceptor
+                                       if admitted else None))
         pictures = self._last_images
         hashes = self._last_hashes
         image_provenance = self._last_image_provenance
