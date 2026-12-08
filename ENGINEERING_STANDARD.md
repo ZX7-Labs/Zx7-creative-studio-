@@ -39,6 +39,12 @@ Aim at unusual excellence **simultaneously** in creative range, originality, int
 
 **9. Communicate evidence rather than optimism.** Say what code exists, which exact-head tests passed, what physical artifacts were actually inspected, where the limits are and what remains unproven. Keep PRs and reproducible receipts traceable. Do not claim unobserved production readiness, future background work or tool actions not performed. A failure is information for architecture, not a reason to weaken the gate.
 
+## Sensory output is not an artistic judgment — 8 December founder clarification
+
+In the founder-selected B architecture, BODY's eye/ear is a **faithful sensory instrument**, not an editor or a director. It acquires all host-authorized source evidence, reports source fidelity and transformation loss, emits spatial/temporal/acoustic information without excluding awkward, ugly, tiny or allegedly irrelevant details, and retains exact originals for any precision needed later. Learned recognition may identify measurable objects/events, but not choose what the creative Brain should see, what is attractive or which changes are desirable. Only the Brain makes artistic attention, interpretation and edit decisions.
+
+The physical design must distinguish **information preserved in BODY**, **information represented in model-compatible input**, and **information the fixed Brain actually reasons about**; these are not equivalent. Finite context means not all source bits can enter a text-only model in one inference. Use faithful durable indexing, source-backed streaming/continuation and explicit coverage markers, and falsify the route with surprising fine details; never hide a transport limitation behind "model sees everything." Retina and cochlea are examples of signal coding and feature processing, not evidence of lossless delivery or eye-authored aesthetic filtering. Build the complete source->Brain->native outcome path before claiming digital senses.
+
 ## First-principles full-function engineering — owner correction, 8 December 2026
 
 **Stop optimizing the wrong abstraction.** The founder rejects an interface

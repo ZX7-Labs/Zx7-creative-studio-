@@ -44,6 +44,53 @@ text-only Brain cannot distinguish two BODY-represented worlds with
 materially different outcomes, the representation or external model
 interface is insufficient, **not evidence that the worlds are identical**.
 
+## Founder correction: every source detail must remain available; BODY does not decide artistic relevance
+
+**Latest B instruction (8 December):** The faithful digital eye/ear does
+NOT decide what to show because it is beautiful, ugly, important,
+unimportant, worth editing or suitable for a story. Those are the capable
+frozen Brain's decisions. BODY senses/encodes/source-aligns, may *recognize*
+measurable entities/events with independent evidence, and transports a
+model-comprehensible representation, but cannot silently drop visual
+defects, dark details, negative evidence, minor colors, acoustic sources,
+small movements, counterexamples or research facts to simplify creative
+planning. Do not confuse sensory recognition with editorial attention.
+
+**Biological corrective:** Photoreceptor signals undergo contrast and
+other circuit processing before retinal ganglion spikes reach the brain;
+the eye does *not* send every incident photon uncompressed. The cochlea
+decomposes pressure waveform by frequency and encodes timing and intensity.
+This teaches us to design physically faithful digital transduction, not
+to place taste/importance policy inside the sensor. Primary sources:
+[NCBI retinal ganglion processing](https://www.ncbi.nlm.nih.gov/books/NBK10789/)
+and [NCBI auditory synopsis](https://www.ncbi.nlm.nih.gov/books/NBK10894/).
+
+**Information theory and the frozen text-only interface:**
+- Host-owned originals (losslessly byte-attested) are the full authorized
+  evidence, NOT the same thing as their derived feature representation.
+- Derived sensors retain exact spans, transformations, precision, status,
+  measured features and source back-references. No editorial drops.
+- Context-bound automatic ingress cannot carry an arbitrarily long film's
+  raw frames and PCM samples at once. "Store everything" and "the fixed
+  Brain understood everything" are different claims.
+- BODY may transmit bounded segments and source-grounded structured
+  coding across successive inference windows; the Brain owns any
+  relevance-driven focus decisions, host enforces only privacy/rights,
+  memory/time limits and physically necessary bandwidth constraints.
+- If the actual language/API boundary cannot express a crucial distinction
+  even with bounded continuation, admit the mismatch; no fabricated
+  perfect sensory claim or cheap caption workaround.
+- Scientific success requires the unchanged Brain to *demonstrably
+  distinguish* unusual tiny visual/acoustic and research-detail
+  counterexamples on first natural perception and permitted continuation,
+  not only hear BODY narrate their presence.
+
+This is a correction to any earlier B prose permitting BODY-driven
+"relevant detail" selection, semantic reduction or aesthetic weighting.
+Source sensors can form multiple channels, as real retinas do; preserving
+the source and exposing coverage is mandatory. No new hidden direct model
+vision/audio API, no model retraining and no separate helper Brain.
+
 ## 1. The precise problem (what is NOT being requested)
 
 The owner chooses **B, not A**. Not a roster in which a text Brain asks a
