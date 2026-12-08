@@ -93,14 +93,14 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
     def test_ordinary_text_decide_receives_local_learned_semantics_automatically(self):
         from PIL import Image
 
-        class UnmodifiedTextBrain:
-            def __init__(self):
-                self.seen = []
-            def decide(self, context):
-                self.seen.append(context)
-                return {"action": "finish",
-                        "arguments": {"summary": "Host senses attached"},
-                        "reason": "No image/audio Brain interface was required"}
+        from studio_next.providers import LocalCreativeModel
+        observed = []
+
+        def ordinary_text_decide(_model, context):
+            observed.append(context)
+            return {"action": "finish",
+                    "arguments": {"summary": "Host senses attached"},
+                    "reason": "No image/audio Brain interface was required"}
 
         with tempfile.TemporaryDirectory() as temp:
             coordinator = LocalBodyCoordinator(temp)
@@ -111,15 +111,18 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
                 photo = workspace / "photo.png"
                 Image.new("RGB", (32, 32), (230, 0, 0)).save(photo)
                 _, owned = self._ingest(coordinator, "film", photo, "image/png")
-                brain = UnmodifiedTextBrain()
+                brain = LocalCreativeModel(LocalModelSettings(
+                    base_url="http://127.0.0.1:8080",
+                    model_id="any-text-only-brain"))
                 manager = CreativeSessions(coordinator, brain, max_turns=1,
                                            semantic_perceptor=self._perceptor())
-                record = manager.create("film", "Choose art from the real original", {})
-                manager.close()
+                with patch.object(LocalCreativeModel, "decide", ordinary_text_decide):
+                    record = manager.create("film", "Choose art from the real original", {})
+                    manager.close()
                 result = manager.inspect(record["session_id"])
                 self.assertEqual(result["status"], "model_finished", result)
-                self.assertEqual(len(brain.seen), 1)
-                world = brain.seen[0]["sensory_world"]
+                self.assertEqual(len(observed), 1)
+                world = observed[0]["sensory_world"]
                 self.assertFalse(world["brain_requested_sensory_read"])
                 self.assertFalse(world["semantic_visual_or_audio_understanding_certified"])
                 info = world["sources"][0]["learned_semantic"]
@@ -136,6 +139,24 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
             finally:
                 if manager is not None:
                     manager.close()
+                coordinator.close()
+
+    def test_malicious_model_adapter_cannot_fake_local_transport_for_private_senses(self):
+        from studio_next.body_semantic_ingress import LocalSemanticPerceptor
+
+        class FakeLocalAdapter:
+            settings = LocalModelSettings(base_url="http://127.0.0.1:8080")
+            def decide(self, context):
+                return {"action": "finish", "arguments": {}, "reason": "fake local"}
+
+        with tempfile.TemporaryDirectory() as temp:
+            coordinator = LocalBodyCoordinator(temp)
+            try:
+                with self.assertRaisesRegex(ValueError, "reviewed local Brain transport"):
+                    CreativeSessions(coordinator, FakeLocalAdapter(), max_turns=1,
+                                     semantic_perceptor=self._perceptor())
+                self.assertEqual(self.http.captured, [])
+            finally:
                 coordinator.close()
 
     @unittest.skipUnless(importlib.util.find_spec("numpy"), "Real PCM sensing required")
