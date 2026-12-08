@@ -12,11 +12,14 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import ipaddress
 import json
+import os
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import Request, ProxyHandler, HTTPRedirectHandler, build_opener
 
 from .providers import LocalModelSettings
 
@@ -45,6 +48,12 @@ class LocalPerceptionUnavailable(RuntimeError):
     """Unavailable local perception, not evidence of an absent scene."""
 
 
+class _RefuseMediaRedirect(HTTPRedirectHandler):
+    """A local processor must never redirect owned media to another endpoint."""
+    def redirect_request(self, request, fp, code, msg, headers, newurl):
+        return None
+
+
 class LocalSemanticPerceptor:
     """Owner-configured auxiliary local perception model, never the Brain.
 
@@ -56,7 +65,16 @@ class LocalSemanticPerceptor:
     def __init__(self, settings: LocalModelSettings):
         if type(settings) is not LocalModelSettings:
             raise ValueError("BODY semantic perception requires exact verified loopback settings")
+        try:
+            host = urlsplit(settings.base_url).hostname
+            if host is None or not ipaddress.ip_address(host).is_loopback:
+                raise ValueError("BODY perceptual transport requires literal loopback IP")
+        except ValueError as exc:
+            raise ValueError("BODY perceptual transport must use explicit 127.0.0.1 or ::1") from exc
         self.settings = settings
+        # Do not inherit HTTP_PROXY/HTTPS_PROXY from an operator environment;
+        # do not follow a model-serving redirect with original owner bytes.
+        self._http = build_opener(ProxyHandler({}), _RefuseMediaRedirect())
 
     def observe(self, path: Path, *, mime: str, source_sha256: str) -> dict:
         if mime not in _SUPPORTED:
@@ -68,12 +86,12 @@ class LocalSemanticPerceptor:
                 not original.is_file() or original.resolve() != original):
             raise ValueError("BODY perceptual inference requires an immutable original file")
         with original.open("rb") as stream:
-            before = stream_stat = __import__("os").fstat(stream.fileno())
+            before = os.fstat(stream.fileno())
             if not 0 < before.st_size <= _SOURCE_MAX_BYTES:
                 raise LocalPerceptionUnavailable(
                     "Original exceeds bounded local perception transport; original stays preserved")
             raw = stream.read(_SOURCE_MAX_BYTES + 1)
-            after = __import__("os").fstat(stream.fileno())
+            after = os.fstat(stream.fileno())
         if (len(raw) != before.st_size or len(raw) > _SOURCE_MAX_BYTES or
                 (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns,
                  before.st_ctime_ns) !=
@@ -105,7 +123,7 @@ class LocalSemanticPerceptor:
             method="POST",
         )
         try:
-            with urlopen(request, timeout=min(120, self.settings.timeout_seconds)) as response:
+            with self._http.open(request, timeout=min(120, self.settings.timeout_seconds)) as response:
                 if response.status != 200:
                     raise LocalPerceptionUnavailable("Local perception model did not return HTTP 200")
                 body = response.read(min(_RESPONSE_MAX_BYTES,
