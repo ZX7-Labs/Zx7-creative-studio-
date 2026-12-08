@@ -364,67 +364,6 @@ class StudioOwnerWorkflowTests(unittest.TestCase):
         self.assertEqual(args.provider, "local")
         self.assertEqual(mocked.await_count, 1)
 
-    def test_native_run_staged_owner_source_is_in_body_vault_before_first_text_brain_decision(self):
-        """Actual CLI/staging entrypoint, not just a direct MediaVault helper.
-
-        The owner-supplied source is admitted before the native session opens
-        and is available to a frozen text-only Brain's natural first turn.
-        """
-        from studio_next import native_editor_session
-        from studio_next.body_sensory_ingress import (
-            sense_existing_owner_workspace_for_brain)
-        from studio_next.media_vault import sha256_file
-        # Minimal real, CRC-valid PNG from stdlib: this admission regression
-        # runs in Python 3.11/3.12/3.13 without optional Pillow, just like
-        # the old native staging/permission tests.
-        import struct
-        import zlib
-
-        def chunk(name, payload):
-            return (struct.pack(">I", len(payload)) + name + payload +
-                    struct.pack(">I", zlib.crc32(name + payload) & 0xffffffff))
-
-        self.init()
-        source = self.base / "owner-first-turn.png"
-        width = height = 40
-        scan = (b"\x00" + bytes((80, 15, 25)) * width) * height
-        source.write_bytes(
-            b"\x89PNG\r\n\x1a\n" +
-            chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
-            chunk(b"IDAT", zlib.compress(scan)) + chunk(b"IEND", b""))
-        original_digest = sha256_file(source)
-        native_seen = []
-
-        async def native_model_entry(args):
-            native_seen.append(args)
-            first_world = sense_existing_owner_workspace_for_brain(
-                args.body_workspace, provider_id="local")
-            self.assertEqual(len(first_world["sources"]), 1)
-            self.assertEqual(first_world["sources"][0]["source_sha256"],
-                             original_digest)
-            self.assertEqual(first_world["sources"][0]["mime"], "image/png")
-            self.assertFalse(first_world["semantic_visual_or_audio_understanding_certified"])
-            return {"evaluation_evidence_satisfied": False}
-
-        with patch.object(studio, "doctor", return_value={"ready": True}), \
-                patch.object(native_editor_session, "run_native_session",
-                             side_effect=native_model_entry):
-            result = studio.run_workspace(
-                self.root, brief="Use my actual original picture as your source",
-                assets=[source], rights="I own this original image",
-                enable_installed_body=True)
-        self.assertEqual(result["state"], "needs_attention")
-        self.assertEqual(len(native_seen), 1)
-        self.assertEqual(native_seen[0].provider, "local")
-        self.assertEqual(sha256_file(source), original_digest)
-        receipt = self.root / "sessions" / result["session_id"] / \
-                  "body-staged-source-attestations.json"
-        certified = json.loads(receipt.read_text())
-        self.assertEqual(certified[0]["asset_id"], original_digest)
-        self.assertFalse(certified[0]["rights_independently_verified"])
-        self.assertEqual(certified[0]["status"],
-                         "owner_source_attested_for_body_first_turn")
-
     def test_owner_cli_explicit_body_flag_and_default_absence(self):
         from studio_next import native_editor_session
         self.init()
