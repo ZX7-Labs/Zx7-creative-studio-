@@ -1273,7 +1273,10 @@ class NativeCreativeControl:
                  host_content_revision_tools: tuple[str, ...] = (),
                  host_capture_render_project=None,
                  host_capture_saved_project_identity=None,
-                 host_owner_delivery_offer=None):
+                 host_owner_delivery_offer=None,
+                 host_sensory_originals=None,
+                 host_sensory_source_root=None,
+                 host_verified_local_sensory_adapter=False):
         if type(max_turns) is not int or not 1 <= max_turns <= 128:
             raise NativeCreativeControlError("Native model session requires finite turn budget")
         if not callable(getattr(model, "decide", None)):
@@ -1405,6 +1408,28 @@ class NativeCreativeControl:
         self.host_tool_access = dict(host_tool_access) if host_tool_access is not None else None
         self.session = session
         self.model = model
+        # Automatic source-grounded sensing belongs to the trusted host,
+        # never to a model action or native editor RPC. This optional bridge
+        # is restricted to generated, source-hash-locked trial originals.
+        # Owner media still require MediaVault's live grant/revocation path.
+        if ((host_sensory_originals is None) !=
+                (host_sensory_source_root is None) or
+                (host_sensory_originals is not None and
+                 not isinstance(host_sensory_originals, (tuple, list))) or
+                type(host_verified_local_sensory_adapter) is not bool):
+            raise NativeCreativeControlError(
+                "Native host sensory bridge requires a source root, bounded manifest and transport evidence")
+        if host_verified_local_sensory_adapter:
+            from .providers import LocalModelSettings
+            if type(getattr(model, "settings", None)) is not LocalModelSettings:
+                raise NativeCreativeControlError(
+                    "Host may not authorize sensory transport to non-loopback model settings")
+        self._host_sensory_originals = (
+            copy.deepcopy(tuple(host_sensory_originals))
+            if host_sensory_originals is not None else None)
+        self._host_sensory_source_root = (
+            Path(host_sensory_source_root) if host_sensory_source_root is not None else None)
+        self._host_verified_local_sensory_adapter = host_verified_local_sensory_adapter
         self.max_turns = max_turns
         self.receipt_path = Path(receipt_path) if receipt_path is not None else None
         self.events: list[dict] = []
@@ -2059,6 +2084,20 @@ class NativeCreativeControl:
         # project state. Hand it an isolated snapshot to prevent accidental
         # or malicious in-place mutations during custom model inference.
         context = copy.deepcopy(context)
+        if self._host_sensory_originals is not None:
+            from .body_sensory_ingress import sense_native_originals_for_brain
+            from .local_native_structured_model import LocalNativeStructuredCreativeModel
+            # Exact built-in local adapter; host-approved wrapper admission is
+            # used only by a separate trusted installed CPU-trial caller.
+            # An arbitrary/hosted model's claimed local string is insufficient.
+            exact_local = (
+                type(self.model) is LocalNativeStructuredCreativeModel
+                and self.model.uses_local_visual_transport is True)
+            admitted = exact_local or self._host_verified_local_sensory_adapter
+            context["sensory_world"] = sense_native_originals_for_brain(
+                self._host_sensory_originals,
+                source_root=self._host_sensory_source_root,
+                local_transport_admitted=admitted)
         pictures = self._last_images
         hashes = self._last_hashes
         image_provenance = self._last_image_provenance
