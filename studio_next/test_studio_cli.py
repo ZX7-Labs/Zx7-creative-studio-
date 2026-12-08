@@ -393,7 +393,7 @@ class StudioOwnerWorkflowTests(unittest.TestCase):
             self.assertFalse(first_world["semantic_visual_or_audio_understanding_certified"])
             return {"evaluation_evidence_satisfied": False}
 
-        with patch.object(studio, "doctor", return_value={"ready": True}), \\
+        with patch.object(studio, "doctor", return_value={"ready": True}), \
                 patch.object(native_editor_session, "run_native_session",
                              side_effect=native_model_entry):
             result = studio.run_workspace(
@@ -404,7 +404,7 @@ class StudioOwnerWorkflowTests(unittest.TestCase):
         self.assertEqual(len(native_seen), 1)
         self.assertEqual(native_seen[0].provider, "local")
         self.assertEqual(sha256_file(source), original_digest)
-        receipt = self.root / "sessions" / result["session_id"] / \\
+        receipt = self.root / "sessions" / result["session_id"] / \
                   "body-staged-source-attestations.json"
         certified = json.loads(receipt.read_text())
         self.assertEqual(certified[0]["asset_id"], original_digest)
