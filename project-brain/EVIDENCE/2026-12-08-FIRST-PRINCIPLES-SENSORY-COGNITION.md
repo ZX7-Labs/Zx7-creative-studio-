@@ -11,6 +11,86 @@ remains historically valid as a discriminating active-vs-passive observation
 proposal, but its **model-must-request-next-probe** mechanism is NOT the
 founder's chosen primary perceptual contract.
 
+## Founder correction: NO Brain weights/API modifications; BODY is the engineered translator
+
+**8 Dec owner refinement:** The powerful existing Brain is fixed. Do not
+patch/fine-tune/retrain its weights, tokenizer, inner soft-token embedding
+interfaces or choose a vision-capable replacement as the implementation.
+All perception work is **inside BODY**, including model-independent
+source-transduction, learned sensor recognizers, neural acoustic/visual
+perception, temporal/state binding, current world knowledge, controlled
+memory/dynamics and model-legible semantic encoding through the model's
+*existing* supported external input API. A BODY-side learned interpreter
+is permitted in principle, but needs real licensed weights/data, processor
+version, hardware, source-bounded validation and actual measured outputs.
+
+The prior research architecture described optional open-weight direct
+embedding projection to illustrate what scientific systems sometimes do;
+that is **not the current founder-authorized route** and must not be
+silently introduced in the release. BLIP-2 demonstrates frozen-LLM bridges
+require actual learned training, but its soft-token projection mechanism
+is not directly available as a general black-box text-only API.
+Instead the practical text-only path must output **rich grounded semantics
+at the Brain's native language/structured interface**. Fidelity and
+semantic grounding must be *proven*, not advertised as universal.
+
+The Brain already has extensive conceptual and reasoning abilities, but
+those abilities do not identify a voice, count visual objects, infer a
+hidden motion or hear a song from arbitrary unlabeled PCM numbers. BODY
+must discover/learn those facts from real data and express them clearly
+enough that the frozen Brain can use them. Its model-specific parsing,
+reasoning and representational limits remain measurable. If the selected
+text-only Brain cannot distinguish two BODY-represented worlds with
+materially different outcomes, the representation or external model
+interface is insufficient, **not evidence that the worlds are identical**.
+
+## Founder correction: every source detail must remain available; BODY does not decide artistic relevance
+
+**Latest B instruction (8 December):** The faithful digital eye/ear does
+NOT decide what to show because it is beautiful, ugly, important,
+unimportant, worth editing or suitable for a story. Those are the capable
+frozen Brain's decisions. BODY senses/encodes/source-aligns, may *recognize*
+measurable entities/events with independent evidence, and transports a
+model-comprehensible representation, but cannot silently drop visual
+defects, dark details, negative evidence, minor colors, acoustic sources,
+small movements, counterexamples or research facts to simplify creative
+planning. Do not confuse sensory recognition with editorial attention.
+
+**Biological corrective:** Photoreceptor signals undergo contrast and
+other circuit processing before retinal ganglion spikes reach the brain;
+the eye does *not* send every incident photon uncompressed. The cochlea
+decomposes pressure waveform by frequency and encodes timing and intensity.
+This teaches us to design physically faithful digital transduction, not
+to place taste/importance policy inside the sensor. Primary sources:
+[NCBI retinal ganglion processing](https://www.ncbi.nlm.nih.gov/books/NBK10789/)
+and [NCBI auditory synopsis](https://www.ncbi.nlm.nih.gov/books/NBK10894/).
+
+**Information theory and the frozen text-only interface:**
+- Host-owned originals (losslessly byte-attested) are the full authorized
+  evidence, NOT the same thing as their derived feature representation.
+- Derived sensors retain exact spans, transformations, precision, status,
+  measured features and source back-references. No editorial drops.
+- Context-bound automatic ingress cannot carry an arbitrarily long film's
+  raw frames and PCM samples at once. "Store everything" and "the fixed
+  Brain understood everything" are different claims.
+- BODY may transmit bounded segments and source-grounded structured
+  coding across successive inference windows; the Brain owns any
+  relevance-driven focus decisions, host enforces only privacy/rights,
+  memory/time limits and physically necessary bandwidth constraints.
+- If the actual language/API boundary cannot express a crucial distinction
+  even with bounded continuation, admit the mismatch; no fabricated
+  perfect sensory claim or cheap caption workaround.
+- Scientific success requires the unchanged Brain to *demonstrably
+  distinguish* unusual tiny visual/acoustic and research-detail
+  counterexamples on first natural perception and permitted continuation,
+  not only hear BODY narrate their presence.
+
+This is a correction to any earlier B prose permitting BODY-driven
+"relevant detail" selection, semantic reduction or aesthetic weighting.
+Source sensors can form multiple channels, as real retinas do; preserving
+the source and exposing coverage is mandatory. No new hidden direct model
+vision/audio API, no model retraining and no separate helper Brain.
+
 ## 1. The precise problem (what is NOT being requested)
 
 The owner chooses **B, not A**. Not a roster in which a text Brain asks a
