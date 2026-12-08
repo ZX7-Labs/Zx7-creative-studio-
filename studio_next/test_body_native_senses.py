@@ -113,31 +113,43 @@ class FirstTurnPhysicalSenses(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("PIL") and
                          importlib.util.find_spec("numpy"),
                          "Genuine local sensing dependencies required")
-    def test_owner_revocation_removes_source_from_next_automatic_brain_view(self):
+    def test_owner_revocation_removes_source_on_next_authorized_brain_attachment(self):
+        """Rights must NOT be revoked mid-session; host enforces owner lock.
+
+        Complete first model decision, revoke source while sessions are idle,
+        and prove a fresh independent model connection has new truthful senses.
+        """
         with tempfile.TemporaryDirectory() as temp:
             c = LocalBodyCoordinator(temp)
             photo = self._owner_sources(c)[0][1]
             class FrozenBrain:
-                def __init__(self):self.views=[]
-                def decide(self,context):
+                def __init__(self): self.views = []
+                def decide(self, context):
                     self.views.append(context["sensory_world"])
-                    if len(self.views) == 1:
-                        c.withdraw_attestation("film", photo["asset_id"],
-                                               photo["attestation_id"],
-                                               reason="Owner revoked exact picture permission")
-                        return {"action":"assets","arguments":{},"reason":"Fixture only"}
-                    return {"action":"finish","arguments":{"summary":"Done"},"reason":"Fixture only"}
-            brain=FrozenBrain()
-            manager=CreativeSessions(c,brain,max_turns=2)
+                    return {"action": "finish",
+                            "arguments": {"summary": "No model sensor selection"},
+                            "reason": "Perception fixture only"}
+            brain = FrozenBrain()
+            manager = CreativeSessions(c, brain, max_turns=1)
             try:
-                created=manager.create("film","Source revocation test",{})
+                first = manager.create("film", "First licensed attachment", {})
                 manager.close()
-                self.assertEqual(manager.inspect(created["session_id"])["status"],"model_finished")
-                self.assertEqual(len(brain.views),2)
-                first,second=brain.views
-                self.assertIn(photo["asset_id"],[s["source_sha256"] for s in first["sources"]])
-                self.assertNotIn(photo["asset_id"],[s["source_sha256"] for s in second["sources"]])
-                self.assertGreater(second["rights_withdrawn_count"],0)
+                initial = manager.inspect(first["session_id"])
+                self.assertEqual(initial["status"], "model_finished", initial.get("error"))
+                self.assertIn(photo["asset_id"],
+                              [s["source_sha256"] for s in brain.views[0]["sources"]])
+                c.withdraw_attestation(
+                    "film", photo["asset_id"], photo["attestation_id"],
+                    reason="Owner revoked exact picture permission while idle")
+                second = manager.create("film", "Post-withdrawal connection", {})
+                manager.close()
+                updated = manager.inspect(second["session_id"])
+                self.assertEqual(updated["status"], "model_finished", updated.get("error"))
+                self.assertEqual(len(brain.views), 2)
+                self.assertNotIn(photo["asset_id"],
+                                 [s["source_sha256"] for s in brain.views[1]["sources"]])
+                self.assertGreater(brain.views[1]["rights_withdrawn_count"], 0)
+                self.assertEqual(brain.views[1]["source_asset_total"], 3)
             finally:
                 manager.close()
                 c.close()
