@@ -56,6 +56,11 @@ def _retinal_transduction(path):
         surround = np.asarray(gray.filter(ImageFilter.GaussianBlur(1.5)),
                               dtype=np.float32)
         contrast = luma - surround
+        # Non-semantic opponent chromatic channels preserve color differences
+        # that scalar luminance alone would discard.
+        red_green = pixels[:, :, 0] - pixels[:, :, 1]
+        blue_yellow = pixels[:, :, 2] - (
+            pixels[:, :, 0] + pixels[:, :, 1]) / 2.
         # Every pixel is included in statistics. This modest grid is lossful;
         # state records exactly what is and is not in the model representation.
         grid = []
@@ -81,6 +86,10 @@ def _retinal_transduction(path):
                 "on_center_max": round(max(0., float(contrast.max())), 3),
                 "off_center_max": round(max(0., float(-contrast.min())), 3),
                 "mean_luma_8bit": round(float(luma.mean()), 3),
+                "red_green_opponent_min": round(float(red_green.min()), 3),
+                "red_green_opponent_max": round(float(red_green.max()), 3),
+                "blue_yellow_opponent_min": round(float(blue_yellow.min()), 3),
+                "blue_yellow_opponent_max": round(float(blue_yellow.max()), 3),
                 "rgb_means_8bit": [round(float(v), 3) for v in
                                   pixels.mean(axis=(0, 1))],
                 "rgb_spatial_grid_8x8": grid,
@@ -150,8 +159,24 @@ def _cochlear_transduction(path):
                                 (frequencies < edges[k + 1])]
             levels.append(round(float(np.linalg.norm(selected)), 4))
         band_levels.append(levels)
+    # Time-varying, exact-sample, per-channel envelope. This cannot
+    # resolve every temporal feature; the full original remains recoverable.
+    envelope = []
+    stride = max(1, (count + 23) // 24)
+    for first in range(0, count, stride):
+        last = min(count, first + stride)
+        sample_window = pcm[first:last] / 32768.
+        power = np.sqrt(np.mean(sample_window ** 2, axis=0))
+        peak = np.max(np.abs(sample_window), axis=0)
+        envelope.append({
+            "first_sample": first, "end_sample_exclusive": last,
+            "per_channel_rms": [round(float(v), 6) for v in power],
+            "per_channel_peak": [round(float(v), 6) for v in peak],
+        })
     result["cochlear_channels"] = {
         "status": "physical_pcm_frequency_analysis",
+        "timed_pcm_envelope": envelope,
+        "sample_clock_hz": rate,
         "dominant_hz": dominant[0] if len(dominant) == 1 else dominant,
         "channel_dominant_hz": dominant,
         "frequency_band_edges_hz": [round(float(x), 2) for x in edges],
