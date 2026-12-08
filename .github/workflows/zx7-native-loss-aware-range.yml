@@ -5,6 +5,7 @@ on:
       - 'engines/velorn/zx7-loss-aware-extract*'
       - 'engines/velorn/native-loss-aware-extract.patch'
       - 'engines/velorn/prepare-native-loss-aware-extract-candidate.sh'
+      - 'engines/velorn/install-supported-electron.sh'
       - 'studio_next/editor_runtime/source-lock.json'
       - 'studio_next/native_editor_source_pin.py'
       - 'studio_next/editor_runtime/launcher.mjs'
@@ -140,7 +141,7 @@ jobs:
             printf 'Electron version probe failed (exit %s, stdout %q)\n' "$status" "$version" >&2
             exit "$status"
           fi
-          test "$version" = "v45.2.3" || { echo 'Atomic range build: unexpected Electron version' >&2; exit 1; }
+          test "$version" = "v45.6.1" || { echo 'Atomic range build: unexpected Electron version' >&2; exit 1; }
       - name: Actual native linked A/V ripple, source revision refusal, reopen and decoded media
         run: |
           python -u engines/velorn/mcp-e2e.py \

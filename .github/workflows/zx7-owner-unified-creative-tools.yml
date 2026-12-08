@@ -12,6 +12,7 @@ on:
       - "scripts/**"
   pull_request:
     paths:
+      - 'engines/velorn/install-supported-electron.sh'
       - '.github/workflows/zx7-owner-unified-creative-tools.yml'
       - 'studio_next/native_editor_session.py'
       - 'studio_next/studio_cli.py'
@@ -117,7 +118,7 @@ jobs:
           # --version smoke that can fail before this workflow executes its
           # real Electron project-edit/reopen acceptance in the next step.
           runtime_version=$(cat node_modules/electron/dist/version)
-          test "${runtime_version#v}" = "45.2.3"
+          test "${runtime_version#v}" = "45.6.1"
       - name: Install exact native Blender 4.5 LTS and authenticate official archive bytes
         run: |
           set -euo pipefail

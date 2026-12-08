@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - "scripts/install-zx7-linux.sh"
+      - "engines/velorn/install-supported-electron.sh"
+      - "scripts/test_supported_electron_release.py"
       - ".github/workflows/zx7-linux-source-install.yml"
   workflow_dispatch:
 permissions:
@@ -22,6 +24,8 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - name: Verify signed-release pin and tampered archive refusal offline
+        run: python3 -m unittest scripts.test_supported_electron_release -v
       - name: Install from a source checkout into a fresh prefix
         run: |
           target="$RUNNER_TEMP/zx7-owner-install"
@@ -32,6 +36,8 @@ jobs:
           "$target/bin/zx7-studio-mcp" --help
           test "$("$target/node/bin/node" --version)" = "v24.22.2"
           editor=$(realpath -- "$target/venv/share/zx7-studio/velorn")
+          electron_version=$(cat "$editor/node_modules/electron/dist/version")
+          test "${electron_version#v}" = "45.6.1"
           test ! -e "$editor/.git/objects/info/alternates"
           echo "ZX7_INSTALL_PREFIX=$target" >> "$GITHUB_ENV"
           echo "ZX7_INSTALLED_EDITOR=$editor" >> "$GITHUB_ENV"

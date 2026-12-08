@@ -122,8 +122,8 @@ jobs:
             echo "::error title=Native editorial Electron::Pinned Electron failed to launch under Xvfb"
             exit 1
           fi
-          if test "$electron_version" != "v45.2.3"; then
-            echo "::error title=Native editorial Electron::Electron version mismatch (expected v45.2.3)"
+          if test "$electron_version" != "v45.6.1"; then
+            echo "::error title=Native editorial Electron::Electron version mismatch (expected v45.6.1)"
             exit 1
           fi
       - name: Real GUI/AI editorial coedit, original A/V, process SIGKILL and native crash recovery

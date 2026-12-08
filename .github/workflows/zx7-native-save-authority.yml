@@ -3,6 +3,7 @@ name: ZX7 G1 — Source-Native Save Timestamp Authority
 on:
   pull_request:
     paths:
+      - 'engines/velorn/install-supported-electron.sh'
       - 'engines/velorn/native-save-timestamp.patch'
       - 'engines/velorn/prepare-native-save-candidate.sh'
       - 'studio_next/editor_runtime/source-lock.json'
@@ -100,7 +101,7 @@ jobs:
           version_file="$PWD/node_modules/electron/dist/version"
           test -f "$version_file"
           installed_version="$(tr -d '\r\n' < "$version_file")"
-          test "${installed_version#v}" = "45.2.3"
+          test "${installed_version#v}" = "45.6.1"
       - name: Prove real save/create modified stamp, human/AI editing, native exports and SIGKILL recovery
         run: |
           python -u engines/velorn/mcp-e2e.py \

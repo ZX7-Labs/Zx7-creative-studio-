@@ -106,7 +106,7 @@ jobs:
           version_file="$PWD/node_modules/electron/dist/version"
           test -f "$version_file"
           installed_version="$(tr -d '\r\n' < "$version_file")"
-          test "${installed_version#v}" = "45.2.3"
+          test "${installed_version#v}" = "45.6.1"
       - name: Real denied save + X11 UI rejected close; overlapping writes, original A/V and crash recovery
         run: |
           python -u engines/velorn/mcp-e2e.py \

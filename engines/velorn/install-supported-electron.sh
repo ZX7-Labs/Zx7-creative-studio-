@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Provision the official supported Linux x64 Electron runtime for native proof.
+# Provision published stable 45.x Electron Linux x64 runtime.
+# Source-verified 2026-12-08: https://github.com/electron/electron/releases/tag/v45.6.1
+# Preserve official SHA-256, HTTPS-only download and binary version check.
 set -euo pipefail
 
 test "$(uname -s):$(uname -m)" = Linux:x86_64
-version=45.2.3
+version=45.6.1
 archive="electron-v$version-linux-x64.zip"
-digest=a87fe741f6d121285117e574da6c9a2e65210d410123bbc04713b099add0263b
+digest=c0970f342bf3d1483195437015f1bb0d319478f6c3d210d538ed21e4222f6a3c
 package="$PWD/node_modules/electron"
 test -f "$package/index.js"
 test ! -e "$package/dist"

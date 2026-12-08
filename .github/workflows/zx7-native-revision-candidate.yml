@@ -3,6 +3,7 @@ name: ZX7 Native Collaboration — Source Revision Candidate
 on:
   pull_request:
     paths:
+      - 'engines/velorn/install-supported-electron.sh'
       - 'engines/velorn/native-live-revision.patch'
       - 'engines/velorn/prepare-native-revision-candidate.sh'
       - 'studio_next/editor_runtime/source-lock.json'
@@ -94,7 +95,7 @@ jobs:
           test -f "$helper"
           sudo chown root:root "$helper"
           sudo chmod 4755 "$helper"
-          test "$(xvfb-run -a node_modules/electron/dist/electron --version)" = "v45.2.3"
+          test "$(xvfb-run -a node_modules/electron/dist/electron --version)" = "v45.6.1"
       - name: Physical native CAS, editor source, saved A/V revisions and restart
         run: |
           python -u engines/velorn/mcp-e2e.py \

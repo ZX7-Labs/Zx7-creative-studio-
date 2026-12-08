@@ -3,6 +3,7 @@ name: ZX7 Native Scene Collaboration — Save-Authoritative Revision
 on:
   pull_request:
     paths:
+      - 'engines/velorn/install-supported-electron.sh'
       - 'engines/velorn/native-scene-revision.patch'
       - 'engines/velorn/prepare-native-scene-candidate.sh'
       - 'engines/velorn/prepare-native-save-candidate.sh'
@@ -98,7 +99,7 @@ jobs:
           version_file="$PWD/node_modules/electron/dist/version"
           test -f "$version_file"
           installed_version="$(tr -d '\r\n' < "$version_file")"
-          test "${installed_version#v}" = "45.2.3"
+          test "${installed_version#v}" = "45.6.1"
       - name: Actual shape and keyframe GUI conflict, native save, A/V, restart
         run: |
           python -u engines/velorn/mcp-e2e.py \
