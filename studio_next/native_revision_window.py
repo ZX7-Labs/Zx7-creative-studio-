@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import math
 
+from .native_creative_revision import _same_native_json_value
+
 
 def _finite_number(value):
     """Only representable finite native numbers; never coerce booleans."""
@@ -143,12 +145,25 @@ def source_bound_visual_revision_export_state(
     # layer compositing or same-track playback even when every old clip's ID
     # and metadata are byte-for-byte identical. Preserve old relative order;
     # legitimate newly inserted model clips may appear anywhere.
-    if (old_profile != new_profile or old_tracks != new_tracks or
-            tuple(old_tracks) != tuple(new_tracks) or
+    if (tuple(old_tracks) != tuple(new_tracks) or
             not set(old_clips).issubset(new_clips) or
             tuple(old_clips) != tuple(
-                clip_id for clip_id in new_clips if clip_id in old_clips) or
-            any(new_clips[key] != clip for key, clip in old_clips.items())):
+                clip_id for clip_id in new_clips if clip_id in old_clips)):
+        return unknown
+    # A native JSON boolean is not the numeric value 1, and -0.0 is not
+    # necessarily the saved +0.0. Python's dict == silently equates them,
+    # potentially calling a modified original clip/mixer "unchanged" and
+    # misclassifying an out-of-range new clip as the *only* revision.
+    # Reuse the exact value comparator already used for saved native edits.
+    try:
+        unchanged_existing_state = (
+            _same_native_json_value(old_profile, new_profile) and
+            _same_native_json_value(old_tracks, new_tracks) and
+            all(_same_native_json_value(clip, new_clips[key])
+                for key, clip in old_clips.items()))
+    except RecursionError:
+        return unknown
+    if not unchanged_existing_state:
         return unknown
     added = [clip for key, clip in new_clips.items() if key not in old_clips]
     if not added:

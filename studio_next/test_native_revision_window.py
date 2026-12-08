@@ -1166,3 +1166,59 @@ class NativeSnapshotConsistencyContractTests(unittest.TestCase):
                 after[field] = value
                 self.assertEqual(self.classify(before, after)["status"],
                                  "unconfirmed")
+
+
+class NativeWindowExactJsonTypeRegressionTests(unittest.TestCase):
+    """Native JSON preserves bool/number and signed-zero distinctions.
+
+    Do not declare all existing scene/audio state unchanged just because
+    Python considers differently typed numeric fields equal.
+    """
+
+    def test_existing_native_scene_and_mixer_type_changes_are_not_ignored(self):
+        def classify(before, after):
+            return source_bound_visual_revision_export_state(
+                [json.dumps(before)], [json.dumps(after)],
+                active_timeline_id="source-native",
+                export_inputs={"range": "custom", "startSeconds": 0,
+                               "endSeconds": 6})
+
+        for case in ("clip_enabled_bool_to_number",
+                     "source_time_positive_to_negative_zero",
+                     "native_master_insert_bool_to_number",
+                     "native_existing_clip_integer_to_float"):
+            with self.subTest(case=case):
+                before, after = native_timeline(), native_timeline()
+                after["clips"].append({
+                    "id": "new-outside-film", "trackId": "picture",
+                    "type": "text", "startTime": 6, "duration": 3,
+                    "enabled": True,
+                })
+                if case == "clip_enabled_bool_to_number":
+                    before["clips"][0]["enabled"] = True
+                    after["clips"][0]["enabled"] = 1
+                elif case == "source_time_positive_to_negative_zero":
+                    after["clips"][0]["startTime"] = -0.0
+                elif case == "native_master_insert_bool_to_number":
+                    before["masterAudio"] = {
+                        "volume": 100, "inserts": [{"enabled": True}],
+                    }
+                    after["masterAudio"] = {
+                        "volume": 100, "inserts": [{"enabled": 1}],
+                    }
+                else:
+                    after["clips"][0]["duration"] = 6
+                self.assertEqual(classify(before, after)["status"], "unconfirmed")
+
+    def test_byte_equal_native_state_keeps_outside_range_diagnostic(self):
+        before, after = native_timeline(), native_timeline()
+        after["clips"].append({
+            "id": "new-outside-film", "trackId": "picture", "type": "text",
+            "startTime": 6, "duration": 3, "enabled": True,
+        })
+        result = source_bound_visual_revision_export_state(
+            [json.dumps(before)], [json.dumps(after)],
+            active_timeline_id="source-native",
+            export_inputs={"range": "custom", "startSeconds": 0,
+                           "endSeconds": 6})
+        self.assertEqual(result["status"], "outside_export_window")
