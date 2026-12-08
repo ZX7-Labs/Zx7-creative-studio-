@@ -36,6 +36,7 @@ from .native_editor_source_pin import (
     source_verified_preview_intent, source_verified_plan_preview_receipt,
 )
 from .native_render_evidence import (
+    UNCERTAIN_NATIVE_WRITE_EVENTS,
     ACTIVE_AV_WINDOW, AUDIO_ENVELOPE, AV_PCM_FIELD, AV_REVIEW_FIELD, AV_WINDOW_AUDIO_FIELD,
     DESTINATION_FIELD, RENDER_TOOL,
     REVIEWED_AV_PAIR, REVIEWED_RENDER_PAIR, SAVED_RENDER_FAILURE, SAVED_RENDER_FIELD,
@@ -1707,9 +1708,31 @@ class NativeCreativeControl:
         any_write = saw_frame = post_review_write = False
         verified_receipts = 0
         distinct_receipts = set()
+        # An uncertain native write can have changed the editable project
+        # even when the transport returned no application ACK. Old exports
+        # remain historical, never CURRENT model-visible completion evidence.
+        # A read of old rendered bytes cannot reconcile changed native state;
+        # only a new acknowledged render may start a fresh evidence epoch.
+        requires_fresh_render_after_unknown_write = False
         for event in self.events:
             kind, tool = event.get("kind"), event.get("tool")
             destination = event.get(DESTINATION_FIELD)
+            if kind in UNCERTAIN_NATIVE_WRITE_EVENTS:
+                by_destination.clear()
+                durations.clear()
+                full_audio.clear()
+                unbound.clear()
+                frames.clear()
+                timed_frames.clear()
+                verified_receipts = 0
+                distinct_receipts.clear()
+                requires_fresh_render_after_unknown_write = True
+                continue
+            if requires_fresh_render_after_unknown_write:
+                if (kind != "native_tool_result" or tool != RENDER_TOOL or
+                        event.get("host_application_write_acknowledged") is not True):
+                    continue
+                requires_fresh_render_after_unknown_write = False
             if kind == "native_read_tool_reported_error":
                 if (destination is not None and
                         (tool == _VERIFIED_EXPORT_TOOL or tool in _VERIFIED_FRAME_TOOLS or
