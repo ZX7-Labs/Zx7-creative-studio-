@@ -405,7 +405,70 @@ def _video_physical_temporal_observation(path):
         "original_bytes_remain_retrievable_at_host": True,
         "no_artistic_event_or_region_selected_by_body": True,
     }
+    # Digital cochlear *signal* from an original video audio track; keep
+    # distinct from speech/music meaning and from native source audio bytes.
+    info["physical_audio_sampling"] = _video_audio_physical_observation(
+        path, info["streams"])
     return info
+
+
+def _video_audio_physical_observation(path, streams):
+    """Physically decode one unequivocal original audio track, with loss labels.
+
+    Original multichannel samples are never described as wholly transported:
+    this bounded 16k mono resample is only a measurable acoustic projection.
+    Missing stream is not synonymous with silence in a mixed final render.
+    """
+    tracks = [stream for stream in streams
+              if stream.get("codec_type") == "audio"]
+    if len(tracks) != 1:
+        return {"status": ("original_container_has_no_audio_stream"
+                           if not tracks else "multiple_source_audio_tracks_not_combined"),
+                "original_audio_stream_count": len(tracks),
+                "semantic_hearing_certified": False}
+    try:
+        process = subprocess.run([
+            "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error",
+            "-threads", "1", "-i", str(path), "-map", "0:a:0",
+            "-t", "4", "-vn", "-sn", "-dn", "-ac", "1", "-ar", "16000",
+            "-f", "s16le", "pipe:1",
+        ], capture_output=True, timeout=30, check=False)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return {"status": "source_audio_decoder_unavailable_or_budget_exhausted",
+                "semantic_hearing_certified": False}
+    limit_bytes = 4 * 16000 * 2 + 4096
+    if (process.returncode or not process.stdout or
+            len(process.stdout) % 2 or len(process.stdout) > limit_bytes):
+        return {"status": "source_audio_physical_decode_failed",
+                "semantic_hearing_certified": False}
+    import numpy as np
+    pcm = np.frombuffer(process.stdout, dtype="<i2").astype(np.float32) / 32768.
+    length = len(pcm)
+    fft = np.abs(np.fft.rfft(pcm * np.hanning(length)))
+    frequencies = np.fft.rfftfreq(length, 1 / 16000)
+    peak = int(np.argmax(fft[1:])) + 1 if length > 1 else 0
+    envelope = []
+    for first in range(0, length, 16000):
+        part = pcm[first:min(first + 16000, length)]
+        envelope.append({
+            "first_resampled_pcm_frame": first,
+            "last_resampled_pcm_frame_exclusive": first + len(part),
+            "rms": round(float(np.sqrt(np.mean(part ** 2))), 6),
+            "peak": round(float(np.max(np.abs(part))), 6),
+        })
+    return {
+        "status": "bounded_decoded_original_video_audio",
+        "decoded_channel_layout": "mono 16kHz projection; original layout not preserved",
+        "original_channel_count": tracks[0].get("channels"),
+        "sampled_pcm_frames": length,
+        "sample_rate_hz": 16000,
+        "dominant_frequency_hz": round(float(frequencies[peak]), 3),
+        "resampled_one_second_envelopes": envelope,
+        "full_original_audio_covered": False,
+        "original_pcm_exactness_claimed": False,
+        "words_speakers_music_emotion_recognized": False,
+        "original_media_bytes_preserved_by_host": True,
+    }
 
 
 def sense_native_originals_for_brain(originals, *, source_root,
