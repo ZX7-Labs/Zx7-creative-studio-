@@ -544,6 +544,7 @@ async def run_native_session(args):
                 host_sensory_owner_workspace_root=(
                     installed_body._workspace if installed_body is not None else None),
                 host_sensory_semantic_perceptor=semantic_perceptor,
+                host_text_only_brain=semantic_perceptor is not None,
                 receipt_path=args.receipt).run(brief)
     pair_report = {}
     if REVIEWED_RENDER_PAIR in required:
