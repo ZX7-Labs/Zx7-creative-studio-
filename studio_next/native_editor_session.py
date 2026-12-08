@@ -306,6 +306,7 @@ async def run_native_session(args):
         semantic_perceptor = LocalSemanticPerceptor(
             LocalModelSettings(base_url=perception_url, model_id=perception_id,
                                timeout_seconds=min(args.model_timeout, 120)))
+        semantic_perceptor.require_ready()
     for path in (args.source, args.config, args.brief_file):
         if not path.exists():
             raise ValueError("Missing native source/config/creative brief file: " + str(path))
