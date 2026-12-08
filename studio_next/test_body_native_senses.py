@@ -91,11 +91,17 @@ class FirstTurnPhysicalSenses(unittest.TestCase):
                 self.assertEqual(picture["visual"]["retinal_channels"]["minimum_luma_8bit"], 0)
                 self.assertGreater(picture["visual"]["retinal_channels"]["on_center_max"], 0)
                 self.assertGreater(picture["visual"]["retinal_channels"]["off_center_max"], 0)
+                self.assertGreater(picture["visual"]["retinal_channels"]["red_green_opponent_max"], 0)
+                self.assertEqual(picture["visual"]["retinal_channels"]["red_green_opponent_min"], 0)
                 sounds = [s for s in state["sources"] if s["mime"] == "audio/wav"]
                 self.assertEqual(len(sounds), 2)
                 peaks = sorted(round(s["audio"]["cochlear_channels"]["dominant_hz"]) for s in sounds)
                 self.assertEqual(peaks, [440, 880])
                 self.assertTrue(all(s["audio"]["cochlear_channels"]["seconds_observed"] >= 1
+                                    for s in sounds))
+                self.assertTrue(all(len(s["audio"]["cochlear_channels"]["timed_pcm_envelope"]) >= 16
+                                    for s in sounds))
+                self.assertTrue(all(s["audio"]["cochlear_channels"]["timed_pcm_envelope"][0]["first_sample"] == 0
                                     for s in sounds))
                 self.assertTrue(all(s["source_sha256"] in [x[1]["asset_id"] for x in records]
                                     for s in state["sources"]))
