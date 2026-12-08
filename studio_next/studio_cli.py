@@ -12,7 +12,9 @@ import hashlib
 from http.client import HTTPException
 from importlib import metadata
 import json
+import mimetypes
 import os
+import re
 from pathlib import Path
 import secrets
 import shutil
@@ -359,6 +361,82 @@ def _stage_asset(path, destination, rights):
         temporary.unlink(missing_ok=True)
 
 
+_OWNER_NATIVE_SENSORY_MIME = frozenset({
+    "image/png", "image/jpeg", "video/mp4", "video/quicktime", "audio/wav",
+})
+_STAGED_SHA256 = re.compile(r"[0-9a-f]{64}\\Z")
+
+
+def _admit_staged_owner_sources_to_existing_body(root, ledger):
+    """Attach verified --asset sources to the ONE installed BODY MediaVault.
+
+    A native --asset run already has an explicit --rights declaration and a
+    SHA-checked private staged copy. The separate BODY did not see those
+    originals on first turn because its existing owner vault had no matching
+    attestations. Reuse that vault, do not invent source rights, bypass native
+    editor import or start an additional asset database.
+    """
+    from .media_vault import MediaVault, sha256_file
+
+    owner = Path(root).resolve(strict=True)
+    stage_root = owner / "staging"
+    if not isinstance(ledger, list) or len(ledger) > 4096:
+        raise ValueError("Native first-turn BODY source admission needs a bounded staged ledger")
+    vault = None
+    attached = []
+    for item in ledger:
+        if (type(item) is not dict or set(item) != {
+                "path", "sha256", "bytes", "rights",
+                "rights_independently_verified"} or
+                type(item["sha256"]) is not str or
+                not _STAGED_SHA256.fullmatch(item["sha256"]) or
+                type(item["bytes"]) is not int or item["bytes"] < 1 or
+                type(item["rights"]) is not str or
+                not 1 <= len(item["rights"].strip()) <= 4096 or
+                item["rights_independently_verified"] is not False):
+            raise ValueError("Owner BODY needs the exact original staged source and explicit rights")
+        source = Path(item["path"])
+        if (not source.is_absolute() or source.is_symlink() or
+                not source.is_file() or
+                not source.resolve(strict=True).is_relative_to(stage_root) or
+                source.stat().st_size != item["bytes"] or
+                sha256_file(source) != item["sha256"]):
+            raise ValueError("Native staged source escaped private staging or changed SHA")
+        mime, _ = mimetypes.guess_type(source.name)
+        if mime not in _OWNER_NATIVE_SENSORY_MIME:
+            attached.append({
+                "asset_id": item["sha256"],
+                "status": "unsupported_mime_not_auto_sensed",
+                "source_bytes_verified": True,
+                "rights_independently_verified": False,
+            })
+            continue
+        if vault is None:
+            vault = MediaVault(owner / "vault")
+        # Stage folder identity is host-chosen and unique for this run.
+        # Separate owner runs with a new explicit --rights may give a new
+        # independent attestation; an old withdrawn grant stays withdrawn.
+        record = vault.ingest(
+            source, mime=mime, rights="owner_supplied",
+            source_type="owner_upload",
+            source_id="native_staged_owner:" + source.parent.name +
+                      ":" + item["sha256"],
+            evidence=item["rights"],
+            owner_or_generator="authenticated_local_studio_owner",
+        )
+        if record["asset_id"] != item["sha256"] or record["size_bytes"] != item["bytes"]:
+            raise ValueError("BODY original custody differs from native-staged source")
+        attached.append({
+            "asset_id": record["asset_id"],
+            "attestation_id": record["attestation_id"],
+            "status": "owner_source_attested_for_body_first_turn",
+            "mime": record["mime"],
+            "source_bytes_verified": True,
+            "rights_independently_verified": False,
+        })
+    return attached
+
+
 def run_workspace(path, *, brief, assets=(), rights=None, project=None,
                   max_turns=32, model_timeout=480, allow_cloud_image_upload=False,
                   reviewed_revision=False, reviewed_av_revision=False,
@@ -466,6 +544,15 @@ def run_workspace(path, *, brief, assets=(), rights=None, project=None,
                 sources = dict.fromkeys(Path(a).expanduser().resolve(strict=True) for a in assets)
                 ledger = [_stage_asset(a, locations["staging"], rights) for a in sources]
                 _write_new(session / "sources.json", ledger)
+                if enable_installed_body and ledger:
+                    # These are owner-selected exact staged ORIGINALS.
+                    # The same existing installed BODY vault is the trusted
+                    # first-turn sensory authority, not raw CLI path text.
+                    rights_receipts = _admit_staged_owner_sources_to_existing_body(
+                        root, ledger)
+                    _write_new(
+                        session / "body-staged-source-attestations.json",
+                        rights_receipts)
                 host = _read_private(root / "editor-grants.json")
                 host.update({n + "_root": str(p) for n, p in locations.items() if n != "state"})
                 _write_new(session / "host-grants.json", host)
