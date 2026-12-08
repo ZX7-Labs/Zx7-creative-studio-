@@ -209,6 +209,91 @@ render is a proposal; source-attested native save/render/reopen and actual
 decoded picture/PCM are the oracle. Prediction errors calibrate future
 states; no silent promotion of predictions to sensory facts.
 
+## 4a. The computational core: what must actually be learned
+
+Let the source world at time `t` contain video/image samples `V_t`,
+multi-channel PCM `A_t`, spatial/native edit state `N_t` and authorized
+research/documents `D_t`. Signals are not naturally meaningful text.
+
+**Stage 1 — exact independent observation.**
+`X_t = DecodeAndVerify(V_t,A_t,N_t,D_t; rights,source,revision,clock)`.
+The resulting typed record preserves full-resolution source references,
+precise source-to-editor time mappings, channel layout, color pipeline,
+measurement windows and independent physical/provenance oracles. This
+operation is deterministic where appropriate; it does *not* assert emotion.
+
+**Stage 2 — domain-specific representation learning.**
+Each experienced modality has a potentially learned feature extractor:
+`Z_t^m = Encoder_m(X_{t-k:t}^m, context)`.
+Learned invariance is carefully bounded: an encoder must ignore irrelevant
+codec noise but distinguish a lost syllable, different voice contour,
+subframe onset, camera movement or changed visual graphic when relevant.
+The system does **not** need the same latent code for every domain. Retain
+the original for a task that demands uncompressed detail. Probe compression
+by purposeful adversarial information-loss examples, not average
+reconstruction score alone.
+
+**Stage 3 — binding and world-state update.**
+A versioned causal/temporal graph represents `W_t`:
+`W_t = BindAndUpdate(W_{t-1}, {Z_t^m}, project_events, observed_action)`.
+Nodes include entities, tracks, voices, gestures, native objects, verified
+source claims, absent coverage and time-ordered relations. Every relation
+must point to actual evidence or be explicitly a hypothesis. Late-arriving
+audio, speed ramps and nested scene/frame transforms update the *same*
+world epoch; no phantom second memory owned by model A or B.
+
+**Stage 4 — imagination as a learned transition, not an assertion.**
+For a contemplated *specific, editable* action `a`, predict
+`P(W_{t+Δ} | W_t, a, history)`, with uncertainty over changed picture,
+sound, pacing and likely audience response. Generate multiple physically
+plausible candidate continuations where ambiguity matters. After an
+authorized native edit, independently render/reopen and compare the
+observed `W'` against predictions. Record error and update the predictive
+mechanism only when the training/feedback policy authorizes learning.
+No counterfactual sample is allowed to become a source observation.
+
+**Stage 5 — model compatibility, not magic translation.**
+`Ingress_M = Adapt_M(W_t, authorized_context, memory, uncertainty)`
+must be *trained or calibrated for the actual model transport*. For a
+black-box text-only API, this is a bounded structured/natural-language
+expression of learned **grounded facts, temporal relationships and
+contradictions**. For compatible accessible weights, a trained adapter
+can produce input representations in the model's actual embedding space;
+this requires documented weights/API access, a learning objective,
+training data, version and evaluation. Feeding untrained embeddings
+through a JSON text interface is NOT this transformation.
+
+**Stage 6 — three distinct learning/evaluation contracts.**
+The sensory front end learns to preserve source-important information;
+semantic binding learns from paired source/annotation or verified
+crossmodal phenomena; dynamics learns transitions from time and actual
+actions; human-affect forecasting learns from *consented audience response*,
+not from an unlabelled waveform. No loss function alone certifies all
+these different types of truth. Compare every model/encoder with a
+held-out physical source oracle and domain expert ground truth. A relevant
+joint objective may combine reconstruction/contrastive prediction,
+temporal and cross-modal alignment, action-conditioned prediction and
+calibration, **but must not assign fixed global weights from analogy
+alone**; select and test against original ZX7 workloads.
+
+**Concrete counterexample:** two movies share identical frames and exactly
+matched waveform RMS/LUFS, but their spoken sentence changes meaning and
+the mix swaps background strings for a differently harmonized instrument.
+A successful kernel cannot treat them as the same world. It must capture
+word/phoneme timing, speech meaning, timbre and harmonic changes; then
+deliver that distinction automatically to the text-only Brain even if
+the model never requests `read_audio`. The inverse same-audio/different-
+motion case must also be recognized and correctly localized. A caption
+saying "a person talks over music" or the two movies' near-equal numerical
+levels fails the core requirement.
+
+**Practical epistemic limit:** if the model can *never* accept or learn a
+representation retaining a relevant distinction at its external interface,
+BODY cannot compel it to reason correctly about that hidden distinction.
+It may improve the interface or choose a better calibrated Brain, but must
+not report perfect natural perception. Test and reveal the failure
+instead of claiming no training is necessary.
+
 ## 5. Natural runtime flow, not a manual "what do you see?" chat
 
 ```
