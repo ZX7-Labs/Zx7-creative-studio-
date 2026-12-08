@@ -48,6 +48,16 @@ EXPECTED_G1_WORKFLOW_NAMES = frozenset((
 ))
 
 
+# Only these two genuine model jobs are intentionally NOT run on ordinary PRs.
+# Their skipped status never counts as real-model or creative acceptance.
+_OPTIONAL_PR_SKIPPED_JOBS = {
+    "ZX7 BODY — Live Local Model Native Editor Trial":
+        frozenset({"actual-local-model-and-native-editor"}),
+    "ZX7 NVIDIA — Genuine Native Editor Creative Revision Trial":
+        frozenset({"real-model-native-editor-and-export"}),
+}
+
+
 class OfflineMatrixError(ValueError):
     """Source, completeness, or evidence is insufficient to admit inference."""
 
@@ -100,6 +110,78 @@ def validate_offline_matrix(snapshot, *, head_sha):
     }
 
 
+def validate_offline_job_evidence(snapshot, job_evidence, *, head_sha):
+    """Require real exact-head job executions, not only a green workflow label.
+
+    A PR may legitimately skip two separately authorized real-model jobs.
+    Every other job must actually complete successfully, and every workflow
+    must contain at least one successfully executed job. A skipped job never
+    certifies model competence or professional acceptance.
+    """
+    matrix = validate_offline_matrix(snapshot, head_sha=head_sha)
+    if (type(job_evidence) is not dict or set(job_evidence) != {"jobs_by_run"}
+            or type(job_evidence["jobs_by_run"]) is not list):
+        raise OfflineMatrixError("Missing source-bound workflow job evidence")
+    required = {run["id"]: run for run in snapshot["workflow_runs"]}
+    receipts = job_evidence["jobs_by_run"]
+    if len(receipts) != len(required):
+        raise OfflineMatrixError("Job evidence is incomplete")
+    seen_runs, seen_jobs = set(), set()
+    successful, known_skipped = 0, 0
+    for receipt in receipts:
+        if (type(receipt) is not dict or
+                set(receipt) != {"run_id", "total_count", "jobs"}):
+            raise OfflineMatrixError("Malformed workflow job receipt")
+        run_id = receipt["run_id"]
+        if (type(run_id) is not int or run_id not in required
+                or run_id in seen_runs):
+            raise OfflineMatrixError("Job receipt is from an unknown or repeated run")
+        seen_runs.add(run_id)
+        count, jobs = receipt["total_count"], receipt["jobs"]
+        if (type(count) is not int or not 1 <= count <= 100 or
+                type(jobs) is not list or len(jobs) != count):
+            raise OfflineMatrixError("Workflow jobs are missing or paginated")
+        passed = 0
+        permitted_skip = _OPTIONAL_PR_SKIPPED_JOBS.get(
+            required[run_id]["name"], frozenset())
+        for job in jobs:
+            if (type(job) is not dict or
+                    set(job) != {"id", "run_id", "head_sha",
+                                 "run_attempt", "name", "status", "conclusion"}):
+                raise OfflineMatrixError("Malformed individual job receipt")
+            job_id, attempt = job["id"], job["run_attempt"]
+            if (type(job_id) is not int or job_id <= 0 or
+                    job_id in seen_jobs or job["run_id"] != run_id or
+                    job["head_sha"] != head_sha or
+                    type(attempt) is not int or
+                    not 1 <= attempt <= required[run_id]["run_attempt"] or
+                    type(job["name"]) is not str or not job["name"] or
+                    job["status"] != "completed"):
+                raise OfflineMatrixError("Job ID, source or completion is untrusted")
+            seen_jobs.add(job_id)
+            if job["conclusion"] == "success":
+                passed += 1
+            elif (job["conclusion"] == "skipped"
+                    and job["name"] in permitted_skip):
+                known_skipped += 1
+            else:
+                raise OfflineMatrixError(
+                    "A required offline job failed or was skipped")
+        if not passed:
+            raise OfflineMatrixError(
+                "A successful workflow had no executed successful jobs")
+        successful += passed
+    if seen_runs != set(required):
+        raise OfflineMatrixError("Not every workflow has job-level proof")
+    return {
+        **matrix,
+        "verified_successful_job_count": successful,
+        "separately_opt_in_model_jobs_skipped": known_skipped,
+        "workflow_success_without_executed_jobs_rejected": True,
+        "real_model_creative_acceptance_unproven": True,
+    }
+
+
 def _no_duplicate_keys(pairs):
     result = {}
     for key, value in pairs:
@@ -113,26 +195,40 @@ def _no_nonfinite(value):
     raise OfflineMatrixError("Non-finite CI metadata value")
 
 
-def load_offline_matrix(path: Path, *, head_sha):
-    """Read exactly one bounded, nonsymlink metadata snapshot."""
+def _load_strict_metadata(path: Path):
     path = Path(path)
     try:
-        if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 4_000_000:
-            raise OfflineMatrixError("Offline CI metadata file is missing or unsafe")
-        payload = json.loads(path.read_bytes(), object_pairs_hook=_no_duplicate_keys,
-                             parse_constant=_no_nonfinite)
-    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
-        raise OfflineMatrixError("Offline CI JSON cannot be trusted") from None
-    return validate_offline_matrix(payload, head_sha=head_sha)
+        if (path.is_symlink() or not path.is_file() or
+                not 0 < path.stat().st_size <= 4_000_000):
+            raise OfflineMatrixError("CI evidence file is missing or unsafe")
+        return json.loads(path.read_bytes(), object_pairs_hook=_no_duplicate_keys,
+                          parse_constant=_no_nonfinite)
+    except (OSError, UnicodeError, ValueError, RecursionError):
+        raise OfflineMatrixError("CI evidence JSON cannot be trusted") from None
+
+
+def load_offline_matrix(path: Path, *, head_sha):
+    """Read a bounded summary (use job evidence before paid dispatch)."""
+    return validate_offline_matrix(_load_strict_metadata(path), head_sha=head_sha)
+
+
+def load_offline_job_evidence(matrix_path: Path, jobs_path: Path, *, head_sha):
+    """Source-locked workflow AND physical job verification."""
+    return validate_offline_job_evidence(
+        _load_strict_metadata(matrix_path), _load_strict_metadata(jobs_path),
+        head_sha=head_sha)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ci_metadata_json", type=Path)
     parser.add_argument("--head-sha", required=True)
+    parser.add_argument("--job-evidence-json", required=True, type=Path,
+                        help="Exact current G1 SHA per-job completed execution receipts")
     args = parser.parse_args(argv)
     try:
-        report = load_offline_matrix(args.ci_metadata_json, head_sha=args.head_sha)
+        report = load_offline_job_evidence(
+            args.ci_metadata_json, args.job_evidence_json, head_sha=args.head_sha)
     except OfflineMatrixError:
         print("NVIDIA dispatch blocked: full exact-source offline CI matrix not proven",
               file=sys.stderr)
