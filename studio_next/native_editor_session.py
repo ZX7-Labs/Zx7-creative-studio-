@@ -520,6 +520,12 @@ async def run_native_session(args):
                 host_capture_render_project=capture_render_project,
                 host_capture_saved_project_identity=capture_saved_project_identity,
                 host_owner_delivery_offer=owner_delivery_offer,
+                # Same host-verified root as installed BODY tools. Natural
+                # first-turn sensing reads existing owner rights/live vault;
+                # no model request, alternate database or cloud media egress.
+                # No BODY attachment means no implicit sensory source grant.
+                host_sensory_owner_workspace_root=(
+                    installed_body._workspace if installed_body is not None else None),
                 receipt_path=args.receipt).run(brief)
     pair_report = {}
     if REVIEWED_RENDER_PAIR in required:
