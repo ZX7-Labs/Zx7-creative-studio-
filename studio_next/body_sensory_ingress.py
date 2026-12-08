@@ -240,13 +240,22 @@ def sense_workspace_for_brain(coordinator, workspace_id, *, provider_id):
         except (OSError, ValueError, ImportError) as exc:
             item["sensory_status"] = "original_preserved_peripheral_decode_unavailable"
             item["sensor_error_class"] = type(exc).__name__
+        # Validate that the actual sensed bytes remain the exact owner-attested
+        # source after physical decoding, not only before it began.
+        if sha256_file(original["path"]) != digest:
+            raise ValueError("Original sensory source changed while being read")
         base["sources"].append(item)
+        if len(json.dumps(base, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > _MAX_SENSORY_CONTEXT_BYTES:
+            base["sources"].pop()
+            base["source_assets_not_observed"] += len(rows) - (len(base["sources"]) + base["rights_withdrawn_count"])
+            base["status"] = "local_source_bound_peripheral_transduction_budget_limited"
+            break
     # A finite text-only transport cannot represent all original film bytes.
     # Expose this hard boundary, do not pretend a verified vault is perception.
     base["complete_raw_picture_and_audio_bytes_sent_to_brain"] = False
     # This can be true only if every registered authorized source received an
     # actually complete supported peripheral analysis. Metadata is not sight.
-    base["all_registered_sources_fully_sensed"] = (
+    base["all_registered_sources_peripheral_analysis_complete"] = (
         base["source_assets_not_observed"] == 0
         and base["rights_withdrawn_count"] == 0
         and all(
