@@ -99,6 +99,22 @@ class LocalSemanticPerceptor:
                  after.st_ctime_ns) or
                 hashlib.sha256(raw).hexdigest() != source_sha256):
             raise ValueError("Source changed or mismatched original digest before inference")
+        return self.observe_verified_bytes(
+            raw, mime=mime, source_sha256=source_sha256)
+
+    def observe_verified_bytes(self, raw: bytes, *, mime: str,
+                               source_sha256: str) -> dict:
+        """Read only host-verified native frame/audio bytes.
+
+        A native controller must have established the exact source digest
+        and permission BEFORE calling. This independent final byte check
+        prevents an altered buffer from being handed to the local engine.
+        """
+        if mime not in _SUPPORTED or not isinstance(source_sha256, str) or not _SHA256.fullmatch(source_sha256):
+            raise ValueError("Verified native perception requires a valid source type and SHA-256")
+        if (type(raw) is not bytes or not 0 < len(raw) <= _SOURCE_MAX_BYTES or
+                hashlib.sha256(raw).hexdigest() != source_sha256):
+            raise ValueError("Untrusted native media bytes cannot enter learned BODY perception")
         kind = _SUPPORTED[mime]
         embedded = {"url": "data:" + mime + ";base64," +
                             base64.b64encode(raw).decode("ascii")}
