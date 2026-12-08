@@ -3,7 +3,6 @@ name: ZX7 G1 — Source-Native Save Timestamp Authority
 on:
   pull_request:
     paths:
-      - '.github/zx7-full-offline-checkpoint.md'
       - 'engines/velorn/native-save-timestamp.patch'
       - 'engines/velorn/prepare-native-save-candidate.sh'
       - 'studio_next/editor_runtime/source-lock.json'

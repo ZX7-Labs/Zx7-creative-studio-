@@ -2,7 +2,6 @@ name: ZX7 Native Atomic Range — Exact Source and Physical Media
 on:
   pull_request:
     paths:
-      - '.github/zx7-full-offline-checkpoint.md'
       - 'engines/velorn/zx7-loss-aware-extract*'
       - 'engines/velorn/native-loss-aware-extract.patch'
       - 'engines/velorn/prepare-native-loss-aware-extract-candidate.sh'

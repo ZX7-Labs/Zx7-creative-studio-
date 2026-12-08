@@ -208,40 +208,26 @@ class NvidiaFullOfflineMatrixFenceTests(unittest.TestCase):
             with self.assertRaises(OfflineMatrixError):
                 load_offline_job_evidence(summary, alias, head_sha=SHA)
 
-    def test_explicit_stable_checkpoint_triggers_all_30_exact_head_offline_pr_workflows(self):
-        root = Path(__file__).resolve().parents[1]
-        checkpoint = ".github/zx7-full-offline-checkpoint.md"
-        self.assertTrue((root / checkpoint).is_file())
-        found = set()
-        for workflow in sorted((root / ".github/workflows").glob("*.yml")):
-            lines = workflow.read_text(encoding="utf-8").splitlines()
-            name_line = next((line for line in lines if line.startswith("name: ")), None)
-            if name_line is None:
-                continue
-            name = name_line.split(":", 1)[1].strip().strip('"').strip("'")
-            if name not in EXPECTED_G1_WORKFLOW_NAMES:
-                continue
-            self.assertNotIn(name, found, "Duplicate registered workflow name")
-            found.add(name)
-            self.assertIn("  pull_request:", lines, workflow.name)
-            pr = lines.index("  pull_request:")
-            next_event = next((i for i in range(pr + 1, len(lines))
-                               if lines[i].startswith("  ") and
-                               not lines[i].startswith("    ") and
-                               lines[i].strip() and not
-                               lines[i].lstrip().startswith("#")), len(lines))
-            block = lines[pr + 1:next_event]
-            self.assertIn("    paths:", block, workflow.name)
-            start = block.index("    paths:") + 1
-            paths = []
-            for line in block[start:]:
-                if not line.startswith("      "):
-                    break
-                entry = line.strip()
-                if entry.startswith("- "):
-                    paths.append(entry[2:].strip().strip('"').strip("'"))
-            self.assertIn(checkpoint, paths, workflow.name)
-        self.assertEqual(found, EXPECTED_G1_WORKFLOW_NAMES)
+    def test_required_visual_physical_proof_is_triggered_by_nvidia_gate_changes(self):
+        """The exact-head 30/30 gate must not silently miss the physical visual job."""
+        self.assertIn("ZX7 — Native Editable Visual Authorship (Offline)",
+                      EXPECTED_G1_WORKFLOW_NAMES)
+        workflow = (Path(__file__).resolve().parents[1] /
+                    ".github/workflows/zx7-native-visual-source-authorship.yml")
+        lines = workflow.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[0], "name: ZX7 — Native Editable Visual Authorship (Offline)")
+        start = lines.index("  pull_request:")
+        end = lines.index("  workflow_dispatch:", start)
+        block = lines[start:end]
+        self.assertIn("    paths:", block)
+        for path in ("scripts/offline_nvidia_full_matrix.py",
+                     "scripts/test_offline_nvidia_full_matrix.py"):
+            with self.subTest(path=path):
+                self.assertIn("      - '" + path + "'", block)
+        # Native picture test and credential-free execution remain mandatory.
+        self.assertIn("python -m unittest -v studio_next.test_body_visual_document",
+                      "\n".join(lines))
+        self.assertIn("test -z", "\n".join(lines))
 
 
     def test_real_workflow_checks_full_matrix_before_credentials_and_api(self):

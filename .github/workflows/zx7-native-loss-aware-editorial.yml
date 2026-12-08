@@ -2,7 +2,6 @@ name: ZX7 Loss-Aware Native Editorial — Offline Tests
 on:
   pull_request:
     paths:
-      - '.github/zx7-full-offline-checkpoint.md'
       - 'engines/velorn/zx7-loss-aware-split*'
       - 'engines/velorn/native-loss-aware-editorial.patch'
       - 'engines/velorn/prepare-native-loss-aware-editorial-candidate.sh'

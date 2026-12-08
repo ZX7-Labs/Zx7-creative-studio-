@@ -3,7 +3,6 @@ name: ZX7 G1 — Model-Selectable Native Revision Evidence (Offline)
 on:
   pull_request:
     paths:
-      - '.github/zx7-full-offline-checkpoint.md'
       - 'studio_next/native_revision_observation.py'
       - 'studio_next/test_native_revision_observation.py'
       - 'studio_next/native_editor_session.py'

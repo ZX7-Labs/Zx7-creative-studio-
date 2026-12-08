@@ -8,7 +8,6 @@ on:
       - ".github/workflows/zx7-native-cross-process-save.yml"
   pull_request:
     paths:
-      - '.github/zx7-full-offline-checkpoint.md'
       - '.github/workflows/zx7-native-cross-process-save.yml'
       - 'engines/velorn/nativeProjectCAS.cjs'
       - 'engines/velorn/nativeProjectCAS.test.cjs'

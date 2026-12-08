@@ -49,7 +49,6 @@ on:
   pull_request:
     branches: [main, workstream/g1-existing-owner-project-av-snapshot-20261115]
     paths:
-      - '.github/zx7-full-offline-checkpoint.md'
       - "research/nvidia-native-trial-request.json"
       - "research/nvidia-native-audiovisual-request.json"
       - ".github/workflows/zx7-nvidia-native-editor-trial.yml"

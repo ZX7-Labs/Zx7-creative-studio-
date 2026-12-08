@@ -2,7 +2,6 @@ name: ZX7 Canonical Project Brain — Offline Integrity
 on:
   pull_request:
     paths:
-      - '.github/zx7-full-offline-checkpoint.md'
       - "project-brain/**"
       - ".github/workflows/zx7-project-brain.yml"
       - "AGENTS.md"

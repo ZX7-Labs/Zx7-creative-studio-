@@ -4,7 +4,6 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - '.github/zx7-full-offline-checkpoint.md'
       - "studio_next/**"
       - "pyproject.toml"
       - ".github/workflows/studio-body-owned-edit-proof.yml"

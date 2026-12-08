@@ -3,7 +3,6 @@ name: ZX7 Native Editorial Collaboration — Installed Save-Authoritative Source
 on:
   pull_request:
     paths:
-      - '.github/zx7-full-offline-checkpoint.md'
       - 'engines/velorn/native-editorial-revision.patch'
       - 'engines/velorn/prepare-native-editorial-candidate.sh'
       - 'engines/velorn/prepare-native-save-candidate.sh'

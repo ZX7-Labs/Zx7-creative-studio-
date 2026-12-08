@@ -4,7 +4,6 @@ on:
   pull_request:
     branches: [main, 'workstream/**']
     paths:
-      - '.github/zx7-full-offline-checkpoint.md'
       - 'studio_next/native_creative_revision.py'
       - 'studio_next/test_native_creative_revision.py'
       - 'studio_next/native_render_evidence.py'

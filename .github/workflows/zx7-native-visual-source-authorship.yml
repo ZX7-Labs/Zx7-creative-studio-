@@ -3,8 +3,9 @@ name: ZX7 — Native Editable Visual Authorship (Offline)
 on:
   pull_request:
     paths:
-      - '.github/zx7-full-offline-checkpoint.md'
       - '.github/workflows/zx7-native-visual-source-authorship.yml'
+      - 'scripts/offline_nvidia_full_matrix.py'
+      - 'scripts/test_offline_nvidia_full_matrix.py'
       - 'studio_next/body_visual_document.py'
       - 'studio_next/body_visual_graph.py'
       - 'studio_next/test_body_visual_document.py'
