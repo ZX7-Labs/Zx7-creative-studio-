@@ -136,6 +136,22 @@ class FirstTurnPhysicalSenses(unittest.TestCase):
                 manager.close()
                 c.close()
 
+    def test_workspace_sensor_refuses_cross_owner_media_vault_symlink(self):
+        from studio_next.body_sensory_ingress import sense_workspace_for_brain
+        with tempfile.TemporaryDirectory() as temp:
+            c = LocalBodyCoordinator(temp)
+            try:
+                other = c._workspace("other")
+                other.mkdir(parents=True, exist_ok=True)
+                MediaVault(other / "vault")
+                mine = c._workspace("film")
+                mine.mkdir(parents=True, exist_ok=True)
+                (mine / "vault").symlink_to(other / "vault", target_is_directory=True)
+                with self.assertRaises(PermissionError):
+                    sense_workspace_for_brain(c, "film", provider_id="local")
+            finally:
+                c.close()
+
     def test_remote_brain_receives_no_private_automatic_sensory_data_without_egress_grant(self):
         class RemoteFrozenBrain:
             settings=SimpleNamespace(provider_id="nvidia",
