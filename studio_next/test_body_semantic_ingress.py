@@ -323,6 +323,66 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
             finally:
                 coordinator.close()
 
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Real owner media required")
+    def test_real_text_chat_http_brain_never_receives_multimodal_payloads(self):
+        """Two real loopback HTTP protocols; Brain is unchanged TEXT ONLY."""
+        from PIL import Image
+        import io
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.providers import LocalCreativeModel
+        from studio_next.test_native_creative_control import FakeSession
+
+        brain_http = ThreadingHTTPServer(("127.0.0.1", 0), _LocalPerceptionHTTP)
+        brain_http.captured = []
+        brain_http.redirect_to = None
+        brain_http.get_count = 0
+        brain_http.model_ids = ["any-text-brain"]
+        brain_http.reply = json.dumps({
+            "action": "discover", "arguments": {},
+            "reason": "Text-only Brain chooses its own next native action"})
+        brain_thread = threading.Thread(target=brain_http.serve_forever, daemon=True)
+        brain_thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as temp:
+                coordinator = LocalBodyCoordinator(temp)
+                try:
+                    workspace = coordinator._workspace("film")
+                    workspace.mkdir(exist_ok=True, parents=True)
+                    source = workspace / "image.png"
+                    Image.new("RGB", (32, 32), (240, 5, 20)).save(source)
+                    self._ingest(coordinator, "film", source, "image/png")
+                    frame = source.read_bytes()
+                    model = LocalCreativeModel(LocalModelSettings(
+                        base_url="http://127.0.0.1:%d" % brain_http.server_port,
+                        model_id="any-text-brain", timeout_seconds=10))
+                    controller = NativeCreativeControl(
+                        FakeSession(), model, max_turns=1,
+                        host_sensory_workspace=(coordinator, "film"),
+                        host_sensory_semantic_perceptor=self._perceptor(),
+                        host_text_only_brain=True)
+                    controller._last_images = [("image/png", frame)]
+                    controller._last_hashes = [hashlib.sha256(frame).hexdigest()]
+                    controller._last_image_provenance = "independently_verified_export_frame"
+                    decision = asyncio.run(controller._infer(
+                        {"owner_brief": "Analyze this image then independently edit"}))
+                    self.assertEqual(decision["action"], "discover")
+                    self.assertEqual(len(brain_http.captured), 1)
+                    forwarded = brain_http.captured[0]
+                    self.assertEqual(forwarded["model"], "any-text-brain")
+                    self.assertIsInstance(forwarded["messages"][1]["content"], str)
+                    self.assertIn("body_verified_native_semantic_feedback",
+                                  forwarded["messages"][1]["content"])
+                    self.assertIn("sensory_world", forwarded["messages"][1]["content"])
+                    self.assertNotIn("image_url", forwarded["messages"][1]["content"])
+                    self.assertNotIn("input_audio", forwarded["messages"][1]["content"])
+                    self.assertGreaterEqual(len(self.http.captured), 2)
+                finally:
+                    coordinator.close()
+        finally:
+            brain_http.shutdown()
+            brain_http.server_close()
+            brain_thread.join()
+
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "Real frame required")
     def test_unverified_frame_refused_before_local_perception(self):
         from PIL import Image
