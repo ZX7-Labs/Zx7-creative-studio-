@@ -119,7 +119,7 @@ jobs:
       - name: Installed native runtime and owner workflow
         run: python -m unittest studio_next.test_installed_native_runtime studio_next.test_studio_cli studio_next.test_native_editor_diagnostics studio_next.test_native_editor_project -v
       - name: Verify bounded CI Electron recovery never bypasses an unrelated failure
-        run: python -m unittest scripts.test_electron_ci_rebuild -v
+        run: python -m unittest scripts.test_electron_ci_rebuild scripts.test_supported_electron_release -v
       - name: Local editor adapter path and tool policy
         run: node --test engines/velorn/*.test.mjs
       - name: Fast exact source-frame algebra and model-authored NLE ABI regression
