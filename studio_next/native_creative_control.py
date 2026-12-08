@@ -1276,7 +1276,8 @@ class NativeCreativeControl:
                  host_owner_delivery_offer=None,
                  host_sensory_originals=None,
                  host_sensory_source_root=None,
-                 host_verified_local_sensory_adapter=False):
+                 host_verified_local_sensory_adapter=False,
+                 host_sensory_workspace=None):
         if type(max_turns) is not int or not 1 <= max_turns <= 128:
             raise NativeCreativeControlError("Native model session requires finite turn budget")
         if not callable(getattr(model, "decide", None)):
@@ -1416,6 +1417,13 @@ class NativeCreativeControl:
                 (host_sensory_source_root is None) or
                 (host_sensory_originals is not None and
                  not isinstance(host_sensory_originals, (tuple, list))) or
+                (host_sensory_workspace is not None and
+                 (host_sensory_originals is not None or
+                  not isinstance(host_sensory_workspace, tuple) or
+                  len(host_sensory_workspace) != 2 or
+                  not isinstance(host_sensory_workspace[1], str) or
+                  not host_sensory_workspace[1] or
+                  not callable(getattr(host_sensory_workspace[0], "_workspace", None)))) or
                 type(host_verified_local_sensory_adapter) is not bool):
             raise NativeCreativeControlError(
                 "Native host sensory bridge requires a source root, bounded manifest and transport evidence")
@@ -1430,6 +1438,10 @@ class NativeCreativeControl:
         self._host_sensory_source_root = (
             Path(host_sensory_source_root) if host_sensory_source_root is not None else None)
         self._host_verified_local_sensory_adapter = host_verified_local_sensory_adapter
+        # Owner-attested media retains the EXISTING MediaVault/SQLite authority.
+        # Do not copy or snapshot the owner service, whose live revocations must
+        # be checked afresh before each subsequent model decision.
+        self._host_sensory_workspace = host_sensory_workspace
         self.max_turns = max_turns
         self.receipt_path = Path(receipt_path) if receipt_path is not None else None
         self.events: list[dict] = []
@@ -2084,8 +2096,8 @@ class NativeCreativeControl:
         # project state. Hand it an isolated snapshot to prevent accidental
         # or malicious in-place mutations during custom model inference.
         context = copy.deepcopy(context)
-        if self._host_sensory_originals is not None:
-            from .body_sensory_ingress import sense_native_originals_for_brain
+        if (self._host_sensory_originals is not None or
+                self._host_sensory_workspace is not None):
             from .local_native_structured_model import LocalNativeStructuredCreativeModel
             # Exact built-in local adapter; host-approved wrapper admission is
             # used only by a separate trusted installed CPU-trial caller.
@@ -2094,10 +2106,18 @@ class NativeCreativeControl:
                 type(self.model) is LocalNativeStructuredCreativeModel
                 and self.model.uses_local_visual_transport is True)
             admitted = exact_local or self._host_verified_local_sensory_adapter
-            context["sensory_world"] = sense_native_originals_for_brain(
-                self._host_sensory_originals,
-                source_root=self._host_sensory_source_root,
-                local_transport_admitted=admitted)
+            if self._host_sensory_workspace is not None:
+                from .body_sensory_ingress import sense_workspace_for_brain
+                coordinator, workspace_id = self._host_sensory_workspace
+                context["sensory_world"] = sense_workspace_for_brain(
+                    coordinator, workspace_id,
+                    provider_id="local" if admitted else "unapproved")
+            else:
+                from .body_sensory_ingress import sense_native_originals_for_brain
+                context["sensory_world"] = sense_native_originals_for_brain(
+                    self._host_sensory_originals,
+                    source_root=self._host_sensory_source_root,
+                    local_transport_admitted=admitted)
         pictures = self._last_images
         hashes = self._last_hashes
         image_provenance = self._last_image_provenance
