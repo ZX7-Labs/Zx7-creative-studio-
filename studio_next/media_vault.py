@@ -412,12 +412,17 @@ class MediaVault:
         return parent/digest
 
     def ingest(self,source,*,mime,rights,source_type,source_id,evidence,
-               owner_or_generator,source_attestations=None):
+               owner_or_generator,source_attestations=None,
+               expected_digest=None):
         """Attest real file source and rights; never infer rights from an extension.
 
         Only trusted host renderers supply exact, physically admitted parents.
         Legacy and independent owner grants retain their original identity.
         """
+        if expected_digest is not None and (
+                type(expected_digest) is not str or
+                not _DIGEST.fullmatch(expected_digest)):
+            raise MediaCustodyError("Expected original source SHA-256 must be exact")
         parents=None
         if source_attestations is not None:
             if source_type!="trusted_renderer":
@@ -455,6 +460,13 @@ class MediaVault:
                     after.st_size,after.st_mtime_ns,after.st_ctime_ns):
                 raise MediaCustodyError("Source changed while ingesting")
             digest=sha256_file(tmp)
+            # The staged original's owner-assigned identity must match the
+            # exact immutable snapshot BEFORE any blob or rights publication.
+            # An outer caller SHA check cannot close this time-of-check/use
+            # window: a source could be replaced before our private copy.
+            if expected_digest is not None and digest != expected_digest:
+                raise MediaCustodyError(
+                    "Copied original differs from expected source SHA-256")
             verify_media_container(tmp,mime)
             if sha256_file(tmp)!=digest:
                 raise MediaCustodyError("Staged media changed during physical verification")
