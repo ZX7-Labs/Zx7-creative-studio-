@@ -245,6 +245,103 @@ class BodyOwnedSemanticsForTextOnlyBrain(unittest.TestCase):
             finally:
                 coordinator.close()
 
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Real frame required")
+    def test_verified_picture_and_wav_feedback_use_text_only_brain_decide(self):
+        """Even an actual native A/V review MUST NOT force multimodal Brain ABI."""
+        from PIL import Image
+        import io
+        from studio_next.native_creative_control import NativeCreativeControl
+        from studio_next.providers import LocalCreativeModel
+        from studio_next.test_native_creative_control import FakeSession
+
+        frame = io.BytesIO()
+        Image.new("RGB", (32, 32), (180, 40, 10)).save(frame, "PNG")
+        png = frame.getvalue()
+        wav_stream = io.BytesIO()
+        with wave.open(wav_stream, "wb") as sound:
+            sound.setnchannels(1)
+            sound.setsampwidth(2)
+            sound.setframerate(16000)
+            sound.writeframes(bytes(32000))
+        wav = wav_stream.getvalue()
+
+        with tempfile.TemporaryDirectory() as temp:
+            coordinator = LocalBodyCoordinator(temp)
+            try:
+                model = LocalCreativeModel(LocalModelSettings(
+                    base_url="http://127.0.0.1:8080", model_id="any-text-only-brain"))
+                controller = NativeCreativeControl(
+                    FakeSession(), model, max_turns=1,
+                    host_sensory_workspace=(coordinator, "film"),
+                    host_sensory_semantic_perceptor=self._perceptor(),
+                    host_text_only_brain=True)
+                controller._last_images = [("image/png", png)]
+                controller._last_hashes = [hashlib.sha256(png).hexdigest()]
+                controller._last_image_provenance = "independently_verified_export_frame"
+                controller._last_audio = [("audio/wav", wav)]
+                controller._last_audio_evidence = {
+                    "export_sha256": "b" * 64,
+                    "wav_sha256": hashlib.sha256(wav).hexdigest(),
+                }
+                seen = []
+
+                def ordinary_decide(_model, context):
+                    seen.append(context)
+                    return {"action": "discover", "arguments": {},
+                            "reason": "One text-only decision using native perceptual feedback"}
+
+                with patch.object(LocalCreativeModel, "decide", ordinary_decide), \
+                     patch.object(LocalCreativeModel, "decide_with_images",
+                                  side_effect=AssertionError("Brain must not require images")), \
+                     patch.object(LocalCreativeModel, "decide_with_audio",
+                                  side_effect=AssertionError("Brain must not require audio")):
+                    decision = asyncio.run(controller._infer({"owner_brief": "Review real cut"}))
+                self.assertEqual(decision["action"], "discover")
+                self.assertEqual(len(seen), 1)
+                feedback = seen[0]["body_verified_native_semantic_feedback"]
+                self.assertEqual(len(feedback), 2)
+                self.assertEqual(feedback[0]["source_sha256"],
+                                 hashlib.sha256(png).hexdigest())
+                self.assertEqual(feedback[1]["source_sha256"],
+                                 hashlib.sha256(wav).hexdigest())
+                self.assertEqual(feedback[1]["export_sha256"], "b" * 64)
+                self.assertEqual(len(self.http.captured), 2)
+                self.assertEqual(self.http.captured[0]["messages"][0]["content"][0]["type"],
+                                 "image_url")
+                self.assertEqual(self.http.captured[1]["messages"][0]["content"][0]["type"],
+                                 "audio_url")
+                self.assertFalse(seen[0]["sensory_world"]["semantic_visual_or_audio_understanding_certified"])
+            finally:
+                coordinator.close()
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Real frame required")
+    def test_unverified_frame_refused_before_local_perception(self):
+        from PIL import Image
+        import io
+        from studio_next.native_creative_control import NativeCreativeControl, NativeCreativeControlError
+        from studio_next.providers import LocalCreativeModel
+        from studio_next.test_native_creative_control import FakeSession
+
+        data = io.BytesIO()
+        Image.new("RGB", (32, 32), (40, 30, 20)).save(data, "PNG")
+        with tempfile.TemporaryDirectory() as temp:
+            coordinator = LocalBodyCoordinator(temp)
+            try:
+                controller = NativeCreativeControl(
+                    FakeSession(),
+                    LocalCreativeModel(LocalModelSettings(base_url="http://127.0.0.1:8080")),
+                    host_sensory_workspace=(coordinator, "film"),
+                    host_sensory_semantic_perceptor=self._perceptor(),
+                    host_text_only_brain=True)
+                controller._last_images = [("image/png", data.getvalue())]
+                controller._last_hashes = ["a" * 64]
+                controller._last_image_provenance = "independently_verified_export_frame"
+                with self.assertRaises(NativeCreativeControlError):
+                    asyncio.run(controller._infer({"owner_brief": "Untrusted image"}))
+                self.assertEqual(self.http.captured, [])
+            finally:
+                coordinator.close()
+
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "Real owner PNG required")
     def test_local_processor_cannot_redirect_private_media_to_another_endpoint(self):
         from PIL import Image
