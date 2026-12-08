@@ -535,3 +535,47 @@ class NativeFirstTurnSourceBridgeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(video["source_full_frame_and_audio_coverage_complete"])
             finally:
                 body.close()
+
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"),
+                         "Real decoded acoustic source evidence required")
+    def test_identical_original_video_pictures_different_aac_pitch_remain_distinct(self):
+        import shutil
+        import subprocess
+        from studio_next.body_sensory_ingress import sense_native_originals_for_brain
+        from studio_next.media_vault import sha256_file
+
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("Actual native FFmpeg decoder required")
+        with tempfile.TemporaryDirectory() as temp:
+            assets = []
+            for frequency in (440, 880):
+                clip = Path(temp) / ("original-%d.mp4" % frequency)
+                subprocess.run([
+                    "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error",
+                    "-f", "lavfi", "-i",
+                    "testsrc2=size=64x48:rate=12:duration=2",
+                    "-f", "lavfi", "-i",
+                    f"sine=frequency={frequency}:sample_rate=48000:duration=2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-y", str(clip)],
+                    timeout=30, check=True, capture_output=True)
+                assets.append({"path": str(clip), "sha256": sha256_file(clip),
+                               "rights": "original generated neutral trial input"})
+            world = sense_native_originals_for_brain(
+                tuple(assets), source_root=Path(temp),
+                local_transport_admitted=True)
+            self.assertEqual(world["source_asset_total"], 2)
+            videos = [entry["audiovisual"] for entry in world["sources"]]
+            for video in videos:
+                self.assertEqual(video["physical_audio_sampling"]["status"],
+                                 "bounded_decoded_original_video_audio")
+                self.assertGreater(video["physical_audio_sampling"]["sampled_pcm_frames"], 10_000)
+                self.assertFalse(video["physical_audio_sampling"]["full_original_audio_covered"])
+            self.assertEqual(
+                videos[0]["physical_video_sampling"]["luminance_centroid_x_normalized"],
+                videos[1]["physical_video_sampling"]["luminance_centroid_x_normalized"])
+            peaks = [round(v["physical_audio_sampling"]["dominant_frequency_hz"])
+                     for v in videos]
+            self.assertEqual(peaks, [440, 880])
+            self.assertFalse(world["semantic_visual_or_audio_understanding_certified"])
