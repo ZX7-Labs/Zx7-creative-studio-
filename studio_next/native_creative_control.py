@@ -2725,7 +2725,8 @@ class NativeCreativeControl:
                     for event in self.events
                     if event.get("kind") == "native_tool_result" and
                        event.get("tool") == raw_audio_reader and
-                       event.get("audio_sent_to_model_for_next_decision") is True and
+                       (event.get("audio_sent_to_model_for_next_decision") is True
+                        or event.get("audio_queued_for_body_local_semantic_decision") is True) and
                        _digest(event.get("audio_sha256"))
                 }
                 audio_excerpt_pending = (
@@ -4955,7 +4956,13 @@ class NativeCreativeControl:
                               "audio_sha256": audio_evidence["wav_sha256"] if audio_evidence else None,
                               "independently_verified_export_sha256": new_export_sha,
                               "observed_export_sha256": observed_export_sha,
-                              "audio_sent_to_model_for_next_decision": bool(audio),
+                              # A text-only creative Brain receives source-bound
+                              # WORDS, never the original WAV. Do not falsely
+                              # record specialist-local raw audio as Brain input.
+                              "audio_sent_to_model_for_next_decision": (
+                                  bool(audio) and not self._host_text_only_brain),
+                              "audio_queued_for_body_local_semantic_decision": (
+                                  bool(audio) and self._host_text_only_brain),
                               "audio_semantically_heard": False,
                               "human_or_artistic_quality_approved": False})
                 if save_capture_failed:
