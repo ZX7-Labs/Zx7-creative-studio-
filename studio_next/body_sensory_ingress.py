@@ -279,7 +279,10 @@ def sense_workspace_for_brain(coordinator, workspace_id, *, provider_id):
             elif original["mime"] == "audio/wav":
                 item["audio"] = _cochlear_transduction(original["path"])
             elif original["mime"].startswith("video/"):
-                item["audiovisual"] = _video_stream_identity(original["path"])
+                # Never tell a frozen Brain that stream metadata is video
+                # perception. Preserve measured real decoded temporal pixels.
+                item["audiovisual"] = _video_physical_temporal_observation(
+                    original["path"])
             else:
                 item["sensory_status"] = "original_source_verified_no_compatible_decoder"
         except (OSError, ValueError, ImportError) as exc:
