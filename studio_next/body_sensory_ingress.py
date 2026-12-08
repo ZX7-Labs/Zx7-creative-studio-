@@ -215,16 +215,31 @@ def _video_stream_identity(path):
 
 
 def sense_workspace_for_brain(coordinator, workspace_id, *, provider_id):
-    """One authoritative owner-scoped sensing view before ANY Brain decision.
+    """Original coordinator-based Brain attachment, with one shared vault reader."""
+    if provider_id != "local":
+        return {"schema": "zx7.body.natural_sensory_ingress.v1",
+                "status": "remote_sensory_egress_not_authorized",
+                "source_data_sent": False}
+    return sense_existing_owner_workspace_for_brain(
+        coordinator._workspace(workspace_id), provider_id=provider_id)
 
-    No Brain tool call, artistic prioritization, model weights change or remote
-    owner-media egress. Every result is freshly checked against rights.
+
+def sense_existing_owner_workspace_for_brain(owner_workspace_root, *, provider_id):
+    """Same current MediaVault rights/sensor contract for installed native BODY.
+
+    The source root comes ONLY from the trusted, already-admitted installed
+    BODY adapter. The source is never copied, the provider is never permitted
+    to choose a workspace, and revocations are rechecked before every turn.
     """
     if provider_id != "local":
         return {"schema": "zx7.body.natural_sensory_ingress.v1",
                 "status": "remote_sensory_egress_not_authorized",
                 "source_data_sent": False}
-    workspace = coordinator._workspace(workspace_id)
+    workspace = Path(owner_workspace_root)
+    if (not workspace.is_absolute() or workspace.is_symlink() or
+            (workspace.exists() and not workspace.is_dir()) or
+            workspace.resolve() != workspace):
+        raise PermissionError("Installed BODY sensor requires one actual owner workspace")
     vault_dir = workspace / "vault"
     # An attacker may not replace one user's vault directory with a symlink
     # into another project and have automatically attached Brain sensing it.
